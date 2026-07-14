@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent — Zyphra Labs</title>
+    <link rel="icon" type="image/png" href="/assets/Gemini_Generated_Image_-removebg-preview.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
+        .accordion-content.open { max-height: 2000px; }
+        .accordion-header:hover { background: #f9fafb; }
+    </style>
+    <script>
+        (function() {
+            const t = localStorage.getItem('supabase_token');
+            if (!t) { window.location.href = '/login'; return; }
+            try {
+                const p = JSON.parse(atob(t.split('.')[1]));
+                if (p.exp && p.exp * 1000 < Date.now()) {
+                    console.log('[Auth] Token expired, will attempt refresh on first API call');
+                }
+            } catch(e) { localStorage.removeItem('supabase_token'); window.location.href = '/login'; return; }
+        })();
+        const AGENT_ID = '{{ agent_id }}';
+        let _agent = null, _dirty = false;
+        function esc(str){if(str==null)return '';const d=document.createElement('div');d.textContent=String(str);return d.innerHTML;}
+        function showToast(m,t='info',d=4000){const c=document.getElementById('toast-container')||(()=>{const c=document.createElement('div');c.id='toast-container';c.className='fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm';document.body.appendChild(c);return c;})();const colors={success:'bg-green-600',error:'bg-red-600',warning:'bg-yellow-500',info:'bg-gray-800'};const icons={success:'fa-check-circle',error:'fa-circle-xmark',warning:'fa-triangle-exclamation',info:'fa-circle-info'};const toast=document.createElement('div');toast.className=`${colors[t]||colors.info} text-white px-4 py-3 rounded-lg shadow-lg text-sm flex items-center gap-2 transform translate-x-full transition-transform duration-300`;toast.innerHTML=`<i class="fa-solid ${icons[t]||icons.info} text-white/80"></i><span class="flex-1">${esc(m)}</span>`;c.appendChild(toast);requestAnimationFrame(()=>toast.classList.remove('translate-x-full'));setTimeout(()=>{toast.classList.add('translate-x-full');setTimeout(()=>toast.remove(),300);},d);}
+        window.alert=function(m){showToast(m,/error|fail/i.test(m)?'error':/success|done|saved/i.test(m)?'success':'info');};
+    </script>
+</head>
+<body class="bg-[#B8B5B2] h-screen flex flex-col overflow-hidden p-2 gap-2">
+
+    <!-- Top Bar -->
+    <header class="bg-white rounded-[16px] border-b border-gray-100 shrink-0">
+        <div class="px-4 py-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <button onclick="goBack()" class="text-gray-400 hover:text-gray-700 text-sm flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-left text-xs"></i>
+                </button>
+                <span class="text-sm text-gray-300">|</span>
+                <span id="agent-title" class="text-sm font-medium text-gray-900">Loading...</span>
+                <span id="agent-type-badge" class="px-2 py-0.5 rounded text-[10px] font-medium"></span>
+            </div>
+            <div class="flex items-center gap-3">
+                <select id="voice_select" onchange="_dirty=true" class="border border-gray-200 rounded-lg text-xs px-3 py-1.5 text-gray-600">
+                    <option value="bec003e2-3cb3-429c-8468-206a393c67ad">Indian Female</option>
+                    <option value="3b554273-4299-48b9-9aaf-eefd438e3941">Indian Female (Pro)</option>
+                </select>
+                <div class="flex items-center gap-1.5 text-xs text-gray-500">
+                    <label class="flex items-center gap-1"><input type="checkbox" class="lang-cb rounded w-3 h-3" value="en" checked disabled><span>EN</span></label>
+                    <label class="flex items-center gap-1"><input type="checkbox" class="lang-cb rounded w-3 h-3" value="te" onchange="_dirty=true"><span>TE</span></label>
+                    <label class="flex items-center gap-1"><input type="checkbox" class="lang-cb rounded w-3 h-3" value="hi" onchange="_dirty=true"><span>HI</span></label>
+                </div>
+                <button onclick="publish()" id="publishBtn" class="bg-black text-white px-4 py-1.5 rounded-lg text-xs font-medium hover:bg-gray-800 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-rocket text-[10px]"></i> Publish
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main: Three Panel Layout -->
+    <div class="flex-1 flex overflow-hidden gap-2">
+
+        <!-- LEFT: System Prompt -->
+        <div class="flex-1 flex flex-col bg-white rounded-[16px] min-w-0 relative">
+            <div id="prompt-loader" class="absolute inset-0 flex items-center justify-center bg-white z-10">
+                <i class="fa-solid fa-circle-notch fa-spin text-gray-300 text-2xl"></i>
+            </div>
+            <!-- Greeting Text -->
+            <div class="px-4 py-2 border-b border-gray-100">
+                <label class="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Greeting (instant, no AI delay)</label>
+                <input id="greeting_text" type="text" oninput="_dirty=true"
+                    class="w-full mt-1 px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-blue-400 bg-gray-50"
+                    placeholder="నమస్తే, AIG హాస్పిటల్. మీకు ఎలా సహాయం చేయగలను?">
+            </div>
+            <!-- System Prompt -->
+            <div class="px-4 py-2 border-b border-gray-100 flex items-center justify-between">
+                <span class="text-xs font-medium text-gray-500">System Prompt</span>
+                <span class="text-[10px] text-gray-300" id="char-count">0 chars</span>
+            </div>
+            <textarea id="system_prompt" oninput="_dirty=true; document.getElementById('char-count').textContent=this.value.length+' chars'"
+                class="flex-1 w-full p-4 font-mono text-sm text-gray-800 resize-none outline-none bg-white leading-relaxed"
+                placeholder="You are a helpful AI voice assistant..."></textarea>
+        </div>
+
+        <!-- RIGHT: Accordion Panels -->
+        <div class="w-[380px] shrink-0 overflow-y-auto bg-white rounded-[16px]">
+
+            <!-- Functions -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-functions')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-bolt mr-2 text-gray-400 text-xs"></i>Functions</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-functions"></i>
+                </button>
+                <div id="acc-functions" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-2">
+                        <div class="bg-white rounded-lg border border-gray-200 p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="w-5 h-5 rounded bg-blue-100 flex items-center justify-center"><i class="fa-solid fa-calendar-check text-blue-600 text-[10px]"></i></span>
+                                <span class="text-xs font-semibold text-gray-800">Check Availability</span>
+                                <code class="text-[9px] bg-gray-100 px-1 rounded text-gray-500 ml-auto">[CHECK_AVAILABILITY]</code>
+                            </div>
+                            <p class="text-[10px] text-gray-400 ml-7">Checks Google Calendar. Needs: date + time from caller.</p>
+                        </div>
+                        <div class="bg-white rounded-lg border border-gray-200 p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="w-5 h-5 rounded bg-green-100 flex items-center justify-center"><i class="fa-solid fa-calendar-plus text-green-600 text-[10px]"></i></span>
+                                <span class="text-xs font-semibold text-gray-800">Book Appointment</span>
+                                <code class="text-[9px] bg-gray-100 px-1 rounded text-gray-500 ml-auto">[BOOK_APPOINTMENT]</code>
+                            </div>
+                            <p class="text-[10px] text-gray-400 ml-7">Books calendar event. Needs: name, phone, date, time confirmed.</p>
+                        </div>
+                        <div class="bg-white rounded-lg border border-gray-200 p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="w-5 h-5 rounded bg-orange-100 flex items-center justify-center"><i class="fa-solid fa-arrow-right-arrow-left text-orange-600 text-[10px]"></i></span>
+                                <span class="text-xs font-semibold text-gray-800">Call Transfer</span>
+                                <code class="text-[9px] bg-gray-100 px-1 rounded text-gray-500 ml-auto">[CALL_TRANSFER]</code>
+                            </div>
+                            <p class="text-[10px] text-gray-400 ml-7">Transfers call to human. Trigger: "speak to a person".</p>
+                        </div>
+                        <div class="bg-white rounded-lg border border-gray-200 p-3">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="w-5 h-5 rounded bg-gray-100 flex items-center justify-center"><i class="fa-solid fa-phone-slash text-gray-500 text-[10px]"></i></span>
+                                <span class="text-xs font-semibold text-gray-800">End Call</span>
+                                <code class="text-[9px] bg-gray-100 px-1 rounded text-gray-500 ml-auto">[END_CALL]</code>
+                            </div>
+                            <p class="text-[10px] text-gray-400 ml-7">Hangs up after goodbye. Always active.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Doctors Suite -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-doctors')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-user-doctor mr-2 text-gray-400 text-xs"></i>Doctors (Google Calendar)</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-doctors"></i>
+                </button>
+                <div id="acc-doctors" class="accordion-content">
+                    <div class="px-4 pb-4">
+                        <div class="mb-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Add New Doctor</label>
+                            <input type="text" id="new_doc_name" placeholder="Doctor Name (e.g. Dr. Amjad)" class="w-full border border-gray-300 rounded text-xs px-2 py-1.5 mb-2">
+                            <input type="text" id="new_doc_aliases" placeholder="Aliases (comma separated)" class="w-full border border-gray-300 rounded text-xs px-2 py-1.5 mb-2">
+                            <label class="flex items-center gap-2 text-xs text-gray-700 mb-2">
+                                <input type="checkbox" id="new_doc_walkin" class="rounded"> Is Walk-in Doctor?
+                            </label>
+                            <button onclick="addDoctor()" class="w-full bg-blue-600 text-white text-xs font-medium py-1.5 rounded hover:bg-blue-700 transition">Add & Create Calendar</button>
+                        </div>
+                        <div id="doctors-list" class="space-y-2">
+                            <div class="text-center text-xs text-gray-400 py-2">Loading...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Knowledge Base -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-knowledge')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-book mr-2 text-gray-400 text-xs"></i>Knowledge Base</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-knowledge"></i>
+                </button>
+                <div id="acc-knowledge" class="accordion-content">
+                    <div class="px-4 pb-4">
+                        <label class="flex items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-4 cursor-pointer hover:border-gray-400 transition mb-3">
+                            <input type="file" id="kb-file" onchange="uploadDoc()" class="hidden" accept=".txt,.pdf,.md,.csv,.json">
+                            <div class="text-center">
+                                <i class="fa-solid fa-cloud-arrow-up text-gray-400 mb-1"></i>
+                                <p class="text-[10px] text-gray-500">Upload document (txt, pdf, md, csv)</p>
+                            </div>
+                        </label>
+                        <div id="kb-list" class="space-y-1"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Call Settings -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-call')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-phone mr-2 text-gray-400 text-xs"></i>Call Settings</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-call"></i>
+                </button>
+                <div id="acc-call" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <!-- Phone Number -->
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Assigned Number</label>
+                            <div id="phone-display" class="text-xs text-gray-400 mb-2">Loading...</div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Assign from Pool</label>
+                            <select id="assign_phone_select" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white mb-1">
+                                <option value="">Loading available numbers...</option>
+                            </select>
+                            <p class="text-[9px] text-gray-300 mb-1">Number is assigned when you click Publish</p>
+                        </div>
+                        <!-- Transfer Number -->
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Transfer Number</label>
+                            <input type="text" id="fn_transfer_number" oninput="_dirty=true" placeholder="+919876543210" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white">
+                        </div>
+                        <!-- Webhook URL -->
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Webhook URL <span class="text-gray-300">(POST after each call)</span></label>
+                            <input type="url" id="fn_webhook_url" oninput="_dirty=true" placeholder="https://hooks.zapier.com/hooks/catch/..." class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white font-mono">
+                            <p class="text-[9px] text-gray-300 mt-0.5">We'll POST call data (transcript, duration, phone) to this URL after every completed call.</p>
+                            <button type="button" onclick="testWebhook()" class="mt-1 text-[10px] text-indigo-600 hover:text-indigo-800 font-medium"><i class="fa-solid fa-bolt mr-0.5"></i>Send Test</button>
+                        </div>
+                        <!-- DTMF -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="text-[10px] font-medium text-gray-500">DTMF Language Menu</label>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="dtmf_toggle" onchange="_dirty=true" checked class="sr-only peer">
+                                    <div class="w-8 h-4 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-black"></div>
+                                </label>
+                            </div>
+                            <textarea id="dtmf_text" oninput="_dirty=true" rows="2" placeholder="Welcome to XYZ. For English press 1..."
+                                class="w-full border border-gray-300 rounded-lg text-[11px] p-2 bg-white resize-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- API Keys (BYOK) -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-apikeys')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-key mr-2 text-amber-500 text-xs"></i>API Keys</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-apikeys"></i>
+                </button>
+                <div id="acc-apikeys" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <p class="text-[9px] text-gray-400">Bring your own keys. Stored in your browser only — never sent to our servers.</p>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Groq API Key</label>
+                            <input type="password" id="fn_groq_key" placeholder="gsk_..." class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white font-mono">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Cartesia API Key</label>
+                            <input type="password" id="fn_cartesia_key" placeholder="sk_car_..." class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white font-mono">
+                        </div>
+                        <button onclick="applyApiKeys()" class="w-full py-2 rounded-lg bg-gray-900 text-white text-[11px] font-medium hover:bg-gray-800 transition">
+                            <i class="fa-solid fa-check text-[9px] mr-1"></i> Apply Keys
+                        </button>
+                        <p id="apikey-status" class="text-[9px] text-gray-300 text-center"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Google Calendar -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-calendar')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-calendar-days mr-2 text-green-500 text-xs"></i>Google Calendar</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-calendar"></i>
+                </button>
+                <div id="acc-calendar" class="accordion-content">
+                    <div class="px-4 pb-4">
+                        <div id="gcal-not-connected">
+                            <button onclick="connectCalendar()" class="w-full bg-gray-900 text-white py-2 rounded-lg text-xs font-medium hover:bg-gray-800 flex items-center justify-center gap-2">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                                Connect Calendar
+                            </button>
+                        </div>
+                        <div id="gcal-connected" class="hidden">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>
+                                <span class="text-[10px] font-medium text-green-600">Connected</span>
+                            </div>
+                            <select id="gcal-select" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white mb-2"><option>Loading...</option></select>
+                            <div class="flex gap-2">
+                                <button onclick="saveCalendar()" class="flex-1 bg-gray-900 text-white py-1.5 rounded-lg text-[10px] font-medium">Save</button>
+                                <button onclick="disconnectCalendar()" class="text-[10px] text-red-500 hover:text-red-700 px-2">Disconnect</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Availability Overrides -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-overrides')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-calendar-times mr-2 text-red-500 text-xs"></i>Availability Overrides</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-overrides"></i>
+                </button>
+                <div id="acc-overrides" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <p class="text-[9px] text-gray-400">Block out times or entire days when the doctor is not available. These overrides will automatically sync to Cal.com.</p>
+                        
+                        <div class="bg-gray-50 p-2 rounded-lg border border-gray-200">
+                            <div class="grid grid-cols-2 gap-2 mb-2">
+                                <div class="col-span-2 sm:col-span-1">
+                                    <label class="text-[9px] text-gray-500 mb-1 block">Date (YYYY-MM-DD)</label>
+                                    <input type="date" id="override_date" class="w-full text-[10px] p-1.5 border border-gray-200 rounded">
+                                </div>
+                                <div class="col-span-2 sm:col-span-1 flex items-end pb-1">
+                                    <label class="flex items-center space-x-2 cursor-pointer">
+                                        <input type="checkbox" id="override_allday" class="form-checkbox h-3 w-3 text-blue-600 rounded border-gray-300" onchange="toggleOverrideTimes()">
+                                        <span class="text-[10px] text-gray-700 font-medium">Mark unavailable (All day)</span>
+                                    </label>
+                                </div>
+                                <div class="time-inputs col-span-2 sm:col-span-1" id="override_start_container">
+                                    <label class="text-[9px] text-gray-500 mb-1 block">Start Time</label>
+                                    <input type="time" id="override_start" class="w-full text-[10px] p-1.5 border border-gray-200 rounded">
+                                </div>
+                                <div class="time-inputs col-span-2 sm:col-span-1" id="override_end_container">
+                                    <label class="text-[9px] text-gray-500 mb-1 block">End Time</label>
+                                    <input type="time" id="override_end" class="w-full text-[10px] p-1.5 border border-gray-200 rounded">
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="text-[9px] text-gray-500 mb-1 block">Reason (for the Voice Agent)</label>
+                                    <input type="text" id="override_reason" class="w-full text-[10px] p-1.5 border border-gray-200 rounded" placeholder="e.g. Doctor is in surgery">
+                                </div>
+                            </div>
+                            <button onclick="addOverrideBlock()" class="w-full bg-red-500 hover:bg-red-600 text-white text-[10px] py-1.5 rounded transition-colors"><i class="fa-solid fa-ban mr-1"></i>Save override</button>
+                        </div>
+                        
+                        <div id="override_list_container" class="space-y-1.5 max-h-40 overflow-y-auto mt-2">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Voice API -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-voiceapi')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-microphone mr-2 text-purple-500 text-xs"></i>Voice API</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-voiceapi"></i>
+                </button>
+                <div id="acc-voiceapi" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <p class="text-[10px] text-gray-400">Embed this agent as a voice assistant in your website, app, or kiosk.</p>
+
+                        <div id="voiceapi-disabled">
+                            <button onclick="enableVoiceApi()" class="w-full bg-purple-600 text-white py-2 rounded-lg text-xs font-medium hover:bg-purple-700 flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-plug text-[10px]"></i> Enable Voice API
+                            </button>
+                        </div>
+
+                        <div id="voiceapi-enabled" class="hidden space-y-3">
+                            <div>
+                                <label class="text-[10px] font-medium text-gray-500 block mb-1">Endpoint</label>
+                                <div class="flex items-center gap-1">
+                                    <input type="text" id="voiceapi-endpoint" readonly class="flex-1 bg-gray-50 border border-gray-200 rounded-lg text-[10px] p-2 font-mono text-gray-600">
+                                    <button onclick="copyToClipboard('voiceapi-endpoint')" class="text-gray-400 hover:text-gray-700 px-2"><i class="fa-solid fa-copy text-xs"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-medium text-gray-500 block mb-1">API Key</label>
+                                <div class="flex items-center gap-1">
+                                    <input type="password" id="voiceapi-key" readonly class="flex-1 bg-gray-50 border border-gray-200 rounded-lg text-[10px] p-2 font-mono text-gray-600">
+                                    <button onclick="toggleKeyVisibility()" class="text-gray-400 hover:text-gray-700 px-2"><i class="fa-solid fa-eye text-xs" id="key-eye-icon"></i></button>
+                                    <button onclick="copyToClipboard('voiceapi-key')" class="text-gray-400 hover:text-gray-700 px-2"><i class="fa-solid fa-copy text-xs"></i></button>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="regenerateVoiceApiKey()" class="text-[10px] text-orange-600 hover:text-orange-800 font-medium"><i class="fa-solid fa-rotate mr-0.5"></i>Regenerate Key</button>
+                                <button onclick="disableVoiceApi()" class="text-[10px] text-red-500 hover:text-red-700 font-medium ml-auto"><i class="fa-solid fa-power-off mr-0.5"></i>Disable</button>
+                            </div>
+                            <details class="mt-2">
+                                <summary class="text-[10px] text-indigo-600 font-medium cursor-pointer">Quick Start Code</summary>
+                                <pre class="mt-2 bg-gray-900 text-green-400 text-[9px] p-3 rounded-lg overflow-x-auto leading-relaxed"><code>// Connect to your voice agent
+const ws = new WebSocket(
+  endpoint + "?key=" + apiKey
+);
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  if (msg.event === "audio") {
+    // Play base64 PCM 24kHz audio
+    playAudio(msg.payload);
+  }
+  if (msg.event === "transcript") {
+    console.log(msg.role + ": " + msg.text);
+  }
+};
+
+// Send user audio (PCM 16kHz 16-bit mono)
+ws.send(JSON.stringify({
+  event: "audio",
+  payload: base64PcmChunk
+}));</code></pre>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Outbound Calling (only for outbound agents) -->
+            <div id="acc-outbound-section" class="border-b border-gray-200 hidden">
+                <button onclick="toggleAccordion('acc-outbound')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-phone-volume mr-2 text-orange-400 text-xs"></i>Outbound Calling</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-outbound"></i>
+                </button>
+                <div id="acc-outbound" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <!-- Import from Sheet -->
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Import Contacts</label>
+                            <button onclick="showSheetImportModal()" class="w-full bg-green-600 text-white py-2 rounded-lg text-xs font-medium hover:bg-green-700 flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-table text-[10px]"></i> Import from Google Sheet
+                            </button>
+                        </div>
+
+                        <!-- System Prompt for Outbound -->
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Outbound Prompt (optional override)</label>
+                            <textarea id="outbound_prompt" oninput="_dirty=true" rows="4" placeholder="Write prompt with variables. Click variable buttons below after importing sheet."
+                                class="w-full border border-gray-300 rounded-lg text-[11px] p-2 bg-white resize-none font-mono"></textarea>
+                            <div id="available-vars" class="hidden mt-1.5 flex flex-wrap gap-1">
+                                <span class="text-[9px] text-gray-400 mr-1">Variables:</span>
+                            </div>
+                        </div>
+
+                        <!-- Queue -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="text-[10px] font-medium text-gray-500">Dialer Queue</label>
+                                <span class="text-[9px] text-gray-300" id="queue-count">0 contacts</span>
+                            </div>
+                            <div id="outbound-queue" class="max-h-40 overflow-y-auto space-y-1 mb-2">
+                                <p class="text-[10px] text-gray-400 text-center py-2">No contacts loaded. Import from sheet.</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="dispatchParallel()" id="btn-dispatch" class="flex-1 bg-green-600 text-white py-2 rounded-lg text-[10px] font-medium hover:bg-green-700 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-bolt text-[9px]"></i> Dispatch All (Parallel)
+                                </button>
+                                <button onclick="dispatchSequential()" id="btn-sequential" class="flex-1 bg-indigo-600 text-white py-2 rounded-lg text-[10px] font-medium hover:bg-indigo-700 flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-play text-[9px]"></i> Sequential
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sheet Import Modal -->
+            <div id="sheet-import-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center">
+                <div class="absolute inset-0 bg-black/50" onclick="document.getElementById('sheet-import-modal').classList.add('hidden')"></div>
+                <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-gray-900"><i class="fa-solid fa-table text-green-600 mr-2"></i>Import from Google Sheets</h3>
+                        <button onclick="document.getElementById('sheet-import-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Select Sheet</label>
+                            <select id="sheet-select" onchange="onSheetSelected()" class="w-full border border-gray-300 rounded-lg text-xs p-2">
+                                <option value="">Loading your sheets...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Sheet Tab</label>
+                            <input type="text" id="sheet-name-input" value="Sheet1" class="w-full border border-gray-300 rounded-lg text-xs p-2">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Phone Column</label>
+                            <select id="sheet-phone-col" class="w-full border border-gray-300 rounded-lg text-xs p-2">
+                                <option value="">Select a sheet first</option>
+                            </select>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-3 text-center hidden" id="sheet-preview">
+                            <p class="text-[10px] text-gray-500" id="sheet-preview-text"></p>
+                        </div>
+                        <button onclick="importFromSheet()" id="import-btn" class="w-full bg-green-600 text-white py-2 rounded-lg text-xs font-medium hover:bg-green-700">
+                            <i class="fa-solid fa-download mr-1"></i> Import Contacts
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- In-Call Data Lookup -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-lookup')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-magnifying-glass mr-2 text-indigo-400 text-xs"></i>In-Call Lookup</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-lookup"></i>
+                </button>
+                <div id="acc-lookup" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-3">
+                        <p class="text-[9px] text-gray-400">Agent can fetch customer data from a Google Sheet during a call using a search identifier.</p>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Select Sheet</label>
+                            <select id="fn_lookup_sheet_id" onchange="_dirty=true; loadLookupColumns()" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white">
+                                <option value="">— None (disabled) —</option>
+                            </select>
+                            <button onclick="loadLookupSheets()" class="text-[9px] text-blue-500 hover:text-blue-700 mt-1"><i class="fa-solid fa-rotate-right mr-0.5"></i>Refresh sheets</button>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Search by column <span class="text-gray-300">(which column to match against)</span></label>
+                            <select id="fn_lookup_search_column" onchange="_dirty=true" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white">
+                                <option value="">— Select column —</option>
+                            </select>
+                            <p class="text-[9px] text-gray-400 mt-0.5">e.g. "Order Number", "Customer ID", "Phone" — agent will ask the caller for this value</p>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Lookup behavior <span class="text-gray-300">(what to look up and when)</span></label>
+                            <textarea id="fn_lookup_instruction" oninput="_dirty=true" rows="2" placeholder="e.g. Look up the user's order details only once they tell their order number" class="w-full border border-gray-300 rounded-lg text-[11px] p-2 bg-white resize-none"></textarea>
+                            <button onclick="applyLookupToPrompt()" class="mt-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-[10px] font-medium hover:bg-indigo-700 transition"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Apply to prompt</button>
+                            <p class="text-[9px] text-gray-400 mt-1">This will intelligently add [LOOKUP] to your prompt without rewriting it.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Post-Call Data Extraction -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-postcall')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-table mr-2 text-gray-400 text-xs"></i>Post-Call Data Extraction</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-postcall"></i>
+                </button>
+                <div id="acc-postcall" class="accordion-content">
+                    <div class="px-4 pb-4">
+                        <p class="text-[10px] text-gray-400 mb-3">Automate data extraction after every call — fill Google Sheets, trigger webhooks.</p>
+                        <button onclick="window.location.href='/workflows?agent_id='+AGENT_ID+'&agent_type='+(_agent?.agent_type||'')"
+                            class="w-full bg-gray-900 text-white py-2 rounded-lg text-xs font-medium hover:bg-gray-800">
+                            <i class="fa-solid fa-diagram-project mr-1"></i> Open Workflow Builder
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Agent Info -->
+            <div class="border-b border-gray-200">
+                <button onclick="toggleAccordion('acc-info')" class="accordion-header w-full px-4 py-3 flex items-center justify-between text-left">
+                    <span class="text-sm font-medium text-gray-900"><i class="fa-solid fa-circle-info mr-2 text-gray-400 text-xs"></i>Agent Info</span>
+                    <i class="fa-solid fa-chevron-down text-gray-400 text-[10px] transition-transform" id="ico-acc-info"></i>
+                </button>
+                <div id="acc-info" class="accordion-content">
+                    <div class="px-4 pb-4 space-y-2">
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Agent Name</label>
+                            <input type="text" id="agent_name" oninput="_dirty=true" class="w-full border border-gray-300 rounded-lg text-xs p-2 bg-white">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-medium text-gray-500 block mb-1">Agent ID</label>
+                            <p class="text-[10px] text-gray-400 font-mono select-all" id="agent-id-display"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT: Test Agent Panel -->
+        <div class="w-80 shrink-0 bg-white rounded-[16px] flex flex-col">
+            <div class="px-4 py-3 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                <h3 class="text-xs font-semibold text-gray-700"><i class="fa-solid fa-headset mr-1.5 text-gray-400"></i>Test Agent</h3>
+                <span id="statusBadge" class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 text-[9px] font-bold uppercase">Offline</span>
+            </div>
+
+            <!-- Chat Log -->
+            <div id="chat" class="flex-1 overflow-y-auto p-3 flex flex-col gap-2 bg-white">
+                <div class="text-center text-[10px] text-gray-300 my-4">Click mic to start testing</div>
+            </div>
+
+            <!-- Controls -->
+            <div class="p-3 bg-white border-t border-gray-100">
+                <button id="callBtn" onclick="toggleCall()"
+                    class="w-full py-3 rounded-xl bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-phone" id="callIcon"></i>
+                    <span id="callText">Start Call</span>
+                </button>
+                <div class="flex justify-between items-center mt-2 px-1">
+                    <span id="micStatus" class="text-[9px] text-gray-400">Ready</span>
+                    <span id="callTimer" class="text-[9px] text-gray-400 font-mono">00:00</span>
+                </div>
+                <input type="hidden" id="simulatedPhone" value="9876543210">
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        (async()=>{try{const sb=supabase.createClient('https://zucqctoevjgarklljyuc.supabase.co','sb_publishable_rZjyDpFpB--JOnLvUk2v0Q_toB2ydfO');setInterval(async()=>{try{const{data}=await sb.auth.refreshSession();if(data?.session)localStorage.setItem('supabase_token',data.session.access_token);}catch(e){}},45*60*1000);}catch(e){}})();
+
+        async function apiFetch(url, opts={}) {
+            const t = localStorage.getItem('supabase_token');
+            if (!t) { window.location.href='/login'; return null; }
+            const h = {'Content-Type':'application/json','Authorization':`Bearer ${t}`,...(opts.headers||{})};
+            if (opts.body instanceof FormData) delete h['Content-Type'];
+            const r = await fetch(url,{...opts,headers:h});
+            if (r.status===401||r.status===403){localStorage.clear();window.location.href='/login';return null;}
+            return r;
+        }
+
+        function toggleAccordion(id) {
+            const el = document.getElementById(id);
+            const ico = document.getElementById('ico-'+id);
+            el.classList.toggle('open');
+            if (ico) ico.style.transform = el.classList.contains('open') ? 'rotate(180deg)' : '';
+        }
+
+        function goBack() {
+            if (_dirty && !confirm('You have unsaved changes. Leave without publishing?')) return;
+            window.location.href = '/agents';
+        }
+
+        async function loadAgent() {
+            const res = await apiFetch(`/api/agents/${AGENT_ID}`);
+            if (!res||!res.ok) { window.location.href='/agents'; return; }
+            _agent = await res.json();
+            document.title = (_agent.name||'Agent') + ' — Zyphra Labs';
+            document.getElementById('agent-title').textContent = _agent.name || 'Unnamed';
+            const b = document.getElementById('agent-type-badge');
+            b.textContent = _agent.agent_type;
+            b.className = `px-2 py-0.5 rounded text-[10px] font-medium ${_agent.agent_type==='inbound'?'bg-blue-100 text-blue-700':'bg-orange-100 text-orange-700'}`;
+            document.getElementById('greeting_text').value = _agent.greeting_text || '';
+            document.getElementById('system_prompt').value = _agent.system_prompt || '';
+            document.getElementById('char-count').textContent = (_agent.system_prompt||'').length + ' chars';
+            const pl = document.getElementById('prompt-loader'); if (pl) pl.remove();
+            document.getElementById('fn_transfer_number').value = _agent.transfer_number || '';
+            document.getElementById('fn_webhook_url').value = _agent.webhook_url || '';
+            document.getElementById('fn_lookup_sheet_id').value = _agent.lookup_sheet_id || '';
+            document.getElementById('fn_lookup_instruction').value = _agent.lookup_instruction || '';
+            if (_agent.lookup_sheet_id) loadLookupColumns(_agent.lookup_search_column || '');
+            document.getElementById('dtmf_toggle').checked = _agent.dtmf_enabled !== false;
+            document.getElementById('dtmf_text').value = _agent.dtmf_greeting || '';
+            document.getElementById('agent_name').value = _agent.name || '';
+            document.getElementById('agent-id-display').textContent = AGENT_ID;
+            const vs = document.getElementById('voice_select');
+            if (_agent.voice_id && [...vs.options].some(o=>o.value===_agent.voice_id)) vs.value = _agent.voice_id;
+            const langs = _agent.supported_languages || ['en'];
+            document.querySelectorAll('.lang-cb').forEach(cb => { if(cb.value!=='en') cb.checked = langs.includes(cb.value); });
+            loadCalendarStatus();
+            loadPhoneStatus();
+            loadKnowledge(); loadDoctors();
+            loadVoiceApiStatus();
+            loadLookupSheets();
+            showOutboundSection();
+
+            if (_agent.metadata && _agent.metadata.unavailability) {
+                _unavailabilityConfig = _agent.metadata.unavailability;
+            } else {
+                _unavailabilityConfig = [];
+            }
+
+            renderUnavailabilityList();
+            _dirty = false;
+        }
+
+        async function publish() {
+            const btn = document.getElementById('publishBtn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px] mr-1"></i>Publishing...'; btn.disabled = true;
+            const data = {
+                name: document.getElementById('agent_name').value.trim(),
+                greeting_text: document.getElementById('greeting_text').value.trim() || null,
+                system_prompt: document.getElementById('system_prompt').value,
+                voice_id: document.getElementById('voice_select').value,
+                supported_languages: [...document.querySelectorAll('.lang-cb:checked')].map(c=>c.value),
+                dtmf_enabled: document.getElementById('dtmf_toggle').checked,
+                dtmf_greeting: document.getElementById('dtmf_text').value.trim(),
+                transfer_number: document.getElementById('fn_transfer_number').value.trim(),
+                transfer_enabled: !!document.getElementById('fn_transfer_number').value.trim(),
+                webhook_url: document.getElementById('fn_webhook_url').value.trim() || null,
+                lookup_sheet_id: document.getElementById('fn_lookup_sheet_id').value.trim() || null,
+                lookup_search_column: document.getElementById('fn_lookup_search_column').value.trim() || null,
+                lookup_instruction: document.getElementById('fn_lookup_instruction').value.trim() || null,
+            };
+            
+            data.metadata = _agent.metadata || {};
+
+            data.metadata.unavailability = _unavailabilityConfig;
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}`, {method:'PUT', body:JSON.stringify(data)});
+                if (res&&res.ok) {
+                    _dirty=false; _agent=await res.json();
+                    // Assign phone if selected
+                    await assignPhoneFromPublish();
+                    showToast('Published','success');
+                    document.getElementById('agent-title').textContent=_agent.name||'Unnamed';
+                }
+                else { const e=await res.json(); showToast(e.detail||'Failed','error'); }
+            } catch(e) { showToast('Error','error'); }
+            btn.innerHTML='<i class="fa-solid fa-rocket text-[10px] mr-1"></i>Publish'; btn.disabled=false;
+        }
+
+        // Calendar
+        async function loadCalendarStatus() {
+            const nc=document.getElementById('gcal-not-connected'), co=document.getElementById('gcal-connected');
+            const connected=!!_agent?.google_refresh_token;
+            nc.classList.toggle('hidden',connected); co.classList.toggle('hidden',!connected);
+            if(connected) loadCalendarList();
+        }
+        async function connectCalendar() {
+            const res=await apiFetch(`/api/agents/${AGENT_ID}/connect-calendar`);
+            if(!res||!res.ok) return;
+            const d=await res.json();
+            const p=window.open(d.url,'gcal','width=500,height=600');
+            window.addEventListener('message',function h(e){if(e.origin!==window.location.origin)return;if(e.data?.type==='agent-calendar-connected'){window.removeEventListener('message',h);_agent.google_refresh_token='y';loadCalendarStatus();}});
+        }
+        async function loadCalendarList() {
+            const sel=document.getElementById('gcal-select');
+            try{const r=await apiFetch(`/api/agents/${AGENT_ID}/calendars`);if(!r||!r.ok){sel.innerHTML='<option>Error</option>';return;}const d=await r.json();const cur=_agent?.calendar_id||'primary';sel.innerHTML=(d.calendars||[]).map(c=>`<option value="${c.id}" ${c.id===cur?'selected':''}>${c.summary}${c.primary?' (Primary)':''}</option>`).join('');}catch(e){}
+        }
+        async function saveCalendar(){await apiFetch(`/api/agents/${AGENT_ID}/select-calendar`,{method:'POST',body:JSON.stringify({calendar_id:document.getElementById('gcal-select').value})});showToast('Calendar saved','success');}
+        async function disconnectCalendar(){if(!confirm('Disconnect?'))return;await apiFetch(`/api/agents/${AGENT_ID}/disconnect-calendar`);_agent.google_refresh_token=null;loadCalendarStatus();}
+
+        // Phone
+        let _currentPhones = [];
+        async function loadPhoneStatus() {
+            const d = document.getElementById('phone-display');
+            const sel = document.getElementById('assign_phone_select');
+            // Load assigned
+            try {
+                const r = await apiFetch(`/api/agents/${AGENT_ID}/phones`);
+                const phones = r && r.ok ? (await r.json()).phones || [] : [];
+                _currentPhones = phones;
+                if (!phones.length) { d.innerHTML = '<span class="text-gray-400">None assigned</span>'; }
+                else {
+                    d.innerHTML = phones.map(p => `<div class="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2 mb-1 border border-gray-100">
+                        <span class="text-xs text-gray-700"><i class="fa-solid fa-phone text-[10px] text-green-500 mr-2"></i>${esc(p.phone_number)}</span>
+                        <button onclick="removePhone('${esc(p.id)}')" class="text-[10px] text-red-400 hover:text-red-600 font-medium flex items-center gap-1"><i class="fa-solid fa-link-slash text-[8px]"></i>Unassign</button>
+                    </div>`).join('');
+                }
+            } catch(e) { d.innerHTML = '<span class="text-red-400">Error</span>'; }
+            // Load available pool
+            try {
+                const r = await apiFetch('/api/vobiz/numbers/available');
+                if (r && r.ok) {
+                    const nums = (await r.json()).numbers || [];
+                    sel.innerHTML = '<option value="">-- Select a number --</option>' + nums.map(n => `<option value="${esc(n.phone_number)}">${esc(n.phone_number)} (${esc(n.series_type || 'Virtual')})</option>`).join('');
+                } else {
+                    sel.innerHTML = '<option value="">No numbers available</option>';
+                }
+            } catch(e) { sel.innerHTML = '<option value="">Error loading</option>'; }
+        }
+        async function assignPhoneFromPublish() {
+            const sel = document.getElementById('assign_phone_select');
+            const num = sel.value;
+            if (!num) return;
+            try {
+                const r = await apiFetch(`/api/agents/${AGENT_ID}/phones`, {method:'POST', body:JSON.stringify({phone_number:num})});
+                if (r && r.ok) { loadPhoneStatus(); }
+            } catch(e) {}
+        }
+        async function removePhone(id) { await apiFetch(`/api/agents/${AGENT_ID}/phones/${id}`,{method:'DELETE'}); loadPhoneStatus(); _dirty=true; }
+
+        function applyApiKeys() {
+            const groq = document.getElementById('fn_groq_key').value.trim();
+            const cartesia = document.getElementById('fn_cartesia_key').value.trim();
+            const status = document.getElementById('apikey-status');
+            if (groq) localStorage.setItem('byok_groq_' + AGENT_ID, groq);
+            else localStorage.removeItem('byok_groq_' + AGENT_ID);
+            if (cartesia) localStorage.setItem('byok_cartesia_' + AGENT_ID, cartesia);
+            else localStorage.removeItem('byok_cartesia_' + AGENT_ID);
+            status.textContent = 'Keys applied for this agent';
+            status.className = 'text-[9px] text-green-600 text-center';
+            setTimeout(() => { status.textContent = ''; }, 3000);
+        }
+
+        // Load BYOK keys from localStorage on page load
+        (function loadByokKeys() {
+            const g = localStorage.getItem('byok_groq_' + AGENT_ID);
+            const c = localStorage.getItem('byok_cartesia_' + AGENT_ID);
+            if (g) document.getElementById('fn_groq_key').value = g;
+            if (c) document.getElementById('fn_cartesia_key').value = c;
+        })();
+
+        async function testWebhook() {
+            const url = document.getElementById('fn_webhook_url').value.trim();
+            if (!url) { showToast('Enter a webhook URL first', 'warning'); return; }
+            try {
+                const payload = {
+                    event: "call.completed",
+                    timestamp: new Date().toISOString(),
+                    call_id: "test-" + Date.now(),
+                    agent_id: AGENT_ID,
+                    agent_name: _agent?.name || "Test Agent",
+                    direction: "outbound",
+                    from: "+918065481676",
+                    to: "+919876543210",
+                    duration_secs: 45,
+                    status: "completed",
+                    transcript: [
+                        {role: "assistant", text: "Hello, this is a test call.", timestamp: "00:02"},
+                        {role: "user", text: "Hi, yes I can hear you.", timestamp: "00:05"}
+                    ],
+                    raw_transcript: "assistant: Hello, this is a test call.\nuser: Hi, yes I can hear you.",
+                    extracted_data: {caller_name: "Test User", phone: "9876543210", intent: "test"},
+                    metadata: {test: true, language_detected: "en"}
+                };
+                const res = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), mode:'no-cors'});
+                showToast('Test webhook sent!', 'success');
+            } catch(e) {
+                showToast('Sent (no-cors mode — check your endpoint for delivery)', 'info');
+            }
+        }
+
+        // ── Voice API ─────────────────────────────────────────────────────
+        async function loadLookupSheets() {
+            const sel = document.getElementById('fn_lookup_sheet_id');
+            const savedVal = (_agent && _agent.lookup_sheet_id) || sel.value;
+            sel.innerHTML = '<option value="">— None (disabled) —</option>';
+            try {
+                const res = await apiFetch('/api/sheets');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    const sheets = data.files || data.sheets || [];
+                    sheets.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.name;
+                        if (s.id === savedVal) opt.selected = true;
+                        sel.appendChild(opt);
+                    });
+                    // After sheets populate, load columns if a sheet is selected
+                    if (sel.value) loadLookupColumns(_agent && _agent.lookup_search_column || '');
+                }
+            } catch(e) {}
+        }
+        async function loadLookupColumns(preselect) {
+            const sheetId = document.getElementById('fn_lookup_sheet_id').value;
+            const sel = document.getElementById('fn_lookup_search_column');
+            sel.innerHTML = '<option value="">— Select column —</option>';
+            if (!sheetId) return;
+            try {
+                const res = await apiFetch(`/api/sheets/${sheetId}/columns`);
+                if (res && res.ok) {
+                    const data = await res.json();
+                    (data.columns || []).forEach(col => {
+                        const opt = document.createElement('option');
+                        opt.value = col;
+                        opt.textContent = col;
+                        if (col === (preselect || (_agent && _agent.lookup_search_column))) opt.selected = true;
+                        sel.appendChild(opt);
+                    });
+                }
+            } catch(e) {}
+        }
+
+        async function applyLookupToPrompt() {
+            const instruction = document.getElementById('fn_lookup_instruction').value.trim();
+            const searchCol = document.getElementById('fn_lookup_search_column').value.trim();
+            const prompt = document.getElementById('system_prompt').value.trim();
+            if (!instruction) { showToast('Write a lookup instruction first', 'warning'); return; }
+            if (!searchCol) { showToast('Select a search column first', 'warning'); return; }
+            if (!prompt) { showToast('Agent has no prompt yet — write one first', 'warning'); return; }
+            // Check if prompt already has [LOOKUP]
+            if (prompt.includes('[LOOKUP]')) {
+                if (!confirm('Prompt already contains [LOOKUP]. Replace the existing lookup section?')) return;
+            }
+            showToast('Applying lookup to prompt...', 'info');
+            try {
+                const res = await apiFetch('/api/agents/patch-lookup', {
+                    method: 'POST',
+                    body: JSON.stringify({ prompt, instruction, search_column: searchCol })
+                });
+                if (res && res.ok) {
+                    const data = await res.json();
+                    if (data.prompt) {
+                        document.getElementById('system_prompt').value = data.prompt;
+                        _dirty = true;
+                        document.getElementById('char-count').textContent = data.prompt.length + ' chars';
+                        showToast('Lookup added to prompt! Review and Publish.', 'success');
+                    } else { showToast('Failed to patch prompt', 'error'); }
+                } else { showToast('Error applying lookup', 'error'); }
+            } catch(e) { showToast('Error: ' + e.message, 'error'); }
+        }
+
+        function loadVoiceApiStatus() {
+            const dis = document.getElementById('voiceapi-disabled');
+            const en = document.getElementById('voiceapi-enabled');
+            if (_agent?.voice_api_enabled && _agent?.voice_api_key) {
+                dis.classList.add('hidden');
+                en.classList.remove('hidden');
+                const base = window.location.origin.replace('https://','wss://').replace('http://','ws://');
+                document.getElementById('voiceapi-endpoint').value = `${base}/v1/voice/${AGENT_ID}/ws`;
+                document.getElementById('voiceapi-key').value = _agent.voice_api_key;
+            } else {
+                dis.classList.remove('hidden');
+                en.classList.add('hidden');
+            }
+        }
+
+        async function enableVoiceApi() {
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/voice-api/enable`, {method:'POST'});
+                if (res && res.ok) {
+                    const data = await res.json();
+                    _agent.voice_api_enabled = true;
+                    _agent.voice_api_key = data.api_key;
+                    loadVoiceApiStatus();
+                    showToast('Voice API enabled', 'success');
+                } else { showToast('Failed to enable', 'error'); }
+            } catch(e) { showToast('Error', 'error'); }
+        }
+
+        async function disableVoiceApi() {
+            if (!confirm('Disable Voice API? Any apps using this key will stop working.')) return;
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/voice-api/disable`, {method:'POST'});
+                if (res && res.ok) {
+                    _agent.voice_api_enabled = false;
+                    _agent.voice_api_key = null;
+                    loadVoiceApiStatus();
+                    showToast('Voice API disabled', 'success');
+                }
+            } catch(e) { showToast('Error', 'error'); }
+        }
+
+        async function regenerateVoiceApiKey() {
+            if (!confirm('Regenerate key? The old key will stop working immediately.')) return;
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/voice-api/regenerate`, {method:'POST'});
+                if (res && res.ok) {
+                    const data = await res.json();
+                    _agent.voice_api_key = data.api_key;
+                    loadVoiceApiStatus();
+                    showToast('New key generated', 'success');
+                }
+            } catch(e) { showToast('Error', 'error'); }
+        }
+
+        function toggleKeyVisibility() {
+            const input = document.getElementById('voiceapi-key');
+            const icon = document.getElementById('key-eye-icon');
+            if (input.type === 'password') { input.type = 'text'; icon.className = 'fa-solid fa-eye-slash text-xs'; }
+            else { input.type = 'password'; icon.className = 'fa-solid fa-eye text-xs'; }
+        }
+
+        function copyToClipboard(elementId) {
+            const val = document.getElementById(elementId).value;
+            navigator.clipboard.writeText(val).then(() => showToast('Copied!', 'success', 1500));
+        }
+
+        // Knowledge
+        async function loadDoctors() {
+            const list = document.getElementById('doctors-list');
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/doctors`);
+                if (!res || !res.ok) { list.innerHTML = '<p class="text-[10px] text-red-400">Failed to load</p>'; return; }
+                const data = await res.json();
+                const docs = data.doctors || [];
+                if (!docs.length) {
+                    list.innerHTML = '<p class="text-[10px] text-gray-400 text-center">No doctors registered</p>';
+                    return;
+                }
+                list.innerHTML = docs.map(d => `
+                    <div class="bg-white border border-gray-200 rounded p-2 flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-semibold text-gray-800">${esc(d.name)}</div>
+                            <div class="text-[9px] text-gray-400 mt-0.5">Cal: ${esc(d.calendar_id).substring(0,25)}...</div>
+                            <div class="text-[9px] mt-1 ${d.is_walk_in ? 'text-green-600' : 'text-blue-600'}">${d.is_walk_in ? 'Walk-in' : 'Appointment-based'}</div>
+                        </div>
+                        <button onclick="deleteDoctor('${esc(d.id)}')" class="text-gray-400 hover:text-red-500 text-xs ml-2"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                `).join('');
+            } catch(e) {
+                list.innerHTML = '<p class="text-[10px] text-red-400">Error loading doctors</p>';
+            }
+        }
+
+        async function addDoctor() {
+            const name = document.getElementById('new_doc_name').value.trim();
+            const aliasesRaw = document.getElementById('new_doc_aliases').value;
+            const isWalkin = document.getElementById('new_doc_walkin').checked;
+            if (!name) return alert("Please enter a name");
+            
+            const aliases = aliasesRaw.split(',').map(s => s.trim()).filter(s => s);
+            
+            showToast("Creating calendar... this may take 5-10s", "info", 5000);
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/doctors`, {
+                    method: 'POST',
+                    body: JSON.stringify({ name, is_walk_in: isWalkin, aliases })
+                });
+                if (res && res.ok) {
+                    showToast("Doctor & Calendar Created!", "success");
+                    document.getElementById('new_doc_name').value = '';
+                    document.getElementById('new_doc_aliases').value = '';
+                    document.getElementById('new_doc_walkin').checked = false;
+                    loadDoctors();
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || "Failed to create doctor", "error");
+                }
+            } catch (e) {
+                showToast("Network error", "error");
+            }
+        }
+
+        async function deleteDoctor(id) {
+            if (!confirm("Delete this doctor AND permanently delete their Google Calendar?")) return;
+            showToast("Deleting calendar...", "info");
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}/doctors/${id}`, { method: 'DELETE' });
+                if (res && res.ok) {
+                    showToast("Deleted", "success");
+                    loadDoctors();
+                } else {
+                    showToast("Failed to delete", "error");
+                }
+            } catch(e) {
+                showToast("Error deleting", "error");
+            }
+        }
+
+        async function loadKnowledge(){const list=document.getElementById('kb-list');try{const r=await apiFetch(`/api/agents/${AGENT_ID}/knowledge`);if(!r||!r.ok){list.innerHTML='';return;}const d=(await r.json()).documents||[];if(!d.length){list.innerHTML='<p class="text-[10px] text-gray-400">No documents</p>';return;}list.innerHTML=d.map(x=>`<div class="flex items-center justify-between bg-white rounded-lg border border-gray-100 px-3 py-2"><div class="flex items-center gap-2"><i class="fa-solid fa-file-lines text-gray-400 text-xs"></i><span class="text-[11px] text-gray-700">${esc(x.file_name)}</span></div><button onclick="deleteDoc('${esc(x.id)}')" class="text-gray-300 hover:text-red-500 text-[10px]"><i class="fa-solid fa-trash-can"></i></button></div>`).join('');}catch(e){}}
+        async function uploadDoc(){const f=document.getElementById('kb-file');if(!f.files.length)return;const fd=new FormData();fd.append('file',f.files[0]);const t=localStorage.getItem('supabase_token');const r=await fetch(`/api/agents/${AGENT_ID}/knowledge`,{method:'POST',headers:{'Authorization':`Bearer ${t}`},body:fd});if(r.ok){showToast('Uploaded','success');loadKnowledge(); loadDoctors();}else showToast('Failed','error');f.value='';}
+        async function deleteDoc(id){await apiFetch(`/api/agents/${AGENT_ID}/knowledge/${id}`,{method:'DELETE'});loadKnowledge(); loadDoctors();}
+
+        // ── Outbound Calling ─────────────────────────────────────────
+        let _dialerQueue = [];
+
+        function showAvailableVars(columns) {
+            const el = document.getElementById('available-vars');
+            if (!el || !columns.length) return;
+            el.classList.remove('hidden');
+            const lb = '{' + '{', rb = '}' + '}';
+            el.innerHTML = '<span class="text-[9px] text-gray-400 mr-1">Variables:</span>' +
+                columns.map(c => '<button onclick="insertVar(\'' + c + '\')" class="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[9px] rounded font-mono hover:bg-blue-100 transition">' + lb + c + rb + '</button>').join('');
+        }
+
+        function insertVar(name) {
+            const ta = document.getElementById('outbound_prompt');
+            const pos = ta.selectionStart || ta.value.length;
+            const text = ta.value;
+            const varStr = '{' + '{' + name + '}' + '}';
+            ta.value = text.slice(0, pos) + varStr + text.slice(pos);
+            ta.focus();
+            _dirty = true;
+        }
+
+        function resolveTemplate(template, context) {
+            if (!template) return template;
+            return template.replace(/\{[\{](.+?)\}[\}]/g, (match, key) => {
+                const val = context[key.trim()];
+                return val !== undefined && val !== null ? val : match;
+            });
+        }
+
+        function showOutboundSection() {
+            if (_agent && _agent.agent_type === 'outbound') {
+                document.getElementById('acc-outbound-section').classList.remove('hidden');
+            }
+        }
+
+        let _sheetHeaders = [];
+
+        async function showSheetImportModal() {
+            document.getElementById('sheet-import-modal').classList.remove('hidden');
+            const sel = document.getElementById('sheet-select');
+            sel.innerHTML = '<option value="">Loading your sheets...</option>';
+            try {
+                const res = await apiFetch('/api/sheets');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    const sheets = data.sheets || data.files || [];
+                    if (sheets.length) {
+                        sel.innerHTML = '<option value="">-- Select a sheet --</option>' + sheets.map(s =>
+                            `<option value="${s.id}">${s.name}</option>`
+                        ).join('');
+                    } else {
+                        sel.innerHTML = '<option value="">No sheets found. Connect Google first.</option>';
+                    }
+                } else {
+                    sel.innerHTML = '<option value="">Failed to load sheets</option>';
+                }
+            } catch(e) { sel.innerHTML = '<option value="">Error loading sheets</option>'; }
+        }
+
+        async function onSheetSelected() {
+            const sheetId = document.getElementById('sheet-select').value;
+            const phoneColSel = document.getElementById('sheet-phone-col');
+            const preview = document.getElementById('sheet-preview');
+            if (!sheetId) { phoneColSel.innerHTML = '<option value="">Select a sheet first</option>'; return; }
+
+            phoneColSel.innerHTML = '<option value="">Loading columns...</option>';
+            try {
+                const sheetName = document.getElementById('sheet-name-input').value.trim() || 'Sheet1';
+                const res = await apiFetch(`/api/sheets/${sheetId}/data?range=${sheetName}`);
+                if (res && res.ok) {
+                    const data = await res.json();
+                    // API returns {rows: [{...}], headers: [...]}
+                    _sheetHeaders = data.headers || [];
+                    const rowCount = (data.rows || []).length;
+                    if (_sheetHeaders.length) {
+                        phoneColSel.innerHTML = '<option value="">-- Select phone column --</option>' + _sheetHeaders.map(h =>
+                            `<option value="${h}" ${h.toLowerCase().includes('phone') || h.toLowerCase().includes('number') ? 'selected' : ''}>${h}</option>`
+                        ).join('');
+                        preview.classList.remove('hidden');
+                        document.getElementById('sheet-preview-text').textContent = `${rowCount} rows found · ${_sheetHeaders.length} columns`;
+                    } else {
+                        phoneColSel.innerHTML = '<option value="">No columns found</option>';
+                    }
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    phoneColSel.innerHTML = `<option value="">Error: ${err.detail || 'Failed to load'}</option>`;
+                }
+            } catch(e) { phoneColSel.innerHTML = `<option value="">Error: ${e.message}</option>`; }
+        }
+
+        async function importFromSheet() {
+            const sheetId = document.getElementById('sheet-select').value;
+            const sheetName = document.getElementById('sheet-name-input').value.trim() || 'Sheet1';
+            const phoneCol = document.getElementById('sheet-phone-col').value;
+            if (!sheetId) { showToast('Select a sheet', 'warning'); return; }
+            if (!phoneCol) { showToast('Select the phone column', 'warning'); return; }
+
+            const btn = document.getElementById('import-btn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Importing...'; btn.disabled = true;
+
+            try {
+                const res = await apiFetch(`/api/sheets/${sheetId}/data?range=${sheetName}`);
+                if (!res || !res.ok) { showToast('Failed to fetch sheet', 'error'); return; }
+                const data = await res.json();
+                const rows = data.rows || [];
+                const headers = data.headers || [];
+                if (!rows.length) { showToast('No data in sheet', 'warning'); return; }
+                if (!headers.includes(phoneCol)) { showToast(`Column "${phoneCol}" not found`, 'error'); return; }
+
+                _dialerQueue = [];
+                for (const row of rows) {
+                    const phone = row[phoneCol];
+                    if (phone && phone.toString().trim()) {
+                        const context = {};
+                        headers.forEach(h => { if (h !== phoneCol && row[h]) context[h] = row[h]; });
+                        _dialerQueue.push({ phone: phone.toString().trim(), context, status: 'pending' });
+                    }
+                }
+                renderQueue();
+                document.getElementById('sheet-import-modal').classList.add('hidden');
+                showToast(`Imported ${_dialerQueue.length} contacts`, 'success');
+                // Show available template variables
+                showAvailableVars(headers.filter(h => h !== phoneCol));
+            } catch(e) { showToast('Import error: ' + e.message, 'error'); }
+            finally { btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i>Import Contacts'; btn.disabled = false; }
+        }
+
+        function renderQueue() {
+            const el = document.getElementById('outbound-queue');
+            document.getElementById('queue-count').textContent = _dialerQueue.length + ' contacts';
+            if (!_dialerQueue.length) {
+                el.innerHTML = '<p class="text-[10px] text-gray-400 text-center py-2">No contacts loaded</p>';
+                return;
+            }
+            el.innerHTML = _dialerQueue.map((q, i) => {
+                const statusColors = { pending: 'text-gray-400', calling: 'text-blue-500', completed: 'text-green-500', failed: 'text-red-400' };
+                const statusIcons = { pending: 'fa-clock', calling: 'fa-spinner fa-spin', completed: 'fa-check', failed: 'fa-xmark' };
+                return `<div class="flex items-center justify-between bg-white rounded px-2 py-1.5 border border-gray-100">
+                    <span class="text-[11px] text-gray-700 font-mono">${q.phone}</span>
+                    <span class="text-[9px] ${statusColors[q.status] || 'text-gray-400'}"><i class="fa-solid ${statusIcons[q.status] || 'fa-clock'} mr-0.5"></i>${q.status}</span>
+                </div>`;
+            }).join('');
+        }
+
+        async function dispatchParallel() {
+            if (!_dialerQueue.length) { showToast('No contacts in queue', 'warning'); return; }
+            const basePrompt = document.getElementById('outbound_prompt').value.trim() || document.getElementById('system_prompt').value;
+            const pending = _dialerQueue.filter(q => q.status === 'pending');
+            if (!pending.length) { showToast('No pending contacts', 'warning'); return; }
+
+            const hasTemplateVars = /\{\{.+?\}\}/.test(basePrompt);
+
+            showToast(`Dispatching ${pending.length} calls...`, 'info');
+            pending.forEach(q => { q.status = 'calling'; });
+            renderQueue();
+
+            if (hasTemplateVars) {
+                // Per-contact dispatch (each gets unique resolved prompt)
+                const promises = pending.map(async (q) => {
+                    let num = q.phone.replace(/[\s\-\(\)\.]/g, '');
+                    if (!num.startsWith('+')) { if (num.startsWith('0')) num = num.substring(1); num = '+91' + num; }
+                    try {
+                        const res = await apiFetch('/api/vobiz/outbound', {
+                            method: 'POST',
+                            body: JSON.stringify({ to: num, system_prompt: resolveTemplate(basePrompt, q.context || {}), context: q.context || {}, mode: 'parallel', agent_id: AGENT_ID })
+                        });
+                        q.status = (res && res.ok) ? 'completed' : 'failed';
+                    } catch(e) { q.status = 'failed'; }
+                });
+                await Promise.all(promises);
+                showToast('All calls dispatched', 'success');
+            } else {
+                // Batch dispatch (same prompt for all — faster)
+                const formatted = pending.map(q => {
+                    let f = q.phone.replace(/[\s\-\(\)\.]/g, '');
+                    if (!f.startsWith('+')) { if (f.startsWith('0')) f = f.substring(1); f = '+91' + f; }
+                    return f;
+                });
+                try {
+                    const res = await apiFetch('/api/vobiz/calls/make-batch', {
+                        method: 'POST',
+                        body: JSON.stringify({ to: formatted, system_prompt: basePrompt, context: {}, max_concurrency: 50, agent_id: AGENT_ID })
+                    });
+                    if (res && res.ok) {
+                        pending.forEach(q => { q.status = 'completed'; });
+                        showToast('All calls dispatched', 'success');
+                    } else {
+                        pending.forEach(q => { q.status = 'failed'; });
+                        try { const err = await res.json(); showToast(err.detail || 'Dispatch failed', 'error'); } catch(e) { showToast('Dispatch failed', 'error'); }
+                    }
+                } catch(e) {
+                    pending.forEach(q => { q.status = 'failed'; });
+                    showToast('Error: ' + e.message, 'error');
+                }
+            }
+            renderQueue();
+        }
+
+        async function dispatchSequential() {
+            if (!_dialerQueue.length) { showToast('No contacts in queue', 'warning'); return; }
+            const basePrompt = document.getElementById('outbound_prompt').value.trim() || document.getElementById('system_prompt').value;
+            const pending = _dialerQueue.filter(q => q.status === 'pending');
+            if (!pending.length) { showToast('No pending contacts', 'warning'); return; }
+
+            showToast(`Starting sequential calls for ${pending.length} contacts...`, 'info');
+
+            for (const q of pending) {
+                let num = q.phone.replace(/[\s\-\(\)\.]/g, '');
+                if (!num.startsWith('+')) { if (num.startsWith('0')) num = num.substring(1); num = '+91' + num; }
+
+                q.status = 'calling';
+                renderQueue();
+
+                try {
+                    const res = await apiFetch('/api/vobiz/outbound', {
+                        method: 'POST',
+                        body: JSON.stringify({ to: num, system_prompt: resolveTemplate(basePrompt, q.context || {}), context: q.context || {}, mode: 'sequential', agent_id: AGENT_ID })
+                    });
+                    if (res && res.ok) {
+                        q.status = 'completed';
+                    } else {
+                        q.status = 'failed';
+                        try { const err = await res.json(); showToast(`${num}: ${err.detail || 'Failed'}`, 'error'); } catch(e) {}
+                    }
+                } catch(e) { q.status = 'failed'; showToast(`${num}: ${e.message}`, 'error'); }
+                renderQueue();
+            }
+            showToast('Sequential calling complete', 'success');
+        }
+
+        window.addEventListener('beforeunload', e => { if(_dirty){e.preventDefault();e.returnValue='';} });
+        loadAgent();
+
+        // ── Test Agent (WebSocket + Mic) ────────────────────────────
+        let ws = null, mediaRecorder = null, audioContext = null, playbackContext = null, isListening = false;
+
+        function addMessage(role, text) {
+            const chat = document.getElementById('chat');
+            const div = document.createElement('div');
+            const isAgent = role === 'Agent';
+            div.className = `px-3 py-2 rounded-lg text-xs max-w-[90%] ${isAgent ? 'bg-gray-100 text-gray-700 self-start' : 'bg-black text-white self-end'}`;
+            div.innerHTML = `<span class="font-semibold text-[9px] ${isAgent ? 'text-gray-400' : 'text-gray-300'}">${role}</span><br>${text}`;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        async function connectTestAgent() {
+            // Wait for agent data to load first
+            if (!_agent) {
+                setTimeout(connectTestAgent, 500);
+                return;
+            }
+            const token = localStorage.getItem('supabase_token');
+            const userId = localStorage.getItem('user_id');
+            const email = localStorage.getItem('user_email');
+            const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+            ws = new WebSocket(`${protocol}${window.location.host}/test-agent`);
+
+            ws.onopen = () => {
+                document.getElementById('statusBadge').textContent = 'ONLINE';
+                document.getElementById('statusBadge').className = 'px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-[9px] font-bold uppercase';
+                document.getElementById('micStatus').textContent = 'Ready — tap mic to start';
+                ws.send(JSON.stringify({
+                    type: 'config', token, user_id: userId,
+                    phone: document.getElementById('simulatedPhone')?.value || '9876543210',
+                    agent_id: AGENT_ID,
+                    system_prompt: _agent.system_prompt || ''
+                }));
+            };
+
+            ws.onmessage = async (event) => {
+                if (typeof event.data === 'string') {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        if (msg.status === 'processing') {
+                            if (_callActive) document.getElementById('micStatus').textContent = 'Agent thinking...';
+                        } else if (msg.status === 'ready') {
+                            if (_callActive) document.getElementById('micStatus').textContent = 'In call — speak naturally';
+                        } else if (msg.type === 'user_text') {
+                            addMessage('You', msg.payload);
+                        } else if (msg.type === 'agent_text' || msg.type === 'text') {
+                            addMessage('Agent', msg.payload);
+                            if (_callActive) document.getElementById('micStatus').textContent = 'Agent speaking...';
+                        } else if (msg.type === 'error') {
+                            showToast(msg.message || 'Agent error', 'error');
+                        }
+                    } catch(e) {}
+                } else if (event.data instanceof Blob) {
+                    // Audio playback with barge-in support
+                    try {
+                        if (!playbackContext) playbackContext = new AudioContext({sampleRate: 24000});
+                        if (playbackContext.state === 'suspended') await playbackContext.resume();
+                        const arrayBuf = await event.data.arrayBuffer();
+                        const int16 = new Int16Array(arrayBuf);
+                        const float32 = new Float32Array(int16.length);
+                        for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
+                        const audioBuf = playbackContext.createBuffer(1, float32.length, 24000);
+                        audioBuf.getChannelData(0).set(float32);
+                        const src = playbackContext.createBufferSource();
+                        src.buffer = audioBuf;
+                        src.connect(playbackContext.destination);
+                        const startTime = Math.max(playbackContext.currentTime, window._nextPlayTime || 0);
+                        src.start(startTime);
+                        window._nextPlayTime = startTime + audioBuf.duration;
+                        // Track active source for barge-in
+                        if (!window._activeSources) window._activeSources = [];
+                        window._activeSources.push(src);
+                        src.onended = () => { window._activeSources = (window._activeSources||[]).filter(s => s !== src); };
+                    } catch(e) { console.error('Audio playback error:', e); }
+                }
+            };
+
+            ws.onclose = () => {
+                document.getElementById('statusBadge').textContent = 'OFFLINE';
+                document.getElementById('statusBadge').className = 'px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 text-[9px] font-bold uppercase';
+                if (_callActive) {
+                    endCall();
+                    document.getElementById('micStatus').textContent = 'Disconnected — click Start Call';
+                } else {
+                    document.getElementById('micStatus').textContent = 'Ready — click Start Call';
+                }
+            };
+        }
+
+        let _callActive = false;
+        let _callTimerInterval = null;
+        let _callStartTime = null;
+
+        async function toggleCall() {
+            if (_callActive) {
+                endCall();
+            } else {
+                startCall();
+            }
+        }
+
+        async function startCall() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                document.getElementById('micStatus').textContent = 'Connecting...';
+                connectTestAgent();
+                // Wait for WS to open then start
+                await new Promise(resolve => {
+                    const check = setInterval(() => {
+                        if (ws && ws.readyState === WebSocket.OPEN) { clearInterval(check); resolve(); }
+                    }, 100);
+                    setTimeout(() => { clearInterval(check); resolve(); }, 5000);
+                });
+                if (!ws || ws.readyState !== WebSocket.OPEN) {
+                    showToast('Could not connect to agent', 'error');
+                    document.getElementById('micStatus').textContent = 'Connection failed';
+                    return;
+                }
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({audio: {sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true}});
+                if (!audioContext) audioContext = new AudioContext({sampleRate: 16000});
+                if (audioContext.state === 'suspended') await audioContext.resume();
+                const source = audioContext.createMediaStreamSource(stream);
+                const processor = audioContext.createScriptProcessor(4096, 1, 1);
+                source.connect(processor);
+                processor.connect(audioContext.destination);
+                processor.onaudioprocess = (e) => {
+                    if (!_callActive || !ws || ws.readyState !== WebSocket.OPEN) return;
+                    const float32 = e.inputBuffer.getChannelData(0);
+                    const int16 = new Int16Array(float32.length);
+                    let rms = 0;
+                    for (let i = 0; i < float32.length; i++) {
+                        int16[i] = Math.max(-32768, Math.min(32767, float32[i] * 32768));
+                        rms += float32[i] * float32[i];
+                    }
+                    rms = Math.sqrt(rms / float32.length);
+                    ws.send(int16.buffer);
+
+                    // Barge-in: if user speaks loudly while agent is playing, stop playback
+                    if (rms > 0.03 && window._activeSources && window._activeSources.length > 0) {
+                        window._activeSources.forEach(src => { try { src.stop(); } catch(e){} });
+                        window._activeSources = [];
+                        window._nextPlayTime = 0;
+                    }
+                };
+                mediaRecorder = { stream, source, processor };
+                _callActive = true;
+                isListening = true;
+
+                // UI: switch to red End Call button
+                document.getElementById('callBtn').className = 'w-full py-3 rounded-xl bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition flex items-center justify-center gap-2';
+                document.getElementById('callIcon').className = 'fa-solid fa-phone-slash';
+                document.getElementById('callText').textContent = 'End Call';
+                document.getElementById('micStatus').textContent = 'In call — speak naturally';
+
+                // Start timer
+                _callStartTime = Date.now();
+                _callTimerInterval = setInterval(() => {
+                    const secs = Math.floor((Date.now() - _callStartTime) / 1000);
+                    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+                    const s = String(secs % 60).padStart(2, '0');
+                    document.getElementById('callTimer').textContent = `${m}:${s}`;
+                }, 1000);
+            } catch(e) {
+                showToast('Microphone access denied', 'error');
+            }
+        }
+
+        function endCall() {
+            _callActive = false;
+            isListening = false;
+            if (mediaRecorder) {
+                mediaRecorder.processor.disconnect();
+                mediaRecorder.source.disconnect();
+                mediaRecorder.stream.getTracks().forEach(t => t.stop());
+                mediaRecorder = null;
+            }
+            if (_callTimerInterval) { clearInterval(_callTimerInterval); _callTimerInterval = null; }
+
+            // Immediately stop all playing audio
+            if (window._activeSources) {
+                window._activeSources.forEach(src => { try { src.stop(); } catch(e){} });
+                window._activeSources = [];
+            }
+            window._nextPlayTime = 0;
+            if (playbackContext) { try { playbackContext.close(); } catch(e){} playbackContext = null; }
+
+            if (ws) { try { ws.close(); } catch(e) {} ws = null; }
+
+            // UI: switch back to green Start Call
+            document.getElementById('callBtn').className = 'w-full py-3 rounded-xl bg-green-600 text-white text-sm font-medium hover:bg-green-700 transition flex items-center justify-center gap-2';
+            document.getElementById('callIcon').className = 'fa-solid fa-phone';
+            document.getElementById('callText').textContent = 'Start Call';
+            document.getElementById('micStatus').textContent = 'Call ended';
+            document.getElementById('statusBadge').textContent = 'OFFLINE';
+            document.getElementById('statusBadge').className = 'px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 text-[9px] font-bold uppercase';
+        }
+
+        // --- Text Chat (legacy — kept for compatibility) ---
+        function sendChatMessage() {
+            return; // Disabled — voice-only mode
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) return;
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                showToast('Agent not connected', 'warning');
+                return;
+            }
+            addMessage('You', text);
+            ws.send(JSON.stringify({ type: 'text_input', text: text }));
+            input.value = '';
+            document.getElementById('micStatus').textContent = 'Processing...';
+        }
+
+        // WS connects only when user clicks Start Call (not auto on page load)
+        function toggleOverrideTimes() {
+            const isAllDay = document.getElementById('override_allday').checked;
+            document.getElementById('override_start_container').style.display = isAllDay ? 'none' : 'block';
+            document.getElementById('override_end_container').style.display = isAllDay ? 'none' : 'block';
+        }
+
+        // --- Unavailability Logic ---
+        let _unavailabilityConfig = [];
+
+        function renderUnavailabilityList() {
+            const container = document.getElementById('override_list_container');
+            if (!container) return;
+            container.innerHTML = '';
+            if (!_unavailabilityConfig || _unavailabilityConfig.length === 0) {
+                container.innerHTML = '<p class="text-[9px] text-gray-400 italic">No blocked times.</p>';
+                return;
+            }
+            _unavailabilityConfig.forEach((block, idx) => {
+                const timeText = block.all_day ? 'All day' : `${block.start} - ${block.end}`;
+                container.innerHTML += `
+                    <div class="flex items-center justify-between bg-white border border-gray-200 p-2 rounded">
+                        <div class="text-[10px]">
+                            <span class="font-medium text-gray-800">${block.date} | ${timeText}</span><br>
+                            <span class="text-gray-500 italic">${block.reason || 'No reason specified'}</span>
+                        </div>
+                        <button onclick="removeOverrideBlock(${idx})" class="text-red-500 hover:text-red-700 p-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                    </div>
+                `;
+            });
+        }
+
+        function addOverrideBlock() {
+            const date = document.getElementById('override_date').value;
+            const isAllDay = document.getElementById('override_allday').checked;
+            const start = document.getElementById('override_start').value;
+            const end = document.getElementById('override_end').value;
+            const reason = document.getElementById('override_reason').value.trim();
+
+            if (!date) {
+                showToast("Please select a date.", "error");
+                return;
+            }
+
+            if (!isAllDay && (!start || !end)) {
+                showToast("Please fill start time and end time.", "error");
+                return;
+            }
+
+            if (!isAllDay && (start >= end)) {
+                showToast("Start time must be before end time.", "error");
+                return;
+            }
+
+            if (!_unavailabilityConfig) _unavailabilityConfig = [];
+            _unavailabilityConfig.push({ 
+                date: date, 
+                all_day: isAllDay,
+                start: isAllDay ? null : start, 
+                end: isAllDay ? null : end,
+                reason: reason
+            });
+            
+            document.getElementById('override_date').value = '';
+            document.getElementById('override_allday').checked = false;
+            document.getElementById('override_start').value = '';
+            document.getElementById('override_end').value = '';
+            document.getElementById('override_reason').value = '';
+            toggleOverrideTimes();
+
+            renderUnavailabilityList();
+            showToast("Saving override...", "info");
+            saveOverridesOnly();
+        }
+
+        async function saveOverridesOnly() {
+            if (!_agent) return;
+            const data = {};
+            data.metadata = _agent.metadata || {};
+            data.metadata.unavailability = _unavailabilityConfig;
+            try {
+                const res = await apiFetch(`/api/agents/${AGENT_ID}`, {method:'PUT', body:JSON.stringify(data)});
+                if (res&&res.ok) {
+                    _agent = await res.json();
+                    showToast('Overrides synced!', 'success');
+                } else {
+                    showToast('Failed to sync overrides', 'error');
+                }
+            } catch(e) {
+                showToast('Failed to sync overrides', 'error');
+            }
+        }
+
+        function removeOverrideBlock(idx) {
+            _unavailabilityConfig.splice(idx, 1);
+            renderUnavailabilityList();
+            showToast("Removing override...", "info");
+            saveOverridesOnly();
+        }
+    </script>
+</body>
+</html>

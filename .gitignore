@@ -1,0 +1,54 @@
+# Environment variables — never commit these
+.env
+*.env
+*.pem
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.class
+*.pyo
+
+# Virtual environments
+.venv/
+env/
+venv/
+ENV/
+
+# IDEs
+.vscode/
+.idea/
+
+# AI tools
+.gemini/
+.antigravity/
+.agent/
+
+# Logs — should never be committed
+*.log
+vobiz.log
+
+# Temporary / scratch files
+*.tmp
+*.bak
+temp_*.html
+
+# Large data / API docs — not source code
+vobiz_docs.txt
+*.txt
+!requirements.txt
+!README.txt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Binary executables
+cloudflared.exe
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+Vobiz-Python-SDK/
+.claude/

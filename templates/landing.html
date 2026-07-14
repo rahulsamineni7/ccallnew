@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zyphra — AI Voice Agents for Business</title>
+  <meta name="description" content="AI voice agents that make and receive phone calls in 15+ languages. Replace your call center at 1/10th the cost." />
+  <link rel="icon" type="image/png" href="/assets/Gemini_Generated_Image_-removebg-preview.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; background: #CCC9C6; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-up { animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .delay-1 { animation-delay: 120ms; }
+    .delay-2 { animation-delay: 240ms; }
+    .delay-3 { animation-delay: 360ms; }
+    .opacity-0 { opacity: 0; }
+    .feature-tab { transition: all 0.2s ease; }
+    .feature-tab.active { background: #000; color: #fff; border-color: transparent; }
+    .btn-primary { background: #000; color: #fff; transition: all 0.2s; }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-secondary { border: 1px solid #000; color: #000; background: transparent; transition: all 0.2s; }
+    .btn-secondary:hover { background: #f5f5f5; }
+    .card-hover { transition: all 0.2s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.04); }
+    h1, h2, h3 { color: #000; }
+    p, li > span, .body-text { color: #736F6C; }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <!-- Fixed frame (top + sides only, no bottom) -->
+  <div class="fixed top-0 left-0 right-0 h-[64px] z-40 pointer-events-none bg-[#CCC9C6]"></div>
+  <div class="fixed top-0 left-0 bottom-0 w-[12px] md:w-[20px] z-40 pointer-events-none bg-[#CCC9C6]"></div>
+  <div class="fixed top-0 right-0 bottom-0 w-[12px] md:w-[20px] z-40 pointer-events-none bg-[#CCC9C6]"></div>
+
+  <header class="fixed top-0 left-0 right-0 z-50 bg-[#CCC9C6] h-[64px]">
+    <nav class="mx-auto px-8 md:px-12 h-full flex items-center justify-between">
+      <div class="flex items-center">
+        <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra" class="h-24 md:h-28 w-auto" />
+      </div>
+      <div class="hidden md:flex items-center gap-7">
+        <a href="#products" class="text-[13px] text-black/60 hover:text-black transition font-medium">Products</a>
+        <a href="#usecases" class="text-[13px] text-black/60 hover:text-black transition font-medium">Solutions</a>
+        <a href="#pricing" class="text-[13px] text-black/60 hover:text-black transition font-medium">Pricing</a>
+        <a href="#contact" class="text-[13px] text-black/60 hover:text-black transition font-medium">Contact</a>
+        <a href="/privacy" class="text-[13px] text-black/60 hover:text-black transition font-medium">Privacy Policy</a>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="/login" class="text-[13px] text-black/60 hover:text-black transition font-medium hidden md:block">Log in</a>
+        <a href="/login" class="btn-primary text-[12px] font-semibold px-5 py-2.5 rounded-full">Sign up free</a>
+      </div>
+    </nav>
+  </header>
+
+  <!-- CONTENT -->
+  <main class="mx-auto pt-[80px] pb-[20px] px-[12px] md:px-[20px] flex flex-col gap-5">
+
+    <div class="bg-white rounded-[20px] overflow-hidden">
+      <!-- HERO -->
+      <section class="px-5 md:px-7 lg:px-[72px] pt-[80px] pb-[64px] md:pt-[100px] md:pb-[80px] text-center">
+        <h1 class="opacity-0 fade-up text-[44px] md:text-[56px] lg:text-[64px] xl:text-[72px] font-[600] leading-[1] tracking-[-0.01em] max-w-[900px] mx-auto mb-6">
+          AI voice agents that handle every business call
+        </h1>
+        <p class="opacity-0 fade-up delay-1 text-[17px] md:text-[19px] text-[#736F6C] max-w-[560px] mx-auto mb-10 leading-[1.6]">
+          Answer inbound, dial outbound, book appointments, and automate follow-ups — in 15+ languages starting at just ₹2.5/min.
+        </p>
+        <div class="opacity-0 fade-up delay-2 flex flex-col sm:flex-row items-center justify-center gap-3 mb-4">
+          <a href="/login" class="btn-primary font-semibold px-8 py-[14px] rounded-full text-[15px] w-full sm:w-auto text-center">
+            Sign up for free
+          </a>
+          <a href="#contact" class="btn-secondary font-medium px-8 py-[14px] rounded-full text-[15px] w-full sm:w-auto text-center">
+            Contact us
+          </a>
+        </div>
+        <p class="opacity-0 fade-up delay-3 text-[13px] text-[#94918E] mt-3">No credit card required</p>
+      </section>
+    </div>
+
+    <!-- LIVE CONVERSATION DEMO (own card) -->
+    <div class="bg-white rounded-[20px] overflow-hidden">
+      <section id="demo" class="px-5 md:px-7 lg:px-[72px] py-[80px]">
+        <div class="max-w-[900px] mx-auto">
+          <h2 class="text-[28px] md:text-[36px] font-[600] mb-3 text-center tracking-[-0.02em]">See it in action</h2>
+          <p class="text-[15px] text-[#736F6C] text-center mb-12">A simulated conversation between a caller and your AI agent</p>
+
+          <!-- Hidden audio source -->
+          <audio id="demoAudio" src="/assets/demo_call.mp3" class="hidden" preload="auto" loop></audio>
+
+          <!-- Visualizer centered -->
+          <div class="flex flex-col items-center gap-6 mb-12">
+            <div class="relative w-[260px] h-[260px] md:w-[300px] md:h-[300px] flex items-center justify-center">
+              <canvas id="blobCanvas" width="300" height="300" class="absolute inset-0 w-full h-full"></canvas>
+              <div class="relative z-10 text-center">
+                <p id="blob-label" class="text-[14px] font-semibold text-black uppercase tracking-wider">Agent</p>
+                <p id="blob-status" class="text-[12px] text-[#94918E] mt-1">Listening...</p>
+              </div>
+            </div>
+            <!-- Turn indicators -->
+            <div class="flex items-center gap-4">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#E5E3E1]" id="dot-user"></span>
+                <span class="text-[12px] text-[#94918E]">Caller</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-black" id="dot-agent"></span>
+                <span class="text-[12px] text-[#94918E]">Agent</span>
+              </div>
+            </div>
+            <!-- Play/Pause button -->
+            <button id="play-audio-btn" onclick="startDemoAudio()" class="flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#E5E3E1] text-[13px] text-[#736F6C] hover:bg-[#F5F5F5] transition">
+              <i class="fa-solid fa-volume-xmark text-[11px]"></i> Unmute
+            </button>
+          </div>
+
+          <!-- Transcript -->
+          <div class="space-y-3 max-w-[500px] mx-auto min-h-[180px]" id="demo-transcript">
+          </div>
+
+          <!-- Stats -->
+          <div class="flex items-center justify-center gap-6 mt-10 pt-6 border-t border-[#E5E3E1]">
+            <div class="text-center">
+              <p class="text-[20px] font-[700] text-black">0.8s</p>
+              <p class="text-[11px] text-[#94918E]">Avg response</p>
+            </div>
+            <div class="w-px h-8 bg-[#E5E3E1]"></div>
+            <div class="text-center">
+              <p class="text-[20px] font-[700] text-black">Auto</p>
+              <p class="text-[11px] text-[#94918E]">Language detect</p>
+            </div>
+            <div class="w-px h-8 bg-[#E5E3E1]"></div>
+            <div class="text-center">
+              <p class="text-[20px] font-[700] text-green-600">Booked</p>
+              <p class="text-[11px] text-[#94918E]">Calendar synced</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <script>
+      // Blob visualizer with real audio
+      (function() {
+        const canvas = document.getElementById('blobCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = 300, H = 300;
+        let phase = 0;
+        let targetAmp = 0;
+        let currentAmp = 0;
+        let speaking = 'idle';
+        let audioCtx = null;
+        let analyser = null;
+        let dataArray = null;
+        let audioStarted = false;
+
+        function initAudio() {
+          if (audioStarted) return;
+          const video = document.getElementById('demoAudio');
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const source = audioCtx.createMediaElementSource(video);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          dataArray = new Uint8Array(analyser.frequencyBinCount);
+          source.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          video.play();
+          audioStarted = true;
+        }
+
+        function getAudioLevel() {
+          if (!analyser) return 0;
+          analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          return (sum / dataArray.length) / 255;
+        }
+
+        function drawBlob(amplitude) {
+          ctx.clearRect(0, 0, W, H);
+          const cx = W / 2, cy = H / 2;
+          const baseR = 80;
+          const points = 128;
+
+          ctx.beginPath();
+          for (let i = 0; i <= points; i++) {
+            const angle = (i / points) * Math.PI * 2;
+            const noise1 = Math.sin(angle * 3 + phase) * amplitude * 14;
+            const noise2 = Math.sin(angle * 5 + phase * 1.3) * amplitude * 7;
+            const noise3 = Math.cos(angle * 2 + phase * 0.7) * amplitude * 9;
+            const r = baseR + noise1 + noise2 + noise3;
+            const x = cx + Math.cos(angle) * r;
+            const y = cy + Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR + amplitude * 18);
+          grad.addColorStop(0, '#1a1a1a');
+          grad.addColorStop(1, '#000000');
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+
+        function animate() {
+          phase += 0.03;
+          // Use real audio level if playing, otherwise use simulated
+          const audioLevel = audioStarted ? getAudioLevel() : targetAmp;
+          const target = audioStarted ? audioLevel * 2 : targetAmp;
+          currentAmp += (target - currentAmp) * 0.12;
+          drawBlob(currentAmp);
+          requestAnimationFrame(animate);
+        }
+        animate();
+
+        // Conversation script (text only — audio plays from the video)
+        const script = [
+          { who: 'user', text: "Hi, I need to book an appointment with Dr. Khan", delay: 1000, duration: 2500 },
+          { who: 'agent', text: "Sure! What time works best for you tomorrow?", delay: 4000, duration: 2000 },
+          { who: 'user', text: "3 PM would be great", delay: 7000, duration: 1500 },
+          { who: 'agent', text: "Dr. Khan is free at 3 PM. I've booked it for you. Anything else?", delay: 9500, duration: 3000 },
+        ];
+
+        const transcript = document.getElementById('demo-transcript');
+        const label = document.getElementById('blob-label');
+        const status = document.getElementById('blob-status');
+        const dotUser = document.getElementById('dot-user');
+        const dotAgent = document.getElementById('dot-agent');
+
+        function runScript() {
+          transcript.innerHTML = '';
+          script.forEach(item => {
+            setTimeout(() => {
+              speaking = item.who;
+              if (!audioStarted) targetAmp = item.who === 'agent' ? 1.2 : 0.7;
+              label.textContent = item.who === 'agent' ? 'Agent' : 'Caller';
+              status.textContent = 'Speaking...';
+              dotUser.className = `w-2 h-2 rounded-full ${item.who === 'user' ? 'bg-[#94918E] animate-pulse' : 'bg-[#E5E3E1]'}`;
+              dotAgent.className = `w-2 h-2 rounded-full ${item.who === 'agent' ? 'bg-black animate-pulse' : 'bg-[#E5E3E1]'}`;
+
+              const msg = document.createElement('div');
+              msg.className = 'flex items-start gap-2.5 animate-[fadeUp_0.3s_ease]';
+              msg.innerHTML = `
+                <div class="w-6 h-6 rounded-full ${item.who === 'agent' ? 'bg-black' : 'bg-[#E5E3E1]'} flex items-center justify-center shrink-0 mt-0.5">
+                  <i class="fa-solid ${item.who === 'agent' ? 'fa-robot text-white' : 'fa-user text-[#94918E]'} text-[8px]"></i>
+                </div>
+                <div>
+                  <p class="text-[10px] text-[#94918E] mb-0.5 font-medium">${item.who === 'agent' ? 'Zyphra Agent' : 'Caller'}</p>
+                  <p class="text-[13px] text-black leading-[1.5]">${item.text}</p>
+                </div>
+              `;
+              transcript.appendChild(msg);
+            }, item.delay);
+
+            setTimeout(() => {
+              if (!audioStarted) targetAmp = 0.15;
+              speaking = 'idle';
+              status.textContent = 'Listening...';
+            }, item.delay + item.duration);
+          });
+
+          setTimeout(() => { runScript(); }, 14000);
+        }
+
+        // Autoplay muted, unmute on click
+        let isMuted = true;
+        window.startDemoAudio = function() {
+          const audio = document.getElementById('demoAudio');
+          const btn = document.getElementById('play-audio-btn');
+          if (!audioStarted) {
+            initAudio();
+            isMuted = false;
+            btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
+          } else if (isMuted) {
+            audio.muted = false;
+            isMuted = false;
+            btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
+          } else {
+            audio.muted = true;
+            isMuted = true;
+            btn.innerHTML = '<i class="fa-solid fa-volume-xmark text-[10px]"></i> Unmute';
+          }
+        };
+
+        // Autoplay on page load (muted first, then unmute after user interacts)
+        window.addEventListener('load', function() {
+          const audio = document.getElementById('demoAudio');
+          // Try unmuted first
+          audio.muted = false;
+          audio.play().then(() => {
+            // Worked! Init visualizer
+            initAudio();
+            isMuted = false;
+            const btn = document.getElementById('play-audio-btn');
+            if (btn) btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
+          }).catch(() => {
+            // Blocked — play muted, wait for user click
+            audio.muted = true;
+            audio.play().catch(() => {});
+          });
+        });
+
+        // Also try on first user interaction (scroll/click)
+        document.addEventListener('click', function autoUnmute() {
+          if (!audioStarted) {
+            initAudio();
+            isMuted = false;
+            const btn = document.getElementById('play-audio-btn');
+            if (btn) btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
+          }
+          document.removeEventListener('click', autoUnmute);
+        });
+
+        // Start visual animation when visible (audio starts on click)
+        const observer = new IntersectionObserver(entries => {
+          if (entries[0].isIntersecting) { runScript(); observer.disconnect(); }
+        }, { threshold: 0.3 });
+        observer.observe(demoSection);
+      })();
+      </script>
+    </div>
+
+    <!-- Rest of content (own card) -->
+    <div class="bg-white rounded-[20px] overflow-hidden">
+      <!-- STATS -->
+      <section class=" px-5 md:px-7 lg:px-[72px] py-[64px]">
+        <p class="text-center text-[12px] text-[#94918E] uppercase tracking-[0.1em] font-medium mb-10">Trusted by businesses across India and the Middle East</p>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-[900px] mx-auto">
+          <div class="text-center">
+            <p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">&lt;1s</p>
+            <p class="text-[13px] text-[#94918E] mt-2">Response latency</p>
+          </div>
+          <div class="text-center">
+            <p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">15+</p>
+            <p class="text-[13px] text-[#94918E] mt-2">Languages</p>
+          </div>
+          <div class="text-center">
+            <p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">24/7</p>
+            <p class="text-[13px] text-[#94918E] mt-2">Always on</p>
+          </div>
+          <div class="text-center">
+            <p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">10x</p>
+            <p class="text-[13px] text-[#94918E] mt-2">Cheaper</p>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- PRODUCTS -->
+      <section id="products" class=" px-5 md:px-7 lg:px-[72px] py-[80px]">
+        <div class="text-center mb-12">
+          <h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Everything you need to automate calls</h2>
+          <p class="text-[16px] text-[#736F6C] max-w-[480px] mx-auto">One platform handles inbound, outbound, workflows, and developer integrations.</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex flex-wrap justify-center gap-2 mb-12">
+          <button onclick="showFeature('inbound')" id="tab-inbound" class="feature-tab active px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]">
+            <i class="fa-solid fa-phone-flip mr-1.5 text-[10px]"></i> Inbound
+          </button>
+          <button onclick="showFeature('outbound')" id="tab-outbound" class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]">
+            <i class="fa-solid fa-phone-volume mr-1.5 text-[10px]"></i> Outbound
+          </button>
+          <button onclick="showFeature('automation')" id="tab-automation" class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]">
+            <i class="fa-solid fa-bolt mr-1.5 text-[10px]"></i> Automation
+          </button>
+          <button onclick="showFeature('voiceapi')" id="tab-voiceapi" class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]">
+            <i class="fa-solid fa-code mr-1.5 text-[10px]"></i> Voice API
+          </button>
+        </div>
+
+        <!-- Inbound -->
+        <div id="feature-inbound" class="feature-content grid md:grid-cols-[1fr_1.2fr] gap-12 items-center">
+          <div>
+            <h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">AI receptionist that never misses a call</h3>
+            <ul class="space-y-3.5 mb-6">
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Answers every call 24/7 in the caller's language</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Books appointments on Google Calendar</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Answers FAQs from your knowledge base</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Transfers to a human when needed</span></li>
+            </ul>
+            <a href="/login" class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all">Get started free <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
+          </div>
+          <div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
+            <div class="space-y-3 text-[14px] font-mono">
+              <p><span class="text-[#94918E]">Caller:</span> <span class="text-black">"I need to book with Dr. Khan"</span></p>
+              <p><span class="text-black font-semibold">Agent:</span> <span class="text-black">"Sure! When would you like to visit?"</span></p>
+              <p><span class="text-[#94918E]">Caller:</span> <span class="text-black">"Tomorrow at 3 PM"</span></p>
+              <p><span class="text-black font-semibold">Agent:</span> <span class="text-black">"Dr. Khan is free at 3 PM. Shall I book it?"</span></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Outbound -->
+        <div id="feature-outbound" class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center">
+          <div>
+            <h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Outbound calling at scale</h3>
+            <ul class="space-y-3.5 mb-6">
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Import contacts from Google Sheets</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Sequential or parallel batch dialing</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Lead qualification, reminders, follow-ups</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Auto-logs results to your CRM</span></li>
+            </ul>
+            <a href="/login" class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all">Start dialing <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
+          </div>
+          <div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
+            <div class="space-y-2.5">
+              <div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-green-500"></span><span class="text-[13px] text-black flex-1 font-medium">+91 98765 43210</span><span class="text-[11px] text-green-600 font-semibold">Completed</span></div>
+              <div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-green-500"></span><span class="text-[13px] text-black flex-1 font-medium">+91 87654 32109</span><span class="text-[11px] text-green-600 font-semibold">Completed</span></div>
+              <div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-blue-200"><span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span><span class="text-[13px] text-black flex-1 font-medium">+91 76543 21098</span><span class="text-[11px] text-blue-600 font-semibold">Calling...</span></div>
+              <div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-gray-300"></span><span class="text-[13px] text-[#94918E] flex-1 font-medium">+91 65432 10987</span><span class="text-[11px] text-[#94918E] font-semibold">Pending</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Automation -->
+        <div id="feature-automation" class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center">
+          <div>
+            <h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Post-call automation engine</h3>
+            <ul class="space-y-3.5 mb-6">
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Auto-extract name, intent, sentiment</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Update Google Sheets or CRM</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Fire webhooks to any system</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Zero manual data entry</span></li>
+            </ul>
+            <a href="/login" class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all">Set up workflows <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
+          </div>
+          <div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
+            <div class="space-y-2.5 text-[13px]">
+              <div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-phone text-black/30 text-[11px] w-5"></i><span class="text-[#736F6C] font-medium">Call ended (2:34)</span></div>
+              <div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-brain text-black text-[11px] w-5"></i><span class="text-black font-medium">Extracted: Name=Rahul, Intent=Appointment</span></div>
+              <div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-table text-green-600 text-[11px] w-5"></i><span class="text-black font-medium">Google Sheet row #14 updated</span></div>
+              <div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-globe text-blue-600 text-[11px] w-5"></i><span class="text-black font-medium">Webhook fired to CRM</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Voice API -->
+        <div id="feature-voiceapi" class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center">
+          <div>
+            <h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Voice API for developers</h3>
+            <ul class="space-y-3.5 mb-6">
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">WebSocket endpoint — audio in, audio out</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">API key auth — enable in one click</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Embed in kiosks, apps, IoT, hardware</span></li>
+              <li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Integrate in 30 minutes</span></li>
+            </ul>
+            <a href="/login" class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all">Get API key <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
+          </div>
+          <div class="rounded-xl bg-[#1a1a1a] p-6">
+            <pre class="text-[13px] font-mono leading-[1.8] text-gray-300 overflow-x-auto"><code><span class="text-gray-500">// Connect to voice agent</span>
+<span class="text-purple-300">const</span> ws = <span class="text-purple-300">new</span> WebSocket(
+  <span class="text-amber-300">`wss://zyphralabs.in/v1/voice/
+    ${agentId}/ws?key=${apiKey}`</span>
+);
+
+<span class="text-gray-500">// Send audio, get response</span>
+ws.send({ event: <span class="text-amber-300">"audio"</span>, payload });
+ws.onmessage = (msg) =>
+  playAudio(msg.payload);</code></pre>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- USE CASES -->
+      <section id="usecases" class=" px-5 md:px-7 lg:px-[72px] py-[80px]">
+        <div class="text-center mb-12">
+          <h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Built for businesses that run on calls</h2>
+          <p class="text-[16px] text-[#736F6C]">From clinics to real estate — if your business takes calls, we handle them.</p>
+        </div>
+        <div class="grid md:grid-cols-3 gap-5">
+          <div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
+            <div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-hospital text-[#5B5856] text-[14px]"></i></div>
+            <h3 class="text-[17px] font-[600] mb-2">Healthcare</h3>
+            <p class="text-[14px] text-[#736F6C] leading-[1.6]">AI receptionist books appointments, checks availability on Calendar, confirms with patients — in Hindi, Telugu, English.</p>
+          </div>
+          <div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
+            <div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-building text-[#5B5856] text-[14px]"></i></div>
+            <h3 class="text-[17px] font-[600] mb-2">Real Estate</h3>
+            <p class="text-[14px] text-[#736F6C] leading-[1.6]">Outbound calls to every lead. Qualifies interest, budget, timeline. Logs results. Humans only talk to hot leads.</p>
+          </div>
+          <div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
+            <div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-hotel text-[#5B5856] text-[14px]"></i></div>
+            <h3 class="text-[17px] font-[600] mb-2">Hospitality</h3>
+            <p class="text-[14px] text-[#736F6C] leading-[1.6]">Concierge phone support for hotels and restaurants. Reservations, queries, info — any language, any time.</p>
+          </div>
+        </div>
+      </section>
+
+
+
+
+      <!-- PRICING -->
+      <section id="pricing" class=" px-5 md:px-7 lg:px-[72px] py-[80px]">
+        <div class="text-center mb-12">
+          <h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Simple, transparent pricing</h2>
+          <p class="text-[16px] text-[#736F6C]">Pay only for what you use. No contracts.</p>
+        </div>
+        <div class="grid md:grid-cols-3 gap-5 max-w-[960px] mx-auto">
+          <div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white text-center">
+            <p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Inbound</p>
+            <p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹3.5</p>
+            <p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
+            <ul class="text-left space-y-2.5 mb-6">
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>24/7 availability</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Calendar booking</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Language auto-detect</li>
+            </ul>
+            <a href="/login" class="block w-full py-3 rounded-full btn-secondary text-[13px] font-semibold text-center">Get started</a>
+          </div>
+          <div class="card-hover border-2 border-black rounded-2xl p-7 bg-white text-center relative">
+            <span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-black text-white text-[10px] font-semibold px-3.5 py-1 rounded-full">Popular</span>
+            <p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Outbound</p>
+            <p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹3.5</p>
+            <p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
+            <ul class="text-left space-y-2.5 mb-6">
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Batch dialing</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Sheet import</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Auto result logging</li>
+            </ul>
+            <a href="/login" class="block w-full py-3 rounded-full btn-primary text-[13px] font-semibold text-center">Get started</a>
+          </div>
+          <div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white text-center">
+            <p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Voice API</p>
+            <p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹2.5</p>
+            <p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
+            <ul class="text-left space-y-2.5 mb-6">
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>WebSocket endpoint</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>API key auth</li>
+              <li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Any device or app</li>
+            </ul>
+            <a href="/login" class="block w-full py-3 rounded-full btn-secondary text-[13px] font-semibold text-center">Get started</a>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- LANGUAGES -->
+      <section class=" px-5 md:px-7 lg:px-[72px] py-[64px] text-center">
+        <h2 class="text-[28px] md:text-[32px] font-[600] tracking-[-0.02em] mb-3">Speaks your customer's language</h2>
+        <p class="text-[15px] text-[#736F6C] mb-8">Auto-detects and responds naturally. No IVR menus.</p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Hindi</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Telugu</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">English</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Kannada</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Tamil</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Urdu</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Arabic</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Malayalam</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Marathi</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Bengali</span>
+          <span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#94918E] font-medium">+ more</span>
+        </div>
+      </section>
+
+
+      <!-- CONTACT US -->
+      <section id="contact" class=" px-5 md:px-7 lg:px-[72px] py-[80px]">
+        <div class="max-w-[480px] mx-auto">
+          <h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-3 text-center">Get in touch</h2>
+          <p class="text-[15px] text-[#736F6C] mb-8 text-center">Have questions or want a custom demo? Send us a message.</p>
+          <form id="contactForm" class="space-y-4">
+            <div>
+              <input type="email" id="contact-email" placeholder="Your email" required class="w-full h-12 px-4 rounded-lg border border-[#E5E3E1] text-[14px] text-black focus:border-black focus:outline-none transition" />
+            </div>
+            <div>
+              <textarea id="contact-message" placeholder="Your message" rows="4" required class="w-full px-4 py-3 rounded-lg border border-[#E5E3E1] text-[14px] text-black focus:border-black focus:outline-none transition resize-none"></textarea>
+            </div>
+            <button type="submit" id="contact-btn" class="btn-primary font-semibold w-full py-3.5 rounded-full text-[14px] text-center">
+              Send Message
+            </button>
+          </form>
+          <p class="text-[12px] text-[#94918E] mt-4 text-center">Or email us directly at zyphralabs7@gmail.com</p>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="max-w-[1400px] mx-auto px-4 md:px-6 py-10">
+    <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+      <div class="flex items-center gap-2">
+        <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra" class="h-5 w-5 opacity-60" />
+        <span class="text-[13px] text-[#94918E] font-medium">Zyphra Labs</span>
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="/privacy" class="text-[13px] text-[#736F6C] hover:text-black transition font-medium">Privacy Policy</a>
+        <a href="/terms" class="text-[12px] text-[#94918E] hover:text-black transition">Terms</a>
+        <span class="text-[12px] text-black/30">&copy; 2025</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function showFeature(name) {
+      document.querySelectorAll('.feature-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.feature-tab').forEach(el => el.classList.remove('active'));
+      document.getElementById('feature-' + name).classList.remove('hidden');
+      document.getElementById('tab-' + name).classList.add('active');
+    }
+
+    document.getElementById('contactForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('contact-btn');
+      const email = document.getElementById('contact-email').value;
+      const message = document.getElementById('contact-message').value;
+      btn.textContent = 'Sending...';
+      btn.disabled = true;
+      try {
+        const res = await fetch('https://formspree.io/f/xgonlzrl', {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, message })
+        });
+        if (res.ok) {
+          btn.textContent = 'Sent!';
+          document.getElementById('contact-email').value = '';
+          document.getElementById('contact-message').value = '';
+          setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 3000);
+        } else {
+          btn.textContent = 'Failed — try again';
+          setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 2000);
+        }
+      } catch(err) {
+        btn.textContent = 'Error — try again';
+        setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 2000);
+      }
+    });
+  </script>
+</body>
+</html>

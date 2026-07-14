@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zyphra — AI Voice Agent for Your Business</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Poppins', 'sans-serif'] },
+          colors: { background: '#000000' }
+        }
+      }
+    }
+  </script>
+  
+  <style>
+    body { background-color: #000000; color: #ffffff; overflow-x: hidden; }
+    * { scroll-behavior: smooth; }
+
+    /* Keyframes */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-in { animation: fadeIn 0.6s ease-out forwards; }
+    .animate-slide-down { animation: slideDown 0.3s ease-out forwards; }
+    .delay-100 { animation-delay: 100ms; }
+    .delay-200 { animation-delay: 200ms; }
+    .delay-300 { animation-delay: 300ms; }
+    .opacity-0 { opacity: 0; }
+
+    /* UI Button Styles */
+    .btn-base {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+      white-space: nowrap; border-radius: 0.375rem; font-weight: 500;
+      transition: all 0.2s; outline: none;
+    }
+    .btn-default { background-color: white; color: black; }
+    .btn-default:hover { background-color: #f3f4f6; }
+    .btn-ghost { color: white; background-color: transparent; }
+    .btn-ghost:hover { background-color: rgba(31, 41, 55, 0.5); }
+    .btn-gradient {
+      background: linear-gradient(to bottom, #ffffff, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.6));
+      color: black; border-radius: 0.5rem;
+    }
+    .btn-gradient:hover { transform: scale(1.05); }
+    .btn-gradient:active { transform: scale(0.95); }
+    
+    .btn-lg { height: 3rem; padding: 0 2rem; font-size: 1rem; }
+    .btn-sm { height: 2.5rem; padding: 0 1.25rem; font-size: 0.875rem; }
+
+    /* Navigation Glass */
+    .nav-glass {
+      border-bottom: 1px solid rgba(31, 41, 55, 0.5);
+      background-color: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(12px);
+    }
+
+    /* Text Gradients */
+    .text-gradient-white {
+      background: linear-gradient(to bottom, #ffffff, #ffffff, rgba(255, 255, 255, 0.6));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Form Inputs */
+    .dark-input {
+      background-color: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: border-color 0.2s;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen relative">
+
+  <!-- ────────── NAVIGATION ────────── -->
+  <header class="fixed top-0 w-full z-50 nav-glass">
+    <nav class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <img src="assets/logo-v2.png" alt="Zyphra Official Logo" class="h-32 w-auto" />
+      </div>
+      
+      <div class="hidden md:flex items-center justify-center gap-8 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+        <a href="#features" class="text-sm text-white/60 hover:text-white transition-colors">Features</a>
+        <a href="#demo" class="text-sm text-white/60 hover:text-white transition-colors">How it works</a>
+        <a href="#signup" class="text-sm text-white/60 hover:text-white transition-colors">Waitlist</a>
+      </div>
+
+      <div class="hidden md:flex items-center gap-4">
+        <a href="#signup" class="btn-base btn-default btn-sm">Get Access</a>
+      </div>
+
+      <!-- Mobile Menu Toggle -->
+      <button id="mobileMenuBtn" type="button" class="md:hidden text-white hover:text-gray-300">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></svg>
+      </button>
+    </nav>
+    
+    <!-- Mobile Menu Drodown -->
+    <div id="mobileMenu" class="hidden md:hidden bg-black/95 backdrop-blur-md border-t border-gray-800/50">
+      <div class="px-6 py-4 flex flex-col gap-4">
+        <a href="#features" class="text-sm text-white/60 hover:text-white transition-colors py-2">Features</a>
+        <a href="#signup" class="text-sm text-white/60 hover:text-white transition-colors py-2">Waitlist</a>
+        <div class="flex flex-col gap-2 pt-4 border-t border-gray-800/50">
+          <a href="#signup" class="btn-base btn-default btn-sm justify-center">Get Access</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ────────── HERO SECTION ────────── -->
+    <section class="relative min-h-screen flex flex-col items-center justify-start px-6 pt-32 pb-20 md:pt-40 md:pb-24 overflow-hidden">
+      
+      <!-- Top Badge -->
+      <aside class="opacity-0 animate-fade-in mb-8 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-full border border-gray-700 bg-gray-800/50 backdrop-blur-sm max-w-full">
+        <span class="text-xs text-center whitespace-nowrap text-gray-400">
+          Introducing the new Zyphra Platform
+        </span>
+        <a href="#signup" class="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-all active:scale-95 whitespace-nowrap">
+          Read more
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+        </a>
+      </aside>
+
+      <!-- Headline -->
+      <h1 class="opacity-0 animate-fade-in delay-100 text-4xl md:text-6xl lg:text-7xl font-medium text-center max-w-4xl px-6 leading-tight mb-6 text-gradient-white tracking-[-0.05em]">
+        Give your business <br />the voice agent it deserves
+      </h1>
+
+      <p class="opacity-0 animate-fade-in delay-200 text-sm md:text-lg text-center max-w-2xl px-6 mb-10 text-gray-400 font-light">
+        A fully automated AI voice agent <br />that integrates silently into your existing workflows.
+      </p>
+
+      <!-- Action -->
+      <div class="opacity-0 animate-fade-in delay-300 flex items-center gap-4 relative z-10 mb-16">
+        <a href="/dashboard" class="btn-base btn-gradient btn-lg">
+          Go to Dashboard
+        </a>
+      </div>
+
+      <!-- Growing Dashboard Image Segment -->
+      <div class="opacity-0 animate-fade-in delay-300 w-full max-w-[1000px] relative pb-20 mt-4">
+        <!-- Background Glow Image -->
+        <div class="absolute left-1/2 w-[110%] md:w-[130%] pointer-events-none z-0 mix-blend-screen" style="top: -40%; transform: translateX(-50%)" aria-hidden="true">
+          <img src="assets/glows.png" alt="" class="w-full h-auto opacity-70" loading="eager" />
+        </div>
+        
+        <!-- Dashboard Mockup Image -->
+        <div class="relative z-10 rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 bg-gray-900 border-t border-white/20">
+          <!-- Stand-in for dashboard image -->
+          <img src="assets/dashboard_preview.png" alt="Dashboard preview" class="w-full h-auto opacity-90 hover:opacity-100 transition-opacity" loading="eager" />
+        </div>
+      </div>
+      <!-- Demo Video Segment -->
+      <div id="demo" class="opacity-0 animate-fade-in delay-300 w-full max-w-2xl mt-12 mb-20 relative z-20 flex flex-col md:flex-row items-center gap-8 px-6">
+        <div class="relative w-full max-w-[225px] flex-shrink-0">
+          <div class="relative rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(255,255,255,0.1)] border border-white/10 bg-black">
+            <video 
+              class="w-full h-auto block"
+              controls
+              playsinline
+              muted
+              autoplay
+              loop
+            >
+              <source src="assets/hero_video.mp4" type="video/mp4">
+              Your browser does not support the video tag.
+            </video>
+          </div>
+          <!-- Decorative subtle glow behind video -->
+          <div class="absolute -inset-4 bg-white/5 blur-3xl rounded-full -z-10 opacity-30"></div>
+        </div>
+        
+        <div class="flex-1 text-center md:text-left">
+          <h3 class="text-white font-medium text-xl mb-2 tracking-tight">Real-time AI Voice Demo</h3>
+          <p class="text-gray-400 text-sm leading-relaxed max-w-sm">
+            Experience the future of business communication. Our AI agents handle calls with natural articulation and zero detectable latency.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────── FEATURES SECTION ────────── -->
+    <section id="features" class="py-24 px-6 border-t border-gray-800/50 bg-black relative z-20">
+      <div class="max-w-7xl mx-auto">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8 text-center text-gray-400">
+          <div class="p-8 rounded-xl border border-white/5 bg-white/[0.02]">
+            <h3 class="text-white font-medium text-xl mb-3">Ultra-Low Latency</h3>
+            <p class="text-sm">Lightning fast inference meaning your customers never hear a pause.</p>
+          </div>
+          <div class="p-8 rounded-xl border border-white/5 bg-white/[0.02]">
+            <h3 class="text-white font-medium text-xl mb-3">Live Integration</h3>
+            <p class="text-sm">Instant sync with Zoho, Sheets, and 2-way Custom Webhooks.</p>
+          </div>
+          <div class="p-8 rounded-xl border border-white/5 bg-white/[0.02]">
+            <h3 class="text-white font-medium text-xl mb-3">Natural Voices</h3>
+            <p class="text-sm">Lifelike articulation that breathes, chuckles, and sounds indistinguishable from a human.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────── WAITLIST SECTION ────────── -->
+    <section id="signup" class="py-24 px-6 relative z-20 bg-[#09090b] border-t border-gray-800/50">
+      <div class="max-w-md mx-auto">
+        <div class="text-center mb-10">
+          <h2 class="text-3xl font-medium text-white tracking-tight mb-3 text-gradient-white">Join the Waitlist</h2>
+          <p class="text-gray-400 text-sm">Create an account to deploy your voice agent.</p>
+        </div>
+        
+        <form id="signupForm" class="space-y-4">
+          <div>
+            <input id="f-name" name="name" type="text" placeholder="Full Name" required class="w-full h-11 px-4 rounded-lg dark-input text-sm text-white focus:ring-2 focus:ring-white/20" />
+          </div>
+          <div>
+            <input id="f-email" name="email" type="email" placeholder="Work Email" required class="w-full h-11 px-4 rounded-lg dark-input text-sm text-white focus:ring-2 focus:ring-white/20" />
+          </div>
+          <div>
+            <input id="f-company" name="company" type="text" placeholder="Company Website (Optional)" class="w-full h-11 px-4 rounded-lg dark-input text-sm text-white focus:ring-2 focus:ring-white/20" />
+          </div>
+          
+          <button type="submit" id="submitBtn" class="btn-base btn-default w-full h-11 mt-4">
+            <span id="btnText">Request Access</span>
+          </button>
+          
+          <div id="formMsg" class="hidden text-sm text-center py-3 rounded-lg font-medium mt-4 border border-white/10"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-gray-800/50 py-10 px-6 bg-black">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2 text-white/50">
+        <img src="assets/logo-v2.png" alt="Zyphra Logo" class="h-8 w-auto opacity-50" />
+        <span class="text-sm font-medium tracking-tight">Zyphra Inc.</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="/privacy" class="text-white/40 hover:text-white/70 text-xs">Privacy Policy</a>
+        <a href="/terms" class="text-white/40 hover:text-white/70 text-xs">Terms of Service</a>
+        <p class="text-white/30 text-xs">© 2025 All rights reserved.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Mobile menu toggle
+    const btn = document.getElementById('mobileMenuBtn');
+    const menu = document.getElementById('mobileMenu');
+    btn.addEventListener('click', () => {
+      menu.classList.toggle('hidden');
+      menu.classList.toggle('animate-slide-down');
+    });
+
+    // Form submit
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      // --- CONFIGURATION ---
+      // 1. If you want to use Formspree, paste your ID here:
+      const FORMSPREE_ID = "xgonlzrl"; // Example: "xbldpogq"
+      
+      // 2. Default local/ngrok API (Current Backend)
+      const LOCAL_API = '/api/signup';
+      // ---------------------
+
+      const sb    = document.getElementById('submitBtn');
+      const bText = document.getElementById('btnText');
+      const msg   = document.getElementById('formMsg');
+
+      sb.disabled  = true;
+      bText.textContent = 'Submitting...';
+      msg.classList.add('hidden');
+
+      const formData = {
+        name:    document.getElementById('f-name').value,
+        email:   document.getElementById('f-email').value,
+        company: document.getElementById('f-company').value,
+      };
+
+      try {
+        let res;
+        if (FORMSPREE_ID) {
+          // Use Formspree (3rd party)
+          res = await fetch(`https://formspree.io/f/${FORMSPREE_ID}`, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' },
+            body: new FormData(e.target)
+          });
+        } else {
+          // Use local backend
+          res = await fetch(LOCAL_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData)
+          });
+        }
+
+        const data   = await res.json();
+        const isSuccess = FORMSPREE_ID ? res.ok : data.success;
+
+        msg.classList.remove('hidden');
+        if (isSuccess) {
+          msg.textContent = FORMSPREE_ID ? "Thanks! We've received your request." : data.message;
+          msg.className   = 'text-sm text-center py-3 rounded-lg font-medium text-emerald-400 bg-emerald-400/10 border border-emerald-400/20 mt-4';
+          document.getElementById('signupForm').reset();
+        } else {
+          msg.textContent = FORMSPREE_ID ? "Oops! There was a problem submitting your form." : (data.error || "Submission failed.");
+          msg.className   = 'text-sm text-center py-3 rounded-lg font-medium text-rose-400 bg-rose-400/10 border border-rose-400/20 mt-4';
+        }
+      } catch (err) {
+        msg.classList.remove('hidden');
+        msg.textContent = 'Something went wrong. Please try again.';
+        msg.className   = 'text-sm text-center py-3 rounded-lg font-medium text-rose-400 bg-rose-400/10 border border-rose-400/20 mt-4';
+      } finally {
+        sb.disabled = false;
+        bText.textContent = 'Request Access';
+      }
+    });
+  </script>
+</body>
+</html>

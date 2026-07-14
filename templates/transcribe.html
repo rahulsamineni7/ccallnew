@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Transcription - Zyphra</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+        }
+        h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            color: #888;
+            margin-bottom: 32px;
+            font-size: 0.95rem;
+        }
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+        .mic-btn {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+        .mic-btn:hover { transform: scale(1.05); box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4); }
+        .mic-btn.recording {
+            background: linear-gradient(135deg, #f5365c 0%, #f56036 100%);
+            animation: pulse 1.5s infinite;
+        }
+        .mic-btn.recording:hover { box-shadow: 0 4px 20px rgba(245, 54, 92, 0.4); }
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(245, 54, 92, 0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(245, 54, 92, 0); }
+        }
+        .mic-btn svg { width: 28px; height: 28px; fill: currentColor; }
+        .status {
+            font-size: 0.9rem;
+            color: #888;
+            padding: 6px 14px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .status.active { color: #4ade80; border-color: rgba(74, 222, 128, 0.3); }
+        .btn-secondary {
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.15);
+            background: rgba(255,255,255,0.05);
+            color: #ccc;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .transcript-area {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 24px;
+            min-height: 300px;
+            max-height: 60vh;
+            overflow-y: auto;
+            position: relative;
+        }
+        .transcript-area::-webkit-scrollbar { width: 6px; }
+        .transcript-area::-webkit-scrollbar-track { background: transparent; }
+        .transcript-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+        .placeholder {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #555;
+        }
+        .placeholder svg { width: 48px; height: 48px; fill: #333; margin-bottom: 12px; }
+        .final-text {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: #e8e8e8;
+        }
+        .partial-text {
+            font-size: 1.1rem;
+            line-height: 1.7;
+            color: #888;
+            font-style: italic;
+            border-left: 2px solid rgba(102, 126, 234, 0.5);
+            padding-left: 12px;
+            margin-top: 8px;
+        }
+        .word-count {
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+            font-size: 0.8rem;
+            color: #666;
+            display: flex;
+            justify-content: space-between;
+        }
+        .copy-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
+            color: #aaa;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        .copy-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .copy-btn.copied { color: #4ade80; border-color: rgba(74, 222, 128, 0.3); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Live Transcription</h1>
+        <p class="subtitle">Click the mic and start speaking. Your voice is transcribed in real-time and cleaned up automatically.</p>
+
+        <div class="controls">
+            <button class="mic-btn" id="micBtn" onclick="toggleRecording()">
+                <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+            </button>
+            <span class="status" id="status">Ready</span>
+            <button class="btn-secondary" onclick="clearAll()">Clear</button>
+            <button class="btn-secondary" onclick="endTurn()">End Turn</button>
+        </div>
+
+        <div class="transcript-area" id="transcriptArea">
+            <button class="copy-btn" id="copyBtn" onclick="copyText()" style="display:none;">Copy</button>
+            <div class="placeholder" id="placeholder">
+                <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                <p>Press the mic button to start</p>
+            </div>
+            <div class="final-text" id="finalText"></div>
+            <div class="partial-text" id="partialText"></div>
+            <div class="word-count" id="wordCount" style="display:none;">
+                <span id="wc"></span>
+                <span id="duration"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    let ws = null;
+    let recording = false;
+    let audioContext = null;
+    let mediaStream = null;
+    let processor = null;
+    let startTime = null;
+    let fullText = "";
+    let durationInterval = null;
+
+    const micBtn = document.getElementById('micBtn');
+    const status = document.getElementById('status');
+    const finalText = document.getElementById('finalText');
+    const partialText = document.getElementById('partialText');
+    const placeholder = document.getElementById('placeholder');
+    const copyBtn = document.getElementById('copyBtn');
+    const wordCount = document.getElementById('wordCount');
+    const wcSpan = document.getElementById('wc');
+    const durationSpan = document.getElementById('duration');
+
+    function toggleRecording() {
+        if (recording) {
+            stopRecording();
+        } else {
+            startRecording();
+        }
+    }
+
+    async function startRecording() {
+        try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true }
+            });
+        } catch (e) {
+            alert('Microphone access denied. Please allow microphone access.');
+            return;
+        }
+
+        // Connect WebSocket
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${protocol}//${location.host}/v1/transcribe/ws`);
+
+        ws.onopen = () => {
+            status.textContent = 'Connected';
+            status.className = 'status active';
+        };
+
+        ws.onmessage = (e) => {
+            const msg = JSON.parse(e.data);
+            if (msg.event === 'ready') {
+                status.textContent = 'Listening...';
+                placeholder.style.display = 'none';
+            } else if (msg.event === 'partial') {
+                partialText.textContent = msg.text;
+                partialText.style.display = 'block';
+            } else if (msg.event === 'final') {
+                if (msg.clean) {
+                    fullText = msg.full_text || fullText;
+                    finalText.textContent = fullText;
+                    copyBtn.style.display = 'block';
+                    updateWordCount();
+                }
+                partialText.textContent = '';
+                partialText.style.display = 'none';
+            } else if (msg.event === 'cleared') {
+                fullText = '';
+                finalText.textContent = '';
+                partialText.textContent = '';
+                copyBtn.style.display = 'none';
+                wordCount.style.display = 'none';
+            } else if (msg.event === 'error') {
+                status.textContent = 'Error: ' + msg.message;
+                status.className = 'status';
+            }
+        };
+
+        ws.onerror = () => {
+            status.textContent = 'Connection error';
+            status.className = 'status';
+        };
+
+        ws.onclose = () => {
+            if (recording) stopRecording();
+        };
+
+        // Wait for WS to open
+        await new Promise((resolve) => {
+            const check = setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) { clearInterval(check); resolve(); }
+            }, 50);
+        });
+
+        // Audio processing
+        audioContext = new AudioContext({ sampleRate: 16000 });
+        const source = audioContext.createMediaStreamSource(mediaStream);
+
+        // Use ScriptProcessorNode for broad compatibility
+        processor = audioContext.createScriptProcessor(4096, 1, 1);
+        processor.onaudioprocess = (e) => {
+            if (!recording || !ws || ws.readyState !== WebSocket.OPEN) return;
+            const float32 = e.inputBuffer.getChannelData(0);
+            const int16 = new Int16Array(float32.length);
+            for (let i = 0; i < float32.length; i++) {
+                int16[i] = Math.max(-32768, Math.min(32767, Math.round(float32[i] * 32767)));
+            }
+            const b64 = arrayBufferToBase64(int16.buffer);
+            ws.send(JSON.stringify({ event: 'audio', payload: b64 }));
+        };
+
+        source.connect(processor);
+        processor.connect(audioContext.destination);
+
+        recording = true;
+        startTime = Date.now();
+        micBtn.classList.add('recording');
+        status.textContent = 'Listening...';
+        status.className = 'status active';
+
+        durationInterval = setInterval(updateDuration, 1000);
+    }
+
+    function stopRecording() {
+        recording = false;
+        micBtn.classList.remove('recording');
+        status.textContent = 'Stopped';
+        status.className = 'status';
+
+        if (durationInterval) { clearInterval(durationInterval); durationInterval = null; }
+        if (processor) { processor.disconnect(); processor = null; }
+        if (audioContext) { audioContext.close(); audioContext = null; }
+        if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+
+        // Send end_turn to flush
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: 'end_turn' }));
+            setTimeout(() => {
+                if (ws) { ws.close(); ws = null; }
+            }, 2000);
+        }
+    }
+
+    function endTurn() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: 'end_turn' }));
+        }
+    }
+
+    function clearAll() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: 'clear' }));
+        }
+        fullText = '';
+        finalText.textContent = '';
+        partialText.textContent = '';
+        partialText.style.display = 'none';
+        copyBtn.style.display = 'none';
+        wordCount.style.display = 'none';
+    }
+
+    function copyText() {
+        navigator.clipboard.writeText(fullText).then(() => {
+            copyBtn.textContent = 'Copied!';
+            copyBtn.classList.add('copied');
+            setTimeout(() => { copyBtn.textContent = 'Copy'; copyBtn.classList.remove('copied'); }, 1500);
+        });
+    }
+
+    function updateWordCount() {
+        const words = fullText.trim().split(/\s+/).filter(w => w.length > 0).length;
+        wcSpan.textContent = `${words} word${words !== 1 ? 's' : ''}`;
+        wordCount.style.display = 'flex';
+    }
+
+    function updateDuration() {
+        if (!startTime) return;
+        const secs = Math.floor((Date.now() - startTime) / 1000);
+        const m = Math.floor(secs / 60);
+        const s = secs % 60;
+        durationSpan.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+        wordCount.style.display = 'flex';
+    }
+
+    function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary);
+    }
+    </script>
+</body>
+</html>
