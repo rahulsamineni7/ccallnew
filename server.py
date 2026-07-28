@@ -1020,7 +1020,7 @@ async def list_calendars(user: dict = Depends(get_current_user)):
     return {"status": "ok", "message": "Calendar integration ready"}
 
 @app.get("/api/calendar/events")
-async def get_calendar_events(user: dict = Depends(get_current_user)):
+async def get_calendar_events(date: Optional[str] = Query(None), user: dict = Depends(get_current_user)):
     """Fetch upcoming Google Calendar events for the authenticated user."""
     from backend.supabase_client import supabase_adapter
     from datetime import datetime, timedelta, timezone
@@ -1036,9 +1036,19 @@ async def get_calendar_events(user: dict = Depends(get_current_user)):
             return {"events": [], "error": "Failed to refresh Google token."}
 
         import httpx
-        now = datetime.now(timezone.utc)
-        time_min = now.isoformat()
-        time_max = (now + timedelta(days=30)).isoformat()
+        
+        # If date is provided (e.g. YYYY-MM-DD), use it. Otherwise use today.
+        if date:
+            try:
+                base_time = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            except ValueError:
+                base_time = datetime.now(timezone.utc)
+        else:
+            base_time = datetime.now(timezone.utc)
+            
+        # Fetch for the specific day (24 hours)
+        time_min = base_time.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        time_max = (base_time.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).isoformat()
 
         url = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
         params = {
