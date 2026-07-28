@@ -1066,16 +1066,25 @@ async def get_calendar_events(date: Optional[str] = Query(None), user: dict = De
 
         raw_events = resp.json().get("items", [])
         events = []
+        print(f"[DEBUG CAL] Fetched {len(raw_events)} raw events for {time_min} to {time_max}")
         for ev in raw_events:
             start = ev.get("start", {})
             end = ev.get("end", {})
+            status = ev.get("status", "confirmed")
+            summary = ev.get("summary", "(No title)")
+            print(f"   -> Event: {summary} | Status: {status} | Start: {start.get('dateTime') or start.get('date')}")
+            
+            # Skip cancelled events
+            if status.lower() == "cancelled":
+                continue
+            
             events.append({
                 "id": ev.get("id"),
-                "summary": ev.get("summary", "(No title)"),
+                "summary": summary,
                 "description": ev.get("description", ""),
                 "start": start.get("dateTime") or start.get("date", ""),
                 "end": end.get("dateTime") or end.get("date", ""),
-                "status": ev.get("status", "confirmed"),
+                "status": status,
                 "htmlLink": ev.get("htmlLink", ""),
                 "creator": ev.get("creator", {}).get("email", ""),
                 "attendees": [
