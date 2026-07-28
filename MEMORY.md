@@ -1,0 +1,7 @@
+- [Session progress](session_progress.md) — Voice agent: Cerebras→Sambanova LLM, Sarvam→ElevenLabs STT migration in progress
+- [Deployment](deployment.md) — EC2 ubuntu@3.89.97.245, /opt/zyphra, zyphra.service; deploy steps + stale-local caveat
+- [Graphify context is stale](graphify-context-is-stale.md) — local repo lags deployed server code; pull /opt/zyphra before editing
+- [Turn-wedge root cause](turn-wedge-root-cause.md) — agent goes deaf mid-call from thread-pool starvation (2 vCPU); fix = dedicated STT executor + LLM timeouts
+- [Appointment lookup rule](appointment-lookup-rule.md) — find_appointment must match EXACT date+time then verify phone; never take closest/fetch-all
+- [Waitlist feature](waitlist-feature.md) — capture (agent) + 60s poller + WAITLIST-OFFER outbound; needs migrations/007_waitlist.sql run in Supabase
+- [Scheduled-call prompts](scheduled-call-prompts.md) — per-kind (feedback/rating/reminder/lab_results/pre_call) 3-lang prompts, tool gating, feedback→calendar write-back; needs migrations/008 run

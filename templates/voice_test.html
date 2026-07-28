@@ -1,0 +1,370 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Agent Test</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+        .msg-user { background: #f3f4f6; margin-left: 2rem; }
+        .msg-agent { background: #eef2ff; margin-right: 2rem; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md">
+        <!-- Config Panel -->
+        <div id="config-panel" class="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+            <div class="text-center mb-4">
+                <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center mx-auto mb-3">
+                    <i class="fa-solid fa-microphone text-purple-600 text-xl"></i>
+                </div>
+                <h1 class="text-lg font-bold text-gray-900">Voice Agent Test</h1>
+                <p class="text-xs text-gray-400 mt-1">Test your voice agent in the browser</p>
+            </div>
+
+            <div>
+                <label class="text-xs font-medium text-gray-600 block mb-1">Agent ID</label>
+                <input type="text" id="cfg-agent-id" placeholder="21a7ffd8-521f-4aea-bc7e-..." class="w-full border border-gray-200 rounded-lg text-sm p-2.5 font-mono" value="{{ agent_id }}">
+            </div>
+            <div>
+                <label class="text-xs font-medium text-gray-600 block mb-1">API Key</label>
+                <input type="text" id="cfg-api-key" placeholder="vk_live_..." class="w-full border border-gray-200 rounded-lg text-sm p-2.5 font-mono">
+            </div>
+            <button onclick="startSession()" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-3 rounded-xl text-sm transition">
+                <i class="fa-solid fa-plug mr-2"></i>Connect
+            </button>
+        </div>
+
+        <!-- Call Panel -->
+        <div id="call-panel" class="bg-white rounded-2xl shadow-lg overflow-hidden hidden">
+            <!-- Header -->
+            <div class="bg-gray-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 bg-purple-500 rounded-lg flex items-center justify-center">
+                        <i class="fa-solid fa-robot text-sm"></i>
+                    </div>
+                    <div>
+                        <div class="text-sm font-semibold" id="agent-name">Agent</div>
+                        <div class="text-[10px] text-gray-400" id="status-text">Connecting...</div>
+                    </div>
+                </div>
+                <button onclick="endSession()" class="w-8 h-8 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Transcript -->
+            <div id="transcript" class="h-72 overflow-y-auto p-4 space-y-2 bg-gray-50"></div>
+
+            <!-- Controls -->
+            <div class="p-4 border-t border-gray-100 flex flex-col items-center gap-3">
+                <div class="flex items-center gap-2 text-[10px] text-gray-400">
+                    <span id="timer">00:00</span>
+                    <span>|</span>
+                    <span id="rms-display">Vol: 0</span>
+                </div>
+                <button id="talk-btn" onmousedown="startTalking()" onmouseup="stopTalking()" ontouchstart="startTalking()" ontouchend="stopTalking()"
+                    class="w-16 h-16 bg-gray-900 hover:bg-gray-800 active:bg-purple-600 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 select-none">
+                    <i class="fa-solid fa-microphone text-white text-xl"></i>
+                </button>
+                <p class="text-[10px] text-gray-400">Hold to talk</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    let ws = null;
+    let audioCtx = null;
+    let mediaStream = null;
+    let processor = null;
+    let isRecording = false;
+    let startTime = null;
+    let timerInterval = null;
+
+    function startSession() {
+        const agentId = document.getElementById('cfg-agent-id').value.trim();
+        const apiKey = document.getElementById('cfg-api-key').value.trim();
+        if (!agentId || !apiKey) { alert('Enter both Agent ID and API Key'); return; }
+
+        document.getElementById('config-panel').classList.add('hidden');
+        document.getElementById('call-panel').classList.remove('hidden');
+
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${proto}//${window.location.host}/v1/voice/${agentId}/ws?key=${apiKey}`;
+
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => setStatus('Connected', 'text-green-400');
+        ws.onclose = (e) => { setStatus(`Disconnected (${e.code})`, 'text-red-400'); stopTimer(); };
+        ws.onerror = () => setStatus('Connection error', 'text-red-400');
+        ws.onmessage = handleMessage;
+
+        startTime = Date.now();
+        timerInterval = setInterval(updateTimer, 1000);
+    }
+
+    function endSession() {
+        if (ws) { ws.close(); ws = null; }
+        if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+        if (audioCtx) { audioCtx.close(); audioCtx = null; }
+        stopTimer();
+        document.getElementById('config-panel').classList.remove('hidden');
+        document.getElementById('call-panel').classList.add('hidden');
+        document.getElementById('transcript').innerHTML = '';
+    }
+
+    function setStatus(text, cls) {
+        const el = document.getElementById('status-text');
+        el.textContent = text;
+        el.className = `text-[10px] ${cls || 'text-gray-400'}`;
+    }
+
+    function updateTimer() {
+        if (!startTime) return;
+        const secs = Math.floor((Date.now() - startTime) / 1000);
+        const m = String(Math.floor(secs / 60)).padStart(2, '0');
+        const s = String(secs % 60).padStart(2, '0');
+        document.getElementById('timer').textContent = `${m}:${s}`;
+    }
+    function stopTimer() { clearInterval(timerInterval); timerInterval = null; }
+
+    // ── Audio Playback ──────────────────────────────────────────────────
+    let playQueue = [];
+    let isPlaying = false;
+
+    function handleMessage(e) {
+        const msg = JSON.parse(e.data);
+
+        if (msg.event === 'ready') {
+            document.getElementById('agent-name').textContent = msg.agent_name || 'Agent';
+            setStatus('Ready', 'text-green-400');
+        }
+        else if (msg.event === 'transcript') {
+            addTranscript(msg.role, msg.text);
+        }
+        else if (msg.event === 'audio') {
+            playQueue.push(msg.payload);
+            if (!isPlaying) drainPlayQueue();
+        }
+        else if (msg.event === 'turn_end') {
+            // Agent done speaking
+        }
+        else if (msg.event === 'interrupt') {
+            playQueue = [];
+            isPlaying = false;
+        }
+        else if (msg.event === 'end_call') {
+            addTranscript('system', 'Call ended by agent');
+            endSession();
+        }
+    }
+
+    async function drainPlayQueue() {
+        if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 24000 });
+        isPlaying = true;
+        while (playQueue.length > 0) {
+            const b64 = playQueue.shift();
+            const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            const pcm16 = new Int16Array(bytes.buffer);
+            const float32 = new Float32Array(pcm16.length);
+            for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / 32768.0;
+
+            const buffer = audioCtx.createBuffer(1, float32.length, 24000);
+            buffer.getChannelData(0).set(float32);
+            const source = audioCtx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioCtx.destination);
+            source.start();
+            await new Promise(r => setTimeout(r, (float32.length / 24000) * 1000));
+        }
+        isPlaying = false;
+    }
+
+    // ── Microphone ──────────────────────────────────────────────────────
+    async function startTalking() {
+        if (isRecording) return;
+        isRecording = true;
+        document.getElementById('talk-btn').classList.add('pulse');
+
+        if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 16000 });
+
+        if (!mediaStream) {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        }
+
+        const source = audioCtx.createMediaStreamSource(mediaStream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        processor.onaudioprocess = (e) => {
+            if (!isRecording || !ws || ws.readyState !== 1) return;
+            const float32 = e.inputBuffer.getChannelData(0);
+            const pcm16 = new Int16Array(float32.length);
+            for (let i = 0; i < float32.length; i++) {
+                pcm16[i] = Math.max(-32768, Math.min(32767, Math.round(float32[i] * 32768)));
+            }
+
+            // RMS display
+            let sum = 0;
+            for (let i = 0; i < pcm16.length; i++) sum += pcm16[i] * pcm16[i];
+            const rms = Math.sqrt(sum / pcm16.length);
+            document.getElementById('rms-display').textContent = `Vol: ${Math.round(rms)}`;
+
+            const b64 = btoa(String.fromCharCode(...new Uint8Array(pcm16.buffer)));
+            ws.send(JSON.stringify({ event: 'audio', payload: b64 }));
+        };
+        source.connect(processor);
+        processor.connect(audioCtx.destination);
+    }
+
+    function stopTalking() {
+        isRecording = false;
+        document.getElementById('talk-btn').classList.remove('pulse');
+        if (processor) { processor.disconnect(); processor = null; }
+        if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ event: 'end' }));
+        }
+    }
+
+    // ── Transcript UI ───────────────────────────────────────────────────
+    function addTranscript(role, text) {
+        const container = document.getElementById('transcript');
+        const div = document.createElement('div');
+        if (role === 'system') {
+            div.className = 'text-center text-[10px] text-gray-400 italic py-1';
+        } else {
+            div.className = `rounded-xl px-3 py-2 text-sm ${role === 'user' ? 'msg-user' : 'msg-agent'}`;
+        }
+        div.textContent = text;
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+    }
+    </script>
+</body>
+</html>
