@@ -212,6 +212,11 @@ async def fetch_calcom_reminders(body: FetchCalcomBookings, user = Depends(get_c
                 ev_id = ev.get("id")
                 if ev_id and ev_id not in seen_ids and ev.get("status") != "cancelled":
                     seen_ids.add(ev_id)
+                    # Remember WHICH calendar this event came from. An event id alone is not
+                    # addressable in the Google API — every later get/patch needs the calendar
+                    # too, and these events come from the doctors' calendars, not `primary`.
+                    # Dropping it made the post-call write-back 404 on "primary".
+                    ev["_source_calendar_id"] = cal_id
                     all_events.append(ev)
         except Exception as e:
             print(f"[RECALL] Error fetching calendar {cal_id}: {e}")
@@ -285,6 +290,7 @@ async def fetch_calcom_reminders(body: FetchCalcomBookings, user = Depends(get_c
             
         bookings.append({
             "uid": ev.get("id"),
+            "calendar_id": ev.get("_source_calendar_id") or "primary",
             "start_time": start_time,
             "patient_name": patient_name,
             "patient_phone": patient_phone,
@@ -330,7 +336,10 @@ async def fetch_calcom_reminders(body: FetchCalcomBookings, user = Depends(get_c
             "patient_name": b["patient_name"],
             "reason": "Appointment Reminder",
             "_gcal_event_id": uid,
-            "_calcom_uid": uid  # Map to both fields for safety
+            "_calcom_uid": uid,  # Map to both fields for safety
+            # The calendar the event actually lives on — required to read or patch it later
+            # (post-call feedback/rating write-back). Without it the write-back has to guess.
+            "_gcal_calendar_id": b.get("calendar_id") or "primary",
         }
         
         inserts.append({
@@ -506,6 +515,9 @@ async def list_follow_ups(
                                 ev_id = ev.get("id")
                                 if ev_id and ev_id not in seen_ids and ev.get("status") != "cancelled":
                                     seen_ids.add(ev_id)
+                                    # Keep the source calendar — an event id is not addressable
+                                    # without it (see the same note in the recall sync above).
+                                    ev["_source_calendar_id"] = cal_id
                                     all_events.append(ev)
                         except Exception as _fe:
                             print(f"[AUTO-SYNC] Error listing calendar {cal_id}: {_fe}")
@@ -572,11 +584,12 @@ async def list_follow_ups(
                             
                         bookings.append({
                             "uid": ev.get("id"),
+                            "calendar_id": ev.get("_source_calendar_id") or "primary",
                             "start_time": start_time,
                             "patient_name": patient_name,
                             "patient_phone": patient_phone,
                         })
-                        
+
                     print(f"[AUTO-SYNC] Fetched {len(bookings)} bookings from Google Calendar")
                     if bookings:
                         existing = sb.table("follow_up_leads").select("source_uid,context_json").eq("user_id", user.id).execute()
@@ -604,7 +617,10 @@ async def list_follow_ups(
                                 "phone": b["patient_phone"],
                                 "reason": "Appointment",
                                 "appointment_at": b["start_time"],
-                                "context_json": {"_gcal_event_id": uid, "_calcom_uid": uid},
+                                # _gcal_calendar_id: the calendar the event lives on. Needed to
+                                # read/patch it after the call — an id alone 404s on "primary".
+                                "context_json": {"_gcal_event_id": uid, "_calcom_uid": uid,
+                                                 "_gcal_calendar_id": b.get("calendar_id") or "primary"},
                                 "status": "pending"
                             })
                         if inserts:

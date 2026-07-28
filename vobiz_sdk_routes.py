@@ -211,8 +211,13 @@ def _release_call(call_uuid: str):
 _WB_KINDS = {
     "feedback":           {"field": "feedback",     "label": "Feedback",
                            "ask": "the patient's feedback about their recent visit in one or two sentences (their words)"},
+    # RATING is deliberately NUMBER-ONLY: a bare "N/5" (see _RATING_SCALE), so the value
+    # in extendedProperties.private['rating'] is machine-readable and can be averaged /
+    # charted later. Any reason the patient gives belongs in a feedback call, not here —
+    # a free-text rating field is useless for aggregation.
     "rating":             {"field": "rating",       "label": "Rating",
-                           "ask": "the patient's 1-to-5 rating of their visit (a whole number) and any one-line reason, as 'N/5 — reason'"},
+                           "ask": "the whole number from 1 to 5 that the patient gave as their rating of the visit",
+                           "numeric": True},
     "reminder":           {"field": "reminder_outcome", "label": "Reminder",
                            "ask": "whether the patient confirmed they will attend, cannot attend, or was unsure — in a short phrase"},
     "no_show":            {"field": "no_show_outcome", "label": "Missed-appt follow-up",
@@ -228,6 +233,113 @@ _WB_KINDS = {
     "lab_results":        {"field": "lab_followup",  "label": "Lab-results follow-up",
                            "ask": "the outcome — did they book a follow-up (to when) or decline — in one short line"},
 }
+
+# The scale a rating is stored against. Kept as a constant so the stored value, the
+# description line and any future averaging all agree on the denominator.
+_RATING_SCALE = 5
+
+# Spoken numbers in the three languages the agent supports — a patient answering a rating
+# call almost never says "4", they say "four" / "నాలుగు" / "चार". The LLM extractor usually
+# normalizes these, but not always, so map them before giving up on the call.
+# DIGITS ARE DELIBERATELY ABSENT: the digit regex in _parse_rating already handles them,
+# and a "1" key here substring-matched inside "10" and "2026", scoring those 1 and 2.
+_SPOKEN_NUMERALS = {
+    "one": 1, "ఒకటి": 1, "एक": 1,
+    "two": 2, "రెండు": 2, "दो": 2,
+    "three": 3, "మూడు": 3, "तीन": 3,
+    "four": 4, "నాలుగు": 4, "चार": 4,
+    "five": 5, "ఐదు": 5, "అయిదు": 5, "पांच": 5, "पाँच": 5,
+}
+# Match a spoken numeral as a WHOLE word. Plain `in` scored "none" as 1 (it contains
+# "one") — so "the patient gave none" became a 1-star review. Indic scripts have no ASCII
+# word boundary, hence the explicit non-letter/edge lookarounds.
+_SPOKEN_RX = {
+    w: re.compile(r'(?<![^\W\d_])' + re.escape(w) + r'(?![^\W\d_])', re.IGNORECASE)
+    for w in _SPOKEN_NUMERALS
+}
+
+
+def _parse_rating(summary: str, transcript: str = "") -> int | None:
+    """Coerce a rating to a bare int in 1.._RATING_SCALE, or None if there truly isn't one.
+
+    Tries, in order: a number in the LLM's summary, a spoken numeral in the summary, then
+    the same two against the patient's own words. Storing "4/5 — the staff were kind" as
+    the rating value makes the field impossible to aggregate, so everything funnels down
+    to one integer and the prose is simply dropped.
+    """
+    for text in (summary or "", transcript or ""):
+        if not text:
+            continue
+        # "4", "4/5", "4 out of 5", "rating: 4" — take the first in-scale number. Numbers
+        # OUT of scale are skipped, not clamped: "10" and "2026" are not ratings, and
+        # clamping them would invent a 5 out of a year.
+        for m in re.finditer(r'\b(\d+)\b', text):
+            n = int(m.group(1))
+            if 1 <= n <= _RATING_SCALE:
+                return n
+        for word, rx in _SPOKEN_RX.items():
+            if rx.search(text):
+                return _SPOKEN_NUMERALS[word]
+    return None
+
+
+def _candidate_calendar_ids(agent, preferred: str = "") -> list:
+    """Every calendar id this agent could plausibly own the target event on, `preferred` first.
+
+    A clinic keeps ONE calendar PER DOCTOR, so an appointment event almost never lives on
+    `primary` — but the rows that drive scheduled calls only ever stored the event id, so
+    the write-back had to guess, guessed "primary", and got a flat 404. Reading the doctor
+    calendars off the agent lets us find the event wherever it actually is.
+    """
+    ids = []
+
+    def _add(cid):
+        cid = str(cid or "").strip()
+        if cid and cid not in ids:
+            ids.append(cid)
+
+    _add(preferred)
+    for _src in (
+        getattr(agent, "db_doctors", None) or [],
+        ((getattr(agent, "agent_metadata", None) or {}).get("google_sheets_config", {}) or {}).get("doctors", []) or [],
+        ((getattr(agent, "config", None) or {}).get("doctors", []) or []),
+    ):
+        for _doc in _src:
+            if isinstance(_doc, dict):
+                _add(_doc.get("calendar_id"))
+    _add("primary")
+    return ids
+
+
+async def _find_event_on_any_calendar(agent, access_token, event_id, preferred: str = ""):
+    """Return (event, calendar_id) for `event_id`, searching every calendar the agent knows.
+
+    Falls back to the account's full calendarList only if the known ids all miss, so the
+    common case is one request and the pathological case still resolves instead of 404ing.
+    Returns (None, "") when the event genuinely isn't reachable.
+    """
+    from google_calendar_integration import gcal_client
+    tried = _candidate_calendar_ids(agent, preferred)
+    for cid in tried:
+        ev = await gcal_client.get_event(access_token, event_id, calendar_id=cid)
+        if ev:
+            return ev, cid
+
+    try:
+        for cal in (await gcal_client.list_calendars(access_token)) or []:
+            cid = str((cal or {}).get("id") or "").strip()
+            if not cid or cid in tried:
+                continue
+            tried.append(cid)
+            ev = await gcal_client.get_event(access_token, event_id, calendar_id=cid)
+            if ev:
+                return ev, cid
+    except Exception as _le:
+        print(f"[SCHED WB] calendarList sweep failed: {_le}")
+
+    print(f"[SCHED WB] event {event_id} not found on any of {len(tried)} calendars: "
+          f"{', '.join(tried[:6])}{' …' if len(tried) > 6 else ''}")
+    return None, ""
 
 
 async def _writeback_feedback_to_event(agent, user_id, sched_kind, sched_ctx):
@@ -259,9 +371,22 @@ async def _writeback_feedback_to_event(agent, user_id, sched_kind, sched_ctx):
         if not transcript:
             return
 
+        # Only the PATIENT's words can carry the answer; the agent's own turns are the
+        # questions. Kept separate so a numeric rating is never scraped out of our own
+        # "please rate from 1 to 5" prompt — that would score every silent call a 1.
+        patient_words = "\n".join(
+            str(x.get("content") or "") for x in (agent.history or [])
+            if isinstance(x, dict) and x.get("role") == "user"
+        ).strip()
+
         # One small extraction call — a compact summary of what happened on this call.
-        ask = (f"From this {kind.replace('_',' ')} call transcript, extract {spec['ask']}. "
-               'Return ONLY JSON: {"summary": "<short text, empty if nothing>"}.\n\n' + transcript)
+        if spec.get("numeric"):
+            ask = (f"From this rating call transcript, extract {spec['ask']}. "
+                   f'Return ONLY JSON: {{"summary": "<the number 1-{_RATING_SCALE}, or empty '
+                   f'if the patient never gave one>"}}.\n\n' + transcript)
+        else:
+            ask = (f"From this {kind.replace('_',' ')} call transcript, extract {spec['ask']}. "
+                   'Return ONLY JSON: {"summary": "<short text, empty if nothing>"}.\n\n' + transcript)
         summary = ""
         try:
             resp = await agent._groq_call(
@@ -275,11 +400,22 @@ async def _writeback_feedback_to_event(agent, user_id, sched_kind, sched_ctx):
         except Exception as _ee:
             print(f"[SCHED WB] {kind}: extraction failed: {_ee}")
             return
+
+        # RATING: store a bare number, never prose. Fall back to parsing the patient's own
+        # words when the LLM returns something unusable ("four out of five", "N/A", "").
+        rating_value = None
+        if spec.get("numeric"):
+            rating_value = _parse_rating(summary, patient_words)
+            if rating_value is None:
+                print(f"[SCHED WB] {kind}: no rating given by patient "
+                      f"(llm={summary[:40]!r}) — nothing to record")
+                return
+            summary = f"{rating_value}/{_RATING_SCALE}"
+
         if not summary:
             print(f"[SCHED WB] {kind}: nothing to record")
             return
 
-        cal_id = sched_ctx.get("calendar_id") or sched_ctx.get("_calendar_id") or "primary"
         try:
             access_token = await agent._get_access_token()
         except Exception:
@@ -288,18 +424,34 @@ async def _writeback_feedback_to_event(agent, user_id, sched_kind, sched_ctx):
             print(f"[SCHED WB] {kind}: no access token — skipping calendar write")
             return
 
+        # DON'T default the calendar to "primary". Clinic appointments live on the DOCTOR's
+        # calendar, and the scheduled-call row only carries the event id — so a "primary"
+        # default meant `[SCHED WB] rating: event ... not found on primary`, i.e. a rating we
+        # had already correctly extracted was thrown away on the last step. Search for the
+        # event instead of assuming where it lives.
+        _pref = (sched_ctx.get("calendar_id") or sched_ctx.get("_calendar_id")
+                 or sched_ctx.get("_gcal_calendar_id") or "")
         from google_calendar_integration import gcal_client
-        ev = await gcal_client.get_event(access_token, event_id, calendar_id=cal_id)
+        ev, cal_id = await _find_event_on_any_calendar(agent, access_token, event_id, _pref)
         if not ev:
-            print(f"[SCHED WB] {kind}: event {event_id} not found on {cal_id}")
+            print(f"[SCHED WB] {kind}: event {event_id} not found — {summary!r} NOT recorded")
             return
 
         # Merge into extendedProperties.private + append a dated line to the description.
+        # Google requires every extendedProperties value to be a STRING, so the rating is
+        # stored as the digits of a number ("4") rather than an int — str() not repr, and
+        # never the "N/5 — reason" prose that used to go in. Readers can int() it directly.
         priv = (ev.get("extendedProperties", {}) or {}).get("private", {}) or {}
-        priv[spec["field"]] = summary
+        priv[spec["field"]] = str(rating_value) if rating_value is not None else summary
         stamp = time.strftime("%Y-%m-%d", time.gmtime())
         note_line = f"[{spec['label']} {stamp}] {summary}"
-        new_desc = ((ev.get("description") or "").rstrip() + "\n" + note_line).strip()
+
+        # Don't stack duplicate lines if this kind of call runs again for the same event —
+        # replace the previous line for this label instead of appending a second one.
+        _prev = (ev.get("description") or "").rstrip()
+        _kept = [ln for ln in _prev.splitlines()
+                 if not ln.startswith(f"[{spec['label']} ")]
+        new_desc = ("\n".join(_kept).rstrip() + "\n" + note_line).strip()
 
         ok = await gcal_client.patch_event(
             access_token, event_id, description=new_desc,
