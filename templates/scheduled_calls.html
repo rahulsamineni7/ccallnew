@@ -346,6 +346,7 @@ document.getElementById('inbox-date').value = todayISO();
 
 // ── INBOX ───────────────────────────────────────────────────────
 async function loadInbox() {
+    const el = document.getElementById("inbox-table"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading...</div>`;
     const date = document.getElementById('inbox-date').value;
     const reason = document.getElementById('inbox-reason').value;
     const status = document.getElementById('inbox-status').value;
@@ -582,6 +583,7 @@ async function submitRun() {
 
 // ── CAMPAIGNS ───────────────────────────────────────────────────
 async function loadCampaigns() {
+    const el = document.getElementById("campaigns-list"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading campaigns...</div>`;
     const r = await api('/api/scheduled_call_campaigns');
     if (!r) return;
     renderCampaigns(r.campaigns || []);
@@ -627,6 +629,7 @@ async function cancelCampaign(id) {
 
 // ── UPCOMING ────────────────────────────────────────────────────
 async function loadUpcoming() {
+    const el = document.getElementById("upcoming-table"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading upcoming calls...</div>`;
     const status = document.getElementById('upcoming-filter').value;
     const qs = status ? '?status='+encodeURIComponent(status) : '';
     const r = await api('/api/scheduled_calls' + qs);

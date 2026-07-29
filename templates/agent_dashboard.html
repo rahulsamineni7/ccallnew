@@ -109,7 +109,7 @@
         </div>
 <div>
 <p class="font-medium text-sm">Admin User</p>
-<p class="text-xs text-gray-400">Admin - Apollo Ops</p>
+<p class="text-xs text-gray-400">System Administrator</p>
 </div>
 </div>
 </div>
@@ -1633,6 +1633,7 @@ ws.send(JSON.stringify({
 
         // Calendar
         async function loadCalendarStatus() {
+    const el = document.getElementById("calendar-status"); if(el) el.innerHTML = `<div class="text-sm text-gray-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading...</div>`;
             const nc=document.getElementById('gcal-not-connected'), co=document.getElementById('gcal-connected');
             const connected=!!_agent?.google_refresh_token;
             nc.classList.toggle('hidden',connected); co.classList.toggle('hidden',!connected);
@@ -1655,6 +1656,7 @@ ws.send(JSON.stringify({
         // Phone
         let _currentPhones = [];
         async function loadPhoneStatus() {
+    const el = document.getElementById("phone-status"); if(el) el.innerHTML = `<div class="text-sm text-gray-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading...</div>`;
             const d = document.getElementById('phone-display');
             const sel = document.getElementById('assign_phone_select');
             // Load assigned
@@ -2760,3 +2762,8 @@ window.loadCategoryPrompt = async function() {
 </div>
 
 
+
+<!-- Human Escalation tab: shared panel for /agents and the agent dashboard.
+     Both pages have the nav link + 'escalation' in allPanels but no markup, so this
+     injects the panel and wraps showPanel. See migrations/009_human_escalations.sql. -->
+<script src="/static/escalation_panel.js"></script>
