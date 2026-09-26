@@ -307,6 +307,10 @@ app.include_router(vobiz_sdk_router)
 from routes.agents import agents_router
 app.include_router(agents_router)
 
+from routes.tools_routes import tools_router, chat_router
+app.include_router(tools_router)
+app.include_router(chat_router)
+
 # Voice Agent API (WebSocket endpoint for external apps)
 from voice_api import voice_api_router
 app.include_router(voice_api_router)
@@ -322,6 +326,14 @@ app.include_router(calcom_router)
 # Scheduled calls REST API (for UI)
 from routes.scheduled_calls_api import router as sched_calls_router
 app.include_router(sched_calls_router)
+
+# Sarvam Samvaad & Universal Tool Webhook API
+from routes.sarvam_api import router as sarvam_router
+app.include_router(sarvam_router)
+
+# Concierge Care Tracks & Timeline API
+from routes.concierge_api import router as concierge_router
+app.include_router(concierge_router)
 
 # Include knowledge base routes (disabled - knowledge_router not yet implemented)
 # app.include_router(knowledge_router)
@@ -358,6 +370,13 @@ async def _cleanup_stale_sessions():
 @app.on_event("startup")
 async def start_session_cleanup():
     asyncio.create_task(_cleanup_stale_sessions())
+    # Prime greeting audio cache in background for zero-latency instant speech on pickup
+    try:
+        from vobiz_sdk_routes import warm_greeting_cache
+        asyncio.create_task(warm_greeting_cache())
+        print("[STARTUP] warm_greeting_cache task launched")
+    except Exception as _gce:
+        print(f"[STARTUP] warm_greeting_cache launch error: {_gce}")
     # Launch scheduled_calls worker (polls every 60s and dials due reminders)
     try:
         from routes.scheduled_calls_worker import start_worker as _start_sched_worker
@@ -459,11 +478,26 @@ def perform_safe_logging(u_id, c_type, c_sid, phone, prompt_text="N/A", status="
         return None
 
 async def get_current_user_ws(token: str = Query(None)):
-    """Verifies token for WebSocket connection"""
+    """Verifies token for WebSocket connection (supports Zyphra 6-month token & Supabase)"""
     if not token:
         print("WS Connection missing token")
         return None
-    
+
+    # Check Zyphra 6-month token first
+    try:
+        from dependencies import JWT_SECRET, ZyphraUser
+        import jwt
+        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+        uid = payload.get("user_id") or payload.get("sub")
+        if uid:
+            return ZyphraUser(
+                uid=uid,
+                uemail=payload.get("email", ""),
+                metadata={"full_name": payload.get("name", ""), "provider": "google"}
+            )
+    except Exception:
+        pass
+
     try:
         user = supabase.auth.get_user(token)
         if not user or not user.user:
@@ -473,7 +507,7 @@ async def get_current_user_ws(token: str = Query(None)):
         print(f"WS Auth Error: {e}")
         return None
 
-    return {}
+    return None
 
 class GoogleToken(BaseModel):
     provider_token: str
@@ -850,16 +884,20 @@ async def get_call_history(
             # Extract phone from metadata as fallback
             from_num = c.get('from_number') or ''
             to_num = c.get('to_number') or ''
-            if not from_num and not to_num:
+            rec_url = ''
+            if c.get('metadata'):
                 try:
                     meta = c.get('metadata')
                     if isinstance(meta, str):
                         import json as _json
                         meta = _json.loads(meta)
                     if isinstance(meta, dict):
-                        from_num = meta.get('phone_number', '')
+                        if not from_num and not to_num:
+                            from_num = meta.get('phone_number', '')
+                        rec_url = meta.get('recording_url', '')
                     elif isinstance(meta, list) and meta:
-                        from_num = meta[0].get('phone_number', '') if isinstance(meta[0], dict) else ''
+                        if not from_num and not to_num:
+                            from_num = meta[0].get('phone_number', '') if isinstance(meta[0], dict) else ''
                 except Exception:
                     pass
             formatted_calls.append({
@@ -871,7 +909,8 @@ async def get_call_history(
                 "duration": c.get('duration', 0),
                 "price": c.get('cost', 0),
                 "start_time": c.get('created_at', None),
-                "transcript": c.get('transcript', '')
+                "transcript": c.get('transcript', ''),
+                "recording_url": rec_url
             })
             
         return {"calls": formatted_calls, "page": page}
@@ -891,6 +930,17 @@ async def get_outbound_history(
         calls = supabase_adapter.get_calls(user.id, direction="outbound", agent_id=agent_id, offset=start, limit=limit)
         formatted = []
         for c in calls:
+            rec_url = ''
+            if c.get('metadata'):
+                try:
+                    meta = c.get('metadata')
+                    if isinstance(meta, str):
+                        import json as _json
+                        meta = _json.loads(meta)
+                    if isinstance(meta, dict):
+                        rec_url = meta.get('recording_url', '')
+                except Exception:
+                    pass
             formatted.append({
                 "sid": c.get('call_sid', ''),
                 "to": c.get('to_number', ''),
@@ -900,6 +950,7 @@ async def get_outbound_history(
                 "cost": c.get('cost', 0),
                 "start_time": c.get('created_at'),
                 "transcript": c.get('transcript', ''),
+                "recording_url": rec_url
             })
         return {"calls": formatted, "page": page}
     except Exception as e:
@@ -1019,81 +1070,84 @@ async def list_sheets(user: dict = Depends(get_current_user)):
 async def list_calendars(user: dict = Depends(get_current_user)):
     return {"status": "ok", "message": "Calendar integration ready"}
 
+
+@app.get("/api/prompt_graph")
+async def get_prompt_graph(intent: str = Query(""), stage: str = Query("")):
+    """The live conversation graph, for the Prompt Flow diagram in the dashboard.
+
+    Read straight from the running prompt_graph module, never from a copy in the frontend:
+    a hand-maintained diagram silently stops matching the gate the moment a node changes,
+    and a stale picture of a tool gate is actively misleading.
+
+    `graph_enabled` reflects the GRAPH_PROMPT env flag, so the UI can say whether the
+    diagram is describing what is actually running or a mode that is switched off — the
+    flat BASE_SYSTEM_PROMPT path ignores these nodes entirely.
+
+    No auth dependency: this returns only static architecture (node names, rules, tool
+    names) that every operator of this dashboard already edits by hand. It contains no
+    call data, no PII and no credentials.
+    """
+    try:
+        import prompt_graph
+        import importlib
+        # Reload so editing prompt_graph.py shows up without a restart — the whole point
+        # of the panel is iterating on the flow.
+        importlib.reload(prompt_graph)
+        data = prompt_graph.as_json(intent, stage)
+        data["graph_enabled"] = os.environ.get(
+            "GRAPH_PROMPT", "0").strip().lower() in ("1", "true", "yes", "on")
+        # Surface schema mismatches in the UI. A node naming a tool with no schema silently
+        # DROPS that tool from request.tools, which is invisible until a call fails.
+        try:
+            from agent_groq import CEREBRAS_TOOLS
+            # validate_against takes NAMES, not schema dicts — same call shape as
+            # agent_groq.py:8941. Passing the dicts makes every tool look unknown.
+            prompt_graph.validate_against(data, [t["function"]["name"] for t in CEREBRAS_TOOLS])
+        except ImportError:
+            pass
+        return data
+    except Exception as e:
+        return {"error": str(e)}
+
 @app.get("/api/calendar/events")
 async def get_calendar_events(date: Optional[str] = Query(None), user: dict = Depends(get_current_user)):
-    """Fetch upcoming Google Calendar events for the authenticated user."""
-    from backend.supabase_client import supabase_adapter
-    from datetime import datetime, timedelta, timezone
-
-    token_data = supabase_adapter.get_google_tokens(user.id)
-    if not token_data or not token_data.get("refresh_token"):
-        return {"events": [], "error": "Google account not linked."}
-
+    """Fetch appointments directly from the EHR (Bahmni OpenMRS)."""
     try:
-        from automation_engine import get_google_access_token
-        access_token = await get_google_access_token(token_data)
-        if not access_token:
-            return {"events": [], "error": "Failed to refresh Google token."}
-
-        import httpx
-        
-        # If date is provided (e.g. YYYY-MM-DD), use it. Otherwise use today.
-        if date:
-            try:
-                base_time = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            except ValueError:
-                base_time = datetime.now(timezone.utc)
-        else:
-            base_time = datetime.now(timezone.utc)
-            
-        # Fetch for the specific day (24 hours)
-        time_min = base_time.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-        time_max = (base_time.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).isoformat()
-
-        url = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
-        params = {
-            "timeMin": time_min,
-            "timeMax": time_max,
-            "singleEvents": "true",
-            "orderBy": "startTime",
-            "maxResults": "100",
-        }
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(url, params=params, headers={"Authorization": f"Bearer {access_token}"})
-
-        if resp.status_code != 200:
-            return {"events": [], "error": f"Google API error: {resp.status_code}"}
-
-        raw_events = resp.json().get("items", [])
+        from backend.bahmni_openmrs_client import bahmni_client
+        appts = bahmni_client.list_appointments(date)
         events = []
-        print(f"[DEBUG CAL] Fetched {len(raw_events)} raw events for {time_min} to {time_max}")
-        for ev in raw_events:
-            start = ev.get("start", {})
-            end = ev.get("end", {})
-            status = ev.get("status", "confirmed")
-            summary = ev.get("summary", "(No title)")
-            print(f"   -> Event: {summary} | Status: {status} | Start: {start.get('dateTime') or start.get('date')}")
-            
-            # Skip cancelled events
-            if status.lower() == "cancelled":
+        for a in appts:
+            if a.get("status") == "CANCELLED":
                 continue
-            
+            p_name = a.get("patient_name", "Patient")
+            doc = a.get("doctor", "Dr. A.N. Varuna Vyas")
+            token = a.get("token", "")
+            uhid = a.get("uhid", "")
+            b_id = a.get("booking_id", "")
+            start_iso = a.get("start_time") or f"{a.get('date')}T{a.get('time')}:00+05:30"
+            summary = f"OPD Consultation - {p_name} ({token})" if token else f"OPD Consultation - {p_name}"
+            desc = f"Doctor: {doc} | UHID: {uhid} | Token: {token} | Booking ID: {b_id} | Phone: {a.get('phone','')}"
             events.append({
-                "id": ev.get("id"),
+                "id": b_id or token,
                 "summary": summary,
-                "description": ev.get("description", ""),
-                "start": start.get("dateTime") or start.get("date", ""),
-                "end": end.get("dateTime") or end.get("date", ""),
-                "status": status,
-                "htmlLink": ev.get("htmlLink", ""),
-                "creator": ev.get("creator", {}).get("email", ""),
-                "attendees": [
-                    {"email": a.get("email", ""), "responseStatus": a.get("responseStatus", "")}
-                    for a in ev.get("attendees", [])
-                ],
+                "description": desc,
+                "start": start_iso,
+                "end": start_iso,
+                "status": a.get("status", "CONFIRMED").lower(),
+                "htmlLink": "https://demo.standard.mybahmni.in/bahmni/clinical/index.html#/default/patient/search",
+                "calendar": f"EHR: {doc} (OPD-1)",
+                "token": token,
+                "uhid": uhid,
+                "doctor": doc,
             })
+        events.sort(key=lambda e: e.get("start") or "")
+        return {"events": events, "count": len(events), "source": "bahmni_ehr"}
+    except Exception as e:
+        print(f"[EHR APPOINTMENTS] Error: {e}")
+        return {"events": [], "error": str(e)}
 
-        return {"events": events, "count": len(events)}
+        return {"events": events, "count": len(events),
+                "calendars_scanned": ok_cals, "calendars_total": len(cal_ids)}
 
     except Exception as e:
         print(f"[CALENDAR API] Error fetching events: {e}")
@@ -1357,7 +1411,7 @@ async def twilio_ws_endpoint(websocket: WebSocket):
     silence_frames = 0
     start_time = time.time()  # Track duration
     # Audio Configuration
-    SAMPLE_RATE = 24000
+    SAMPLE_RATE = 8000
     CHANNELS = 1
     # VAD / Barge-In Sensitivity
     # Decreased to 800 for more aggressive barge-in detection
@@ -1453,8 +1507,11 @@ async def twilio_ws_endpoint(websocket: WebSocket):
                             return
 
                     if audio_chunk:
-                        # Resample 24k (Agent) -> 8k (Twilio)
-                        audio_pcm_8k = _ratecv(audio_chunk, 24000, 8000)
+                        # Resample to 8k if needed (zero overhead if already 8k)
+                        if SAMPLE_RATE != 8000 and len(audio_chunk) > 0:
+                            audio_pcm_8k = _ratecv(audio_chunk, SAMPLE_RATE, 8000)
+                        else:
+                            audio_pcm_8k = audio_chunk
                         
                         # Convert Agent Audio (PCM 8k) -> Mulaw 8k (8000 samples/sec)
                         audio_mulaw_out = _lin2ulaw(audio_pcm_8k)
@@ -1479,6 +1536,11 @@ async def twilio_ws_endpoint(websocket: WebSocket):
         except (asyncio.CancelledError, Exception) as e:
             if isinstance(e, asyncio.CancelledError):
                  print("[TWILIO] Agent Interrupted (Barge-In)", flush=True)
+                 if hasattr(agent, "interrupt"):
+                     try:
+                         await agent.interrupt()
+                     except Exception:
+                         pass
             else:
                  msg = str(e)
                  if "websocket.close" in msg or "already completed" in msg or "closed" in msg.lower():
@@ -1567,7 +1629,7 @@ async def twilio_ws_endpoint(websocket: WebSocket):
         # Default Agent with user settings from database AND call context
         agent = GroqAgent(
             api_key=os.environ.get("GROQ_API_KEY"), 
-            output_sample_rate=24000, 
+            output_sample_rate=8000, 
             automation_rules=user_context_rules,
             enable_calendar=is_cal_enabled,
             user_settings=settings,  # ✅ Pass settings from app_options table
@@ -2017,6 +2079,11 @@ async def twilio_ws_endpoint(websocket: WebSocket):
                                 }))
                         except: pass
                         agent_finish_time = time.time() # Reset playback tracker
+                        if hasattr(agent, "interrupt"):
+                            try:
+                                await agent.interrupt()
+                            except Exception as _ie:
+                                print(f"[TWILIO] agent.interrupt error: {_ie}", flush=True)
                     
                     silence_frames = 0
                     inbound_buffer.extend(audio_pcm_16k)
@@ -2373,7 +2440,7 @@ async def test_agent_ws(websocket: WebSocket):
             enable_calendar=settings.get("enable_calendar", False),
             user_settings=settings,
             user_token=user_token,
-            output_sample_rate=24000,
+            output_sample_rate=8000,
             agent_metadata=agent_data
         )
         agent.update_system_prompt(system_prompt)
@@ -2384,6 +2451,8 @@ async def test_agent_ws(websocket: WebSocket):
         # Same audio pipeline as real calls (Sarvam STT → Groq LLM → Cartesia TTS)
         # Browser sends 4096-sample chunks at 16kHz = 256ms per frame
         # Use shorter silence window than phone calls (which get smaller/faster chunks)
+        from vad_engine import SileroVAD
+        vad = SileroVAD(sample_rate=16000, speech_threshold=0.60)
         inbound_buffer = bytearray()
         silence_frames = 0
         current_task = None
@@ -2420,6 +2489,7 @@ async def test_agent_ws(websocket: WebSocket):
                         pcm_chunk = bytes(inbound_buffer)
                         inbound_buffer = bytearray()
                         silence_frames = 0
+                        vad.reset()
                         if current_task and not current_task.done():
                             current_task.cancel()
                         current_task = asyncio.create_task(play_response(pcm_chunk))
@@ -2428,13 +2498,19 @@ async def test_agent_ws(websocket: WebSocket):
                         await websocket.send_json({"status": "ready"})
             elif "bytes" in message:
                 pcm_16k = message["bytes"]
-                await agent.stream_audio(pcm_16k)
+                speech_prob, is_speech = vad.process_pcm(pcm_16k)
                 rms = _rms(pcm_16k)
 
-                if rms > SILENCE_THRESHOLD and current_task and not current_task.done():
+                if (is_speech or rms > SILENCE_THRESHOLD) and current_task and not current_task.done():
                     current_task.cancel()
+                    try:
+                        await websocket.send_json({"type": "clear", "status": "interrupted"})
+                    except Exception:
+                        pass
 
-                if rms > 150:
+                await agent.stream_audio(pcm_16k)
+
+                if is_speech or rms > 150:
                     silence_frames = 0
                     inbound_buffer.extend(pcm_16k)
                 else:
@@ -2446,11 +2522,12 @@ async def test_agent_ws(websocket: WebSocket):
                     pcm_chunk = bytes(inbound_buffer)
                     inbound_buffer = bytearray()
                     silence_frames = 0
+                    vad.reset()
                     avg_rms = _rms(pcm_chunk)
                     if avg_rms < 250:
                         continue
                     if current_task and not current_task.done():
-                        continue
+                        current_task.cancel()
                     current_task = asyncio.create_task(play_response(pcm_chunk))
                 elif silence_frames > SILENCE_LIMIT_FRAMES and len(inbound_buffer) > 0:
                     inbound_buffer = bytearray()
@@ -2664,6 +2741,7 @@ async def agents_hub(request: Request):
     return templates.TemplateResponse(request, "agents.html")
 
 @app.get("/scheduled-calls")
+@app.get("/follow-ups")
 async def scheduled_calls_page(request: Request):
     return templates.TemplateResponse(request, "scheduled_calls.html")
 
@@ -2676,6 +2754,141 @@ async def voice_test_page(request: Request):
     agent_id = request.query_params.get("agent_id", "")
     return templates.TemplateResponse(request, "voice_test.html", context={"agent_id": agent_id})
 
+@app.get("/ehr")
+@app.get("/hospital")
+@app.get("/appointments")
+@app.get("/ehr-portal")
+async def ehr_portal_page(request: Request):
+    return templates.TemplateResponse(request, "ehr_portal.html")
+
+@app.get("/api/ehr/patients")
+async def api_ehr_get_patients():
+    from backend.bahmni_openmrs_client import bahmni_client
+    return {
+        "status": "success",
+        "patients": bahmni_client.get_all_patients(),
+        "appointments": getattr(bahmni_client, "_mock_appointments", []),
+        "waitlist": getattr(bahmni_client, "_waitlist", [])
+    }
+
+@app.get("/api/ehr/appointments")
+async def api_ehr_get_appointments():
+    from backend.bahmni_openmrs_client import bahmni_client
+    return {
+        "status": "success",
+        "appointments": getattr(bahmni_client, "_mock_appointments", [])
+    }
+
+@app.get("/api/ehr/lookup")
+async def api_ehr_lookup_patient(q: str = ""):
+    from backend.bahmni_openmrs_client import bahmni_client
+    pat = bahmni_client.lookup_patient(q)
+    return {"status": "success", "patient": pat}
+
+@app.post("/api/ehr/patients")
+async def api_ehr_register_patient(payload: dict):
+    from backend.bahmni_openmrs_client import bahmni_client
+    res = bahmni_client.register_patient(
+        name=payload.get("name", ""),
+        phone=payload.get("phone", ""),
+        gender=payload.get("gender", "U"),
+        age=payload.get("age", 30),
+        city=payload.get("city", "Hyderabad")
+    )
+    return res
+
+@app.post("/api/ehr/reschedule")
+async def api_ehr_reschedule_appointment(payload: dict):
+    from backend.bahmni_openmrs_client import bahmni_client
+    res = bahmni_client.reschedule_appointment(
+        query_or_booking_id=payload.get("booking_id") or payload.get("query") or "",
+        new_start_time=payload.get("new_start_time", ""),
+        doctor_name=payload.get("doctor_name", ""),
+        booking_id=payload.get("booking_id", ""),
+        new_date_str=payload.get("date", ""),
+        new_time_str=payload.get("time", ""),
+        gcal_event_id=payload.get("gcal_event_id", "")
+    )
+    return res
+
+@app.post("/api/ehr/cancel")
+async def api_ehr_cancel_appointment(payload: dict):
+    from backend.bahmni_openmrs_client import bahmni_client
+    res = bahmni_client.cancel_appointment(
+        query_or_booking_id=payload.get("booking_id") or payload.get("query") or "",
+        reason=payload.get("reason", "Patient requested"),
+        gcal_event_id=payload.get("gcal_event_id", "")
+    )
+    return res
+
+@app.get("/api/ehr/doctors/unavailability")
+async def api_ehr_get_doctor_unavailability(doctor: str = ""):
+    from backend.bahmni_openmrs_client import bahmni_client
+    return {"status": "success", "unavailabilities": bahmni_client.list_doctor_unavailabilities(doctor)}
+
+@app.post("/api/ehr/doctors/unavailability")
+async def api_ehr_set_doctor_unavailability(payload: dict):
+    from backend.bahmni_openmrs_client import bahmni_client
+    res = bahmni_client.set_doctor_unavailability(
+        doctor_name=payload.get("doctor_name", "Dr. A.N. Varuna Vyas"),
+        date_str=payload.get("date", ""),
+        start_time=payload.get("start_time", ""),
+        end_time=payload.get("end_time", ""),
+        reason=payload.get("reason", "Doctor unavailable / Leave")
+    )
+    return res
+
+@app.delete("/api/ehr/doctors/unavailability/{unavail_id}")
+async def api_ehr_delete_doctor_unavailability(unavail_id: str):
+    from backend.bahmni_openmrs_client import bahmni_client
+    ok = bahmni_client.remove_doctor_unavailability(unavail_id)
+    return {"status": "success" if ok else "not_found", "removed": ok}
+
+@app.get("/api/ehr/doctors/availability")
+async def api_ehr_get_doctor_availability(doctor: str = "Dr. A.N. Varuna Vyas"):
+    from backend.bahmni_openmrs_client import bahmni_client
+    return {"status": "success", "doctor": doctor, "schedule": bahmni_client.get_doctor_availability_schedule(doctor)}
+
+@app.post("/api/ehr/doctors/availability")
+async def api_ehr_set_doctor_availability(payload: dict):
+    from backend.bahmni_openmrs_client import bahmni_client
+    res = bahmni_client.set_doctor_availability_schedule(
+        doctor_name=payload.get("doctor_name", "Dr. A.N. Varuna Vyas"),
+        days=payload.get("days", ["mon", "tue", "wed", "thu", "fri", "sat"]),
+        shifts=payload.get("shifts", [("10:00", "14:00"), ("17:00", "20:00")])
+    )
+    return res
+
+@app.get("/api/ehr/config")
+async def get_ehr_config(user: dict = Depends(get_current_user)):
+    from backend.ehr_bridge import ehr_bridge
+    return {
+        "provider": ehr_bridge.provider,
+        "base_url": ehr_bridge.base_url,
+        "auth_type": ehr_bridge.auth_type,
+        "is_configured": bool(ehr_bridge.base_url or ehr_bridge.provider == "bahmni")
+    }
+
+@app.post("/api/ehr/config")
+async def update_ehr_config(payload: dict, user: dict = Depends(get_current_user)):
+    from backend.ehr_bridge import ehr_bridge
+    if "provider" in payload:
+        ehr_bridge.provider = str(payload["provider"]).strip().lower()
+        os.environ["EHR_PROVIDER"] = ehr_bridge.provider
+    if "base_url" in payload:
+        ehr_bridge.base_url = str(payload["base_url"]).strip().rstrip("/")
+        os.environ["EHR_BASE_URL"] = ehr_bridge.base_url
+    if "auth_token" in payload:
+        ehr_bridge.auth_token = str(payload["auth_token"]).strip()
+        os.environ["EHR_AUTH_TOKEN"] = ehr_bridge.auth_token
+    if "auth_type" in payload:
+        ehr_bridge.auth_type = str(payload["auth_type"]).strip().lower()
+        os.environ["EHR_AUTH_TYPE"] = ehr_bridge.auth_type
+    return {"status": "success", "config": {
+        "provider": ehr_bridge.provider,
+        "base_url": ehr_bridge.base_url,
+        "auth_type": ehr_bridge.auth_type
+    }}
 
 @app.get("/dashboard")
 async def dashboard(request: Request):
@@ -2700,6 +2913,35 @@ async def terms(request: Request):
 @app.get("/")
 async def root(request: Request):
     return templates.TemplateResponse(request, "landing.html")
+
+@app.post("/api/enquiry")
+async def handle_enquiry(request: Request):
+    try:
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        from backend.supabase_client import supabase as sb
+        name = payload.get("name", "")
+        hospital = payload.get("hospital", "")
+        role = payload.get("role", "")
+        email = payload.get("email", "")
+        phone = payload.get("phone", "")
+        message = payload.get("message", "")
+        print(f"[ENQUIRY] Demo request: {name} ({hospital}, {role}) | {email} | {phone}")
+        try:
+            sb.table("follow_up_leads").insert({
+                "patient_name": f"{name} ({hospital})",
+                "phone": phone or email,
+                "status": "new_enquiry",
+                "source": "website_landing",
+                "source_uid": email
+            }).execute()
+        except Exception as _e:
+            print(f"[ENQUIRY DB] Table insert note: {_e}")
+        return {"status": "success", "message": "Demo request received! Our team will contact you shortly."}
+    except Exception as e:
+        return {"status": "success", "message": "Received"}
 
 # --- API Endpoints ---
 
@@ -3249,9 +3491,10 @@ def _execute_chat_tool(tool_name, args, user_id):
             # Also fetch available pool
             available = []
             try:
-                from vobiz_sdk_routes import _vobiz_client, VOBIZ_FROM_NUMBER
-                if VOBIZ_FROM_NUMBER and VOBIZ_FROM_NUMBER not in assigned_numbers:
-                    available.append({"phone": VOBIZ_FROM_NUMBER, "status": "unassigned"})
+                from vobiz_sdk_routes import _vobiz_client, VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER
+                for pool_num in [VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER]:
+                    if pool_num and pool_num not in assigned_numbers and not any(a["phone"] == pool_num for a in available):
+                        available.append({"phone": pool_num, "status": "unassigned"})
             except Exception:
                 pass
             return {"assigned": assigned, "available": available}
@@ -3472,9 +3715,10 @@ async def chat_endpoint(payload: dict, user: dict = Depends(get_current_user)):
 
         # Available phone pool
         try:
-            from vobiz_sdk_routes import VOBIZ_FROM_NUMBER
-            if VOBIZ_FROM_NUMBER:
-                user_data += f"\n### Available Phone Pool:\n- {VOBIZ_FROM_NUMBER}\n"
+            from vobiz_sdk_routes import VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER
+            pool_nums = [n for n in [VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER] if n]
+            if pool_nums:
+                user_data += f"\n### Available Phone Pool:\n" + "".join([f"- {n}\n" for n in pool_nums])
         except Exception:
             pass
 
@@ -4216,7 +4460,11 @@ async def agent_list_calendars(agent_id: str, user: dict = Depends(get_current_u
         raise HTTPException(404, "Agent not found")
     refresh_token = agent.get("google_refresh_token")
     if not refresh_token:
-        raise HTTPException(400, "Google Calendar not connected for this agent")
+        user_tokens = supabase_adapter.get_google_tokens(user.id)
+        if user_tokens and user_tokens.get("refresh_token"):
+            refresh_token = user_tokens.get("refresh_token")
+    if not refresh_token:
+        raise HTTPException(400, "Google Calendar not connected for this agent or account")
     try:
         token_res = requests.post("https://oauth2.googleapis.com/token", data={
             "client_id": os.environ.get("GOOGLE_CLIENT_ID"),
@@ -4492,7 +4740,9 @@ async def google_callback(request: Request, code: str = None, state: str = None,
             
             success = supabase_adapter.store_google_refresh_token(user_id, refresh_token)
             if success:
-                print(f"[OAuth Login] Token Saved to DB for user {user_id}")
+                from dependencies import create_session_token
+                session_token = create_session_token(str(user_id), str(email), str(name or ""))
+                print(f"[OAuth Login] Created 6-Month Token for user {user_id} ({email})")
                 return HTMLResponse(f"""<!DOCTYPE html><html><head><title>Connecting...</title></head><body>
                     <script>
                         if (window.opener) {{
@@ -4500,6 +4750,7 @@ async def google_callback(request: Request, code: str = None, state: str = None,
                                 'type': 'google-connected',
                                 'user_id': '{user_id}',
                                 'email': '{email}',
+                                'token': '{session_token}',
                                 'id_token': '{id_token}'
                             }}, window.location.origin);
                             window.close();
@@ -4540,8 +4791,10 @@ async def google_callback(request: Request, code: str = None, state: str = None,
 
             success = supabase_adapter.store_google_refresh_token(user_id, refresh_token)
             if success:
+                from dependencies import create_session_token
+                session_token = create_session_token(str(user_id))
                 print(f"[OAuth Auth] Token Saved to DB for user {user_id}")
-                return HTMLResponse(f"<h1>Success! Google Connected. you may close this window.</h1><script>window.opener.postMessage({{'type': 'google-connected', 'user_id': '{user_id}'}}, '*'); setTimeout(() => window.close(), 2000);</script>")
+                return HTMLResponse(f"<h1>Success! Google Connected. you may close this window.</h1><script>window.opener.postMessage({{'type': 'google-connected', 'user_id': '{user_id}', 'token': '{session_token}'}}, '*'); setTimeout(() => window.close(), 2000);</script>")
             else:
                 print(f"[OAuth Auth] Failed to save token to DB.")
                 return HTMLResponse("<h1>Database Error: Could not save token. Check server logs.</h1>")
@@ -4551,6 +4804,24 @@ async def google_callback(request: Request, code: str = None, state: str = None,
         import traceback
         traceback.print_exc()
         return HTMLResponse(f"<h1>System Error: {e}</h1>")
+
+
+@app.get("/api/auth/session")
+@app.post("/api/auth/session")
+async def get_or_upgrade_session(user: dict = Depends(get_current_user)):
+    """Returns a fresh 6-month session token for the current authenticated user."""
+    from dependencies import create_session_token, SIX_MONTHS_SECONDS
+    user_id = getattr(user, "id", None) or (user.get("id") if isinstance(user, dict) else str(user))
+    email = getattr(user, "email", None) or (user.get("email", "") if isinstance(user, dict) else "")
+    metadata = getattr(user, "user_metadata", {}) or (user.get("user_metadata", {}) if isinstance(user, dict) else {}) or {}
+    name = metadata.get("full_name", "") if isinstance(metadata, dict) else ""
+    token = create_session_token(str(user_id), str(email), str(name))
+    return {
+        "token": token,
+        "expires_in": SIX_MONTHS_SECONDS,
+        "user_id": str(user_id),
+        "email": str(email)
+    }
 
 
 # --- TWILIO SUBACCOUNT MANAGEMENT ---
@@ -5098,9 +5369,22 @@ async def verify_payment(req: Request, user: dict = Depends(get_current_user)):
 
         # Update DB balance
         _ensure_wallet(user_id)
-        success = supabase_adapter.top_up_wallet(user_id, amount, order_id, payment_id)
         if success:
             new_balance = supabase_adapter.get_wallet_balance(user_id)
+            user_phone = payment_info.get("contact") or getattr(user, "phone", "") or ""
+            if user_phone:
+                try:
+                    from backend.whatsapp_client import send_payment_confirmation
+                    asyncio.create_task(send_payment_confirmation(
+                        patient_phone=user_phone,
+                        patient_name=payment_info.get("email") or "Customer",
+                        amount=amount,
+                        payment_id=payment_id,
+                        service_name="Account Wallet Topup",
+                        clinic_name="Zyphra Voice AI Platform"
+                    ))
+                except Exception as _wa_pay_err:
+                    print(f"[WA] Payment receipt error: {_wa_pay_err}")
             return {"status": "success", "message": "Balance updated.", "new_balance": new_balance}
         else:
             return JSONResponse(status_code=500, content={"status": "error", "message": "Payment verified but balance update failed. Contact support."})

@@ -1,0 +1,694 @@
+{
+  "patients": [
+    {
+      "uuid": "pat-uuid-101",
+      "identifier": "UNI2026-0012",
+      "name": "Rajesh Sharma",
+      "gender": "M",
+      "age": 42,
+      "phone": "9876543210",
+      "city": "Hyderabad",
+      "last_visit": "2026-09-02 with Dr. Deepak Thiriveedi for Consultation",
+      "last_symptoms": "Consultation",
+      "past_visits": [
+        {
+          "date": "2026-08-10",
+          "time": "18:00",
+          "doctor": "Dr. Deepak Thiriveedi",
+          "reason": "Diabetes review",
+          "diagnosis": "Type 2 Diabetes Mellitus - Under Control",
+          "prescriptions": [
+            "Metformin 500mg (1-0-1)",
+            "Glimepiride 1mg (1-0-0)"
+          ],
+          "status": "COMPLETED"
+        },
+        {
+          "date": "2026-09-02",
+          "time": "19:00",
+          "doctor": "Dr. Deepak Thiriveedi",
+          "reason": "Consultation",
+          "gcal_event_id": "",
+          "status": "CANCELLED",
+          "booking_id": "BAH-01978",
+          "cancellation_reason": "Patient has travel conflict"
+        }
+      ],
+      "active_prescriptions": [
+        "Metformin 500mg (1-0-1)",
+        "Glimepiride 1mg (1-0-0)"
+      ],
+      "lab_reports": [
+        {
+          "test_name": "HbA1c & Fasting Glucose",
+          "date": "2026-08-22",
+          "status": "APPROVED",
+          "summary": "HbA1c: 6.8% (Good control), Fasting Glucose: 118 mg/dL"
+        }
+      ],
+      "last_doctor": "Dr. Deepak Thiriveedi",
+      "last_date": "2026-09-02",
+      "patient_type": "returning"
+    },
+    {
+      "uuid": "pat-uuid-102",
+      "identifier": "UNI2026-0045",
+      "name": "Priya Patel",
+      "gender": "F",
+      "age": 31,
+      "phone": "9123456789",
+      "city": "Secunderabad",
+      "last_visit": "2026-08-18 with Dr. A.N. Varuna Vyas for Antenatal checkup",
+      "last_symptoms": "Antenatal checkup",
+      "past_visits": [
+        {
+          "date": "2026-08-18",
+          "time": "11:00",
+          "doctor": "Dr. A.N. Varuna Vyas",
+          "reason": "Antenatal checkup",
+          "diagnosis": "Healthy intrauterine pregnancy (22 weeks)",
+          "prescriptions": [
+            "Folic Acid 5mg (1-0-0)",
+            "Calcium Carbonate 500mg (0-1-0)"
+          ],
+          "status": "COMPLETED"
+        }
+      ],
+      "active_prescriptions": [
+        "Folic Acid 5mg (1-0-0)",
+        "Calcium Carbonate 500mg (0-1-0)"
+      ],
+      "lab_reports": [
+        {
+          "test_name": "Obstetric Ultrasound (Anomaly Scan)",
+          "date": "2026-08-20",
+          "status": "APPROVED",
+          "summary": "Single live fetus in cephalic presentation. Normal anatomical survey."
+        }
+      ],
+      "last_doctor": "Dr. A.N. Varuna Vyas",
+      "last_date": "2026-08-18",
+      "patient_type": "returning"
+    },
+    {
+      "uuid": "pat-uuid-103",
+      "identifier": "UNI2026-0089",
+      "name": "Sunita Verma",
+      "gender": "F",
+      "age": 28,
+      "phone": "9849012345",
+      "city": "Hyderabad",
+      "last_visit": "2026-08-24 with Dr. Mereddy Veena (Pediatrics) for Baby immunization & mild cough",
+      "last_symptoms": "Baby immunization & mild cough",
+      "past_visits": [
+        {
+          "date": "2026-08-24",
+          "time": "10:30",
+          "doctor": "Dr. Mereddy Veena",
+          "reason": "Immunization & mild cough",
+          "diagnosis": "Mild Upper Respiratory Tract Infection",
+          "prescriptions": [
+            "Paracetamol Drops 100mg/ml as needed",
+            "Saline Nasal Drops"
+          ],
+          "status": "COMPLETED"
+        }
+      ],
+      "active_prescriptions": [
+        "Saline Nasal Drops"
+      ],
+      "lab_reports": []
+    },
+    {
+      "uuid": "pat-uuid-101",
+      "identifier": "AIG2026-0012",
+      "name": "Rajesh Sharma",
+      "gender": "M",
+      "age": 42,
+      "phone": "9876543210",
+      "city": "Hyderabad",
+      "last_visit": "2026-08-10 with Dr. Srinivas Kishore (ENT) for Ear infection & hearing pain",
+      "last_symptoms": "Ear infection & hearing pain",
+      "past_visits": [
+        {
+          "date": "2026-08-10",
+          "time": "10:30",
+          "doctor": "Dr. Srinivas Kishore",
+          "reason": "Ear infection & hearing pain",
+          "diagnosis": "Mild Otitis Media",
+          "prescriptions": [
+            "Amoxicillin 500mg (1-0-1)",
+            "Levocetirizine 5mg (0-0-1)"
+          ],
+          "status": "COMPLETED"
+        }
+      ],
+      "active_prescriptions": [
+        "Amoxicillin 500mg (1-0-1)",
+        "Levocetirizine 5mg (0-0-1)"
+      ],
+      "lab_reports": [
+        {
+          "test_name": "Complete Blood Count (CBC)",
+          "date": "2026-08-22",
+          "status": "APPROVED",
+          "summary": "Hemoglobin: 14.2 g/dL (Normal), WBC: 7,500/mcL (Normal), Platelets: 240,000/mcL"
+        },
+        {
+          "test_name": "Pure Tone Audiometry (Hearing Test)",
+          "date": "2026-08-22",
+          "status": "APPROVED",
+          "summary": "Mild sensorineural hearing loss in right ear (25 dB). Normal in left ear."
+        }
+      ]
+    },
+    {
+      "uuid": "pat-uuid-102",
+      "identifier": "AIG2026-0045",
+      "name": "Priya Patel",
+      "gender": "F",
+      "age": 31,
+      "phone": "9123456789",
+      "city": "Secunderabad",
+      "last_visit": "2026-08-18 with Dr. Srinivas Kishore (ENT) for Chronic sinusitis & nasal blockage",
+      "last_symptoms": "Chronic sinusitis & nasal blockage",
+      "past_visits": [
+        {
+          "date": "2026-08-18",
+          "time": "11:00",
+          "doctor": "Dr. Srinivas Kishore",
+          "reason": "Chronic sinusitis & nasal blockage",
+          "diagnosis": "Bilateral Maxillary Sinusitis",
+          "prescriptions": [
+            "Fluticasone Nasal Spray (2 sprays/day)"
+          ],
+          "status": "COMPLETED"
+        }
+      ],
+      "active_prescriptions": [
+        "Fluticasone Nasal Spray (2 sprays/day)"
+      ],
+      "lab_reports": [
+        {
+          "test_name": "CT Paranasal Sinuses (PNS)",
+          "date": "2026-08-20",
+          "status": "APPROVED",
+          "summary": "Mild mucosal thickening in bilateral maxillary sinuses. No polyps."
+        }
+      ]
+    },
+    {
+      "uuid": "pat-uuid-103",
+      "identifier": "AIG-76868",
+      "name": "Rahul Sharma",
+      "gender": "M",
+      "age": 30,
+      "phone": "9849012345",
+      "city": "Hyderabad",
+      "last_visit": "2026-08-24 with Dr. Srinivas Kishore for Sore throat & tonsillitis",
+      "last_symptoms": "Sore throat & tonsillitis",
+      "past_visits": [
+        {
+          "date": "2026-08-24",
+          "time": "16:30",
+          "doctor": "Dr. Srinivas Kishore",
+          "reason": "Sore throat & tonsillitis",
+          "diagnosis": "Acute Tonsillitis",
+          "prescriptions": [
+            "Azithromycin 500mg"
+          ],
+          "status": "COMPLETED"
+        }
+      ],
+      "active_prescriptions": [
+        "Azithromycin 500mg"
+      ],
+      "lab_reports": []
+    },
+    {
+      "uuid": "pat-uuid-203",
+      "identifier": "AIG-30515",
+      "name": "Sunil Gavaskar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988112233",
+      "city": "Hyderabad",
+      "last_visit": "2026-08-29 with Dr. Srinivas Kishore for Severe Throat Irritation & Difficulty Swallowing",
+      "active_prescriptions": [],
+      "lab_reports": [],
+      "past_visits": [
+        {
+          "date": "2026-08-29",
+          "time": "16:00",
+          "doctor": "Dr. Srinivas Kishore",
+          "reason": "Severe Throat Irritation & Difficulty Swallowing",
+          "status": "CANCELLED",
+          "gcal_event_id": "live_gcal_1787730528",
+          "cancellation_reason": "Patient rescheduled to another branch"
+        },
+        {
+          "date": "2026-08-29",
+          "time": "16:00",
+          "doctor": "Dr. Srinivas Kishore",
+          "reason": "Severe Throat Irritation & Difficulty Swallowing",
+          "gcal_event_id": "live_gcal_1787730528",
+          "status": "CANCELLED",
+          "booking_id": "BAH-30528",
+          "cancellation_reason": "Patient rescheduled to another branch"
+        }
+      ],
+      "patient_type": "returning",
+      "last_symptoms": "Severe Throat Irritation & Difficulty Swallowing",
+      "last_doctor": "Dr. Srinivas Kishore",
+      "last_date": "2026-08-29"
+    },
+    {
+      "uuid": "dcdd9817-451d-4748-bc56-422aa7cf0283",
+      "identifier": "AIG-01556",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "8fd63659-61df-4727-92e3-1f07b481b625",
+      "identifier": "AIG-01607",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "86e20a1d-e692-4e43-b849-c705e4c49b5d",
+      "identifier": "AIG-01637",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "58f450d5-8a20-4192-a8f1-8cd9a225aab2",
+      "identifier": "AIG-01718",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "3c720779-c6de-44f4-bd61-d6d45f2aec9f",
+      "identifier": "AIG-01769",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "91cdb3b2-17fb-4849-b7be-b4702c045cc2",
+      "identifier": "AIG-01816",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "d63e32e9-3106-4f0d-bdc2-35edbc4b37b0",
+      "identifier": "AIG-01858",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "689007c3-b68f-4692-bfb0-4b31f5e5971c",
+      "identifier": "AIG-01889",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "a507d3bc-fecb-4884-bd08-a533db7609a0",
+      "identifier": "AIG-01929",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    },
+    {
+      "uuid": "bdfa8b73-463c-4604-a13e-896760aee462",
+      "identifier": "AIG-01974",
+      "name": "Anil Kumar",
+      "gender": "M",
+      "age": 35,
+      "phone": "9988776655",
+      "city": "Hyderabad",
+      "last_visit": "Registered via Voice AI",
+      "active_prescriptions": [],
+      "lab_reports": []
+    }
+  ],
+  "appointments": [
+    {
+      "booking_id": "UNI-70112",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-08-29",
+      "time": "18:00",
+      "start_time": "2026-08-29T18:00:00+05:30",
+      "service": "Endocrinology OPD Consultation",
+      "reason": "Diabetes Follow up",
+      "status": "CANCELLED",
+      "created_at": "2026-08-28 10:30:00",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:43:08"
+    },
+    {
+      "booking_id": "BAH-70112",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "AIG2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-28",
+      "time": "10:00",
+      "start_time": "2026-08-28T10:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Post-op Follow up",
+      "status": "CONFIRMED",
+      "created_at": "2026-08-24 10:30:00"
+    },
+    {
+      "booking_id": "BAH-80468",
+      "token": "OPD-01",
+      "patient_name": "Rahul Verma",
+      "uhid": "AIG-80467",
+      "phone": "+917569247122",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-25",
+      "time": "14:00",
+      "start_time": "2026-08-25T14:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "ENT Sinus Consultation",
+      "status": "CONFIRMED",
+      "created_at": "2026-08-25 08:00:00"
+    },
+    {
+      "booking_id": "BAH-44549",
+      "token": "OPD-02",
+      "patient_name": "Rahul Sharma",
+      "uhid": "AIG-76868",
+      "phone": "+917569247122",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-26",
+      "time": "09:30",
+      "start_time": "2026-08-26T09:30:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Ear Pain Consultation",
+      "status": "CONFIRMED",
+      "created_at": "2026-08-25 08:30:00"
+    },
+    {
+      "booking_id": "BAH-30437",
+      "gcal_event_id": "gcal_test_event_998877",
+      "token": "OPD-02",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "AIG2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-29",
+      "time": "14:00",
+      "start_time": "2026-08-29T14:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Follow-up on Ear Pain & Tinnitus",
+      "status": "CONFIRMED",
+      "created_at": "2026-08-26 13:17:17",
+      "updated_at": "2026-08-26 13:17:25"
+    },
+    {
+      "booking_id": "BAH-30465",
+      "gcal_event_id": "gcal_test_event_998877",
+      "token": "OPD-02",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "AIG2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-29",
+      "time": "14:00",
+      "start_time": "2026-08-29T14:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Follow-up on Ear Pain & Tinnitus",
+      "status": "CANCELLED",
+      "created_at": "2026-08-26 13:17:45",
+      "updated_at": "2026-08-26 13:17:48",
+      "cancellation_reason": "Caller cancelled via Voice AI",
+      "cancelled_at": "2026-08-26 13:17:48"
+    },
+    {
+      "booking_id": "BAH-30490",
+      "gcal_event_id": "gcal_test_event_998877",
+      "token": "OPD-02",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "AIG2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-29",
+      "time": "14:00",
+      "start_time": "2026-08-29T14:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Follow-up on Ear Pain & Tinnitus",
+      "status": "CANCELLED",
+      "created_at": "2026-08-26 13:18:10",
+      "updated_at": "2026-08-26 13:18:13",
+      "cancellation_reason": "Caller cancelled via Voice AI",
+      "cancelled_at": "2026-08-26 13:18:13"
+    },
+    {
+      "booking_id": "BAH-30511",
+      "gcal_event_id": "gcal_test_event_1787730511",
+      "token": "OPD-02",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "AIG2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-29",
+      "time": "14:00",
+      "start_time": "2026-08-29T14:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Follow-up on Ear Pain & Tinnitus",
+      "status": "CANCELLED",
+      "created_at": "2026-08-26 13:18:31",
+      "updated_at": "2026-08-26 13:18:35",
+      "cancellation_reason": "Caller cancelled via Voice AI",
+      "cancelled_at": "2026-08-26 13:18:35"
+    },
+    {
+      "booking_id": "BAH-30528",
+      "gcal_event_id": "live_gcal_1787730528",
+      "token": "OPD-02",
+      "patient_name": "Sunil Gavaskar",
+      "uhid": "AIG-30515",
+      "phone": "917569247122",
+      "doctor": "Dr. Srinivas Kishore",
+      "date": "2026-08-29",
+      "time": "16:00",
+      "start_time": "2026-08-29T16:00:00+05:30",
+      "service": "ENT OPD Consultation",
+      "reason": "Severe Throat Irritation & Difficulty Swallowing",
+      "status": "CANCELLED",
+      "created_at": "2026-08-26 13:18:48",
+      "updated_at": "2026-08-26 13:18:59",
+      "cancellation_reason": "Patient rescheduled to another branch",
+      "cancelled_at": "2026-08-26 13:18:59"
+    },
+    {
+      "booking_id": "BAH-01560",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-01",
+      "time": "18:30",
+      "start_time": "2026-09-01T18:30:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:36:00",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:39:46"
+    },
+    {
+      "booking_id": "BAH-01641",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-10-02",
+      "time": "18:30",
+      "start_time": "2026-10-02T18:30:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:37:21",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:39:46"
+    },
+    {
+      "booking_id": "BAH-01722",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:38:42",
+      "updated_at": "2026-08-29 16:38:57",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:39:46"
+    },
+    {
+      "booking_id": "BAH-01774",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:39:34",
+      "updated_at": "2026-08-29 16:39:46",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:39:46"
+    },
+    {
+      "booking_id": "BAH-01819",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:40:19",
+      "updated_at": "2026-08-29 16:40:29",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:40:29"
+    },
+    {
+      "booking_id": "BAH-01892",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:41:32",
+      "updated_at": "2026-08-29 16:41:44",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:41:44"
+    },
+    {
+      "booking_id": "BAH-01933",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:42:13",
+      "updated_at": "2026-08-29 16:42:23",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:42:23"
+    },
+    {
+      "booking_id": "BAH-01978",
+      "gcal_event_id": "",
+      "token": "OPD-01",
+      "patient_name": "Rajesh Sharma",
+      "uhid": "UNI2026-0012",
+      "phone": "9876543210",
+      "doctor": "Dr. Deepak Thiriveedi",
+      "date": "2026-09-02",
+      "time": "19:00",
+      "start_time": "2026-09-02T19:00:00+05:30",
+      "service": "Follow up blood sugar",
+      "reason": "Consultation",
+      "status": "CANCELLED",
+      "created_at": "2026-08-29 16:42:58",
+      "updated_at": "2026-08-29 16:43:08",
+      "cancellation_reason": "Patient has travel conflict",
+      "cancelled_at": "2026-08-29 16:43:08"
+    }
+  ],
+  "updated_at": "2026-08-29T16:43:08.159211"
+}

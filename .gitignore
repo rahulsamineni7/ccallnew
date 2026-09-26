@@ -65,3 +65,16 @@ graphify-out/
 
 # Landing page build
 ccall_landing/
+
+# Additional ignores
+scratch/
+recordings/
+.pytest_cache/
+*.onnx
+freesound_community-office-ambience-24734.mp3
+test_call.wav
+
+
+*_old.*
+*_backup.*
+

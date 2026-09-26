@@ -1,612 +1,798 @@
 <!DOCTYPE html>
-
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Zyphra Labs — AI Voice Agents for Business</title>
-<meta content="AI voice agents that make and receive phone calls in 15+ languages. Replace your call center at 1/10th the cost." name="description"/>
-<link href="/assets/Gemini_Generated_Image_-removebg-preview.png" rel="icon" type="image/png"/>
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;550;600;700&amp;display=swap" rel="stylesheet"/>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0, maximum-scale=5.0" name="viewport"/>
+  <title>Zyphra Labs — Hospital Voice Agents</title>
+  <meta content="Intelligent voice layer for hospital operations. Automated appointment booking, triage escalation, multilingual patient support, and EHR synchronization." name="description"/>
+  <link rel="icon" type="image/png" href="/assets/Gemini_Generated_Image_-removebg-preview.png"/>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'zyphra-dark': '#132131',
+            'zyphra-blue': '#10457d',
+            'zyphra-light-blue': '#eff6ff',
+            'zyphra-teal': '#28c6ad',
+            'zyphra-gray': '#f5f7f9',
+            'zyphra-text-dark': '#212529',
+            'zyphra-text-muted': '#64748b'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    }
   </script>
-<style>
-    body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; background: #0d4743; }
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-    .fade-up { animation: fadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .delay-1 { animation-delay: 120ms; }
-    .delay-2 { animation-delay: 240ms; }
-    .delay-3 { animation-delay: 360ms; }
-    .opacity-0 { opacity: 0; }
-    .feature-tab { transition: all 0.2s ease; }
-    .feature-tab.active { background: #000; color: #fff; border-color: transparent; }
-    .btn-primary { background: #000; color: #fff; transition: all 0.2s; }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
-    .btn-primary:active { transform: translateY(0); }
-    .btn-secondary { border: 1px solid #000; color: #000; background: transparent; transition: all 0.2s; }
-    .btn-secondary:hover { background: #f5f5f5; }
-    .card-hover { transition: all 0.2s ease; }
-    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.04); }
-    h1, h2, h3 { color: #000; }
-    p, li > span, .body-text { color: #736F6C; }
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <style data-purpose="custom-utilities">
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      max-width: 100vw;
+    }
+    .text-gradient {
+      background: linear-gradient(90deg, #10457d 0%, #28c6ad 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .wave-bar {
+      transition: height 0.15s ease;
+    }
+    .playing .wave-bar:nth-child(odd) {
+      animation: wave 1.2s ease-in-out infinite alternate;
+    }
+    .playing .wave-bar:nth-child(even) {
+      animation: wave 0.8s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes wave {
+      0% { height: 4px; }
+      50% { height: 26px; }
+      100% { height: 10px; }
+    }
   </style>
-</link></head>
-<body>
-<!-- NAV -->
-<!-- Fixed frame (top + sides only, no bottom) -->
-<div class="fixed top-0 left-0 right-0 h-[64px] z-40 pointer-events-none bg-[#0d4743]"></div>
-<div class="fixed top-0 left-0 bottom-0 w-[12px] md:w-[20px] z-40 pointer-events-none bg-[#0d4743]"></div>
-<div class="fixed top-0 right-0 bottom-0 w-[12px] md:w-[20px] z-40 pointer-events-none bg-[#0d4743]"></div>
-<header class="fixed top-0 left-0 right-0 z-50 bg-[#0d4743] h-[64px]">
-<nav class="mx-auto px-8 md:px-12 h-full flex items-center justify-between">
-<div class="flex items-center">
-<div class="flex items-center gap-3"><img alt="Zyphra Labs" class="h-10 w-auto" src="/assets/Gemini_Generated_Image_-removebg-preview.png"/><span class="text-white font-bold text-xl tracking-tight">Zyphra Labs</span></div>
-</div>
-<div class="hidden md:flex items-center gap-7">
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium" href="#products">Products</a>
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium" href="#usecases">Solutions</a>
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium" href="#pricing">Pricing</a>
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium" href="#contact">Contact</a>
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium" href="/privacy">Privacy Policy</a>
-</div>
-<div class="flex items-center gap-3">
-<a class="text-[13px] text-black/60 hover:text-black transition font-medium hidden md:block" href="/login">Log in</a>
-<a class="btn-primary text-[12px] font-semibold px-5 py-2.5 rounded-full" href="/login">Sign up free</a>
-</div>
-</nav>
-</header>
-<!-- CONTENT -->
-<main class="mx-auto pt-[80px] pb-[20px] px-[12px] md:px-[20px] flex flex-col gap-5">
-<div class="bg-white rounded-[20px] overflow-hidden">
-<!-- HERO -->
-<section class="px-5 md:px-7 lg:px-[72px] pt-[80px] pb-[64px] md:pt-[100px] md:pb-[80px] text-center">
-<h1 class="opacity-0 fade-up text-[44px] md:text-[56px] lg:text-[64px] xl:text-[72px] font-[600] leading-[1] tracking-[-0.01em] max-w-[900px] mx-auto mb-6">
-          AI voice agents that handle every business call
-        </h1>
-<p class="opacity-0 fade-up delay-1 text-[17px] md:text-[19px] text-[#736F6C] max-w-[560px] mx-auto mb-10 leading-[1.6]">
-          Answer inbound, dial outbound, book appointments, and automate follow-ups — in 15+ languages starting at just ₹2.5/min.
+</head>
+<body class="bg-white text-zyphra-text-dark min-h-screen flex flex-col selection:bg-zyphra-teal selection:text-white">
+
+  <!-- BEGIN: Navigation -->
+  <header class="w-full z-50 bg-white/95 backdrop-blur-md sticky top-0 border-b border-gray-100 transition-all">
+    <nav class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex justify-between items-center">
+      <a href="/" class="flex items-center gap-2.5 sm:gap-3 group focus:outline-none">
+        <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra Labs" class="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105" />
+        <span class="font-bold text-lg sm:text-xl tracking-tight text-zyphra-dark">Zyphra <span class="font-normal text-zyphra-text-muted">Labs</span></span>
+      </a>
+
+      <!-- Desktop Navigation -->
+      <div class="hidden md:flex items-center gap-5 lg:gap-7 text-[13px] font-medium text-zyphra-text-muted">
+        <a class="hover:text-zyphra-text-dark transition-colors py-1" href="#platform">Platform</a>
+        <a class="hover:text-zyphra-text-dark transition-colors py-1" href="#guardrails">Trust &amp; guardrails</a>
+        <a class="hover:text-zyphra-text-dark transition-colors py-1" href="#languages">Languages</a>
+        
+        <div class="h-4 w-px bg-gray-200 mx-1"></div>
+
+        <a class="text-zyphra-text-muted hover:text-zyphra-dark transition-colors py-1 font-medium" href="/login">Sign In</a>
+        <a class="text-zyphra-dark font-medium bg-zyphra-gray hover:bg-gray-200/80 px-3.5 py-1.5 rounded-full border border-gray-200 transition-all text-xs" href="/login">Sign Up</a>
+        
+        <a class="text-white font-semibold flex items-center gap-1.5 bg-zyphra-dark hover:bg-black px-4 py-2 rounded-full shadow-sm hover:shadow transition-all text-xs" href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer">
+          Book a demo 
+          <svg class="w-3 h-3 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+        </a>
+      </div>
+
+      <!-- Mobile Hamburger Button -->
+      <button id="mobileMenuBtn" onclick="toggleMobileMenu()" type="button" class="md:hidden p-2 rounded-lg text-zyphra-dark hover:bg-gray-100 transition-colors focus:outline-none" aria-label="Toggle Navigation">
+        <svg id="hamburgerIcon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        <svg id="closeIcon" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+      </button>
+    </nav>
+
+    <!-- Mobile Dropdown Menu -->
+    <div id="mobileMenu" class="hidden md:hidden bg-white border-b border-gray-200 px-5 py-5 space-y-3 shadow-xl animate-fade-in">
+      <a onclick="toggleMobileMenu()" class="block py-2 text-[15px] font-medium text-zyphra-dark hover:text-zyphra-teal border-b border-gray-50" href="#platform">Platform</a>
+      <a onclick="toggleMobileMenu()" class="block py-2 text-[15px] font-medium text-zyphra-dark hover:text-zyphra-teal border-b border-gray-50" href="#guardrails">Trust &amp; guardrails</a>
+      <a onclick="toggleMobileMenu()" class="block py-2 text-[15px] font-medium text-zyphra-dark hover:text-zyphra-teal border-b border-gray-50" href="#languages">Languages</a>
+      
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <a class="w-full bg-zyphra-gray text-zyphra-dark py-2.5 rounded-lg text-center font-medium text-[13px] border border-gray-200" href="/login">Sign In</a>
+        <a class="w-full bg-zyphra-gray text-zyphra-dark py-2.5 rounded-lg text-center font-semibold text-[13px] border border-gray-200" href="/login">Sign Up</a>
+      </div>
+      
+      <a class="w-full bg-zyphra-dark text-white px-5 py-3 rounded-lg text-center font-semibold text-[14px] shadow-sm flex items-center justify-center gap-2 mt-2" href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer">
+        Book a demo
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+      </a>
+    </div>
+  </header>
+  <!-- END: Navigation -->
+
+  <!-- BEGIN: Hero Section -->
+  <section class="pt-8 sm:pt-14 lg:pt-20 pb-16 sm:pb-24 lg:pb-32 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto grid lg:grid-cols-2 gap-10 lg:gap-12 items-center relative overflow-hidden">
+    <div class="z-10 relative lg:pl-4 xl:pl-8 text-left">
+      <div class="inline-flex items-center gap-2 text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-6 sm:mb-8 bg-teal-50 px-3.5 py-1.5 rounded-full border border-teal-100">
+        <span class="w-1.5 h-1.5 bg-zyphra-teal rounded-full block animate-pulse"></span> AI VOICE AGENTS FOR HOSPITAL OPERATIONS
+      </div>
+      
+      <h1 class="text-4xl sm:text-5xl md:text-6xl lg:text-[68px] font-bold leading-[1.06] mb-5 sm:mb-6 tracking-[-0.02em] text-zyphra-dark">
+        Every call<br/>answered.<br/>
+        <span class="text-zyphra-blue">Every patient<br/>heard.</span>
+      </h1>
+      
+      <p class="text-[15px] sm:text-[17px] text-zyphra-text-muted mb-8 sm:mb-10 max-w-[460px] leading-relaxed">
+        Zyphra Labs gives hospital teams an intelligent voice layer — handling routine appointments, acknowledging returning patients, escalating emergencies, and synchronizing directly with hospital EHRs.
+      </p>
+      
+      <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-10 sm:mb-12">
+        <a href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer" class="bg-zyphra-dark text-white px-7 py-3.5 rounded text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-black transition-all shadow-md hover:shadow-lg w-full sm:w-auto text-center">
+          Book a demo <svg class="w-3.5 h-3.5 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+        </a>
+        <button onclick="playDemoAudio()" class="px-7 py-3.5 rounded text-[13px] font-semibold flex items-center justify-center gap-2 text-zyphra-dark hover:bg-gray-100 transition-colors border border-gray-200 w-full sm:w-auto shadow-sm">
+          <svg class="w-4 h-4 text-zyphra-teal" fill="currentColor" viewBox="0 0 20 20"><path clip-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" fill-rule="evenodd"></path></svg> Hear a testing call
+        </button>
+      </div>
+
+      <div class="flex items-center gap-4 sm:gap-6 text-[11px] text-zyphra-text-muted font-medium flex-wrap">
+        <div class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg> Built for India</div>
+        <div class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg> DPDPA-Aligned</div>
+        <div class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg> Human handoff ready</div>
+      </div>
+    </div>
+
+    <!-- Hero Visual / Concentric Graphic -->
+    <div class="relative flex justify-center items-center h-[340px] sm:h-[460px] lg:h-[540px] w-full max-w-[560px] mx-auto overflow-hidden">
+      <div class="absolute inset-0 flex justify-center items-center pointer-events-none">
+        <div class="w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] lg:w-[540px] lg:h-[540px] border border-gray-100 rounded-full absolute"></div>
+        <div class="w-[240px] h-[240px] sm:w-[330px] sm:h-[330px] lg:w-[410px] lg:h-[410px] border border-gray-100 rounded-full absolute"></div>
+        <div class="w-[170px] h-[170px] sm:w-[230px] sm:h-[230px] lg:w-[290px] lg:h-[290px] border border-gray-100 rounded-full absolute"></div>
+        <div class="w-[110px] h-[110px] sm:w-[150px] sm:h-[150px] lg:w-[180px] lg:h-[180px] border border-gray-200 rounded-full absolute border-dashed"></div>
+      </div>
+
+      <!-- Center Logo Element -->
+      <div class="w-20 h-20 sm:w-24 sm:h-24 bg-zyphra-dark rounded-full z-20 flex flex-col items-center justify-center text-white shadow-2xl relative p-3 sm:p-3.5 border-2 border-white/20">
+        <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra" class="w-8 h-8 sm:w-10 sm:h-10 object-contain brightness-0 invert" />
+        <span class="text-[7px] sm:text-[8px] tracking-[0.2em] font-semibold text-zyphra-teal uppercase mt-1">Listening</span>
+      </div>
+
+      <!-- Floating Card 1 -->
+      <div class="absolute top-[10%] sm:top-[24%] right-[2%] sm:right-[6%] bg-white p-3 sm:p-3.5 rounded-xl shadow-[0_10px_35px_-10px_rgba(0,0,0,0.08)] text-xs z-30 flex items-center gap-3 border border-gray-100 max-w-[200px] sm:max-w-none">
+        <div class="w-7 h-7 sm:w-8 sm:h-8 bg-green-50 text-zyphra-teal rounded-lg flex items-center justify-center flex-shrink-0">
+          <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="font-semibold text-zyphra-dark text-[10px] sm:text-[11px] truncate">Voice agent active</div>
+          <div class="text-zyphra-text-muted text-[8px] sm:text-[9px] mt-0.5 truncate">Listening for intent</div>
+        </div>
+        <div class="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-zyphra-teal rounded-full animate-pulse flex-shrink-0"></div>
+      </div>
+
+      <!-- Floating Card 2 -->
+      <div class="absolute bottom-[10%] sm:bottom-[18%] left-[2%] sm:left-[4%] bg-white p-3 sm:p-4 rounded-xl shadow-[0_10px_35px_-10px_rgba(0,0,0,0.08)] text-xs z-30 flex items-center gap-3 sm:gap-4 border border-gray-100 max-w-[240px] sm:max-w-[280px]">
+        <div class="flex items-end gap-[3px] h-5 sm:h-6 w-7 sm:w-8 flex-shrink-0">
+          <div class="w-[3px] bg-zyphra-teal rounded-full h-2.5"></div>
+          <div class="w-[3px] bg-zyphra-teal rounded-full h-4"></div>
+          <div class="w-[3px] bg-zyphra-teal rounded-full h-5 sm:h-6"></div>
+          <div class="w-[3px] bg-zyphra-teal rounded-full h-3.5"></div>
+          <div class="w-[3px] bg-zyphra-teal rounded-full h-2"></div>
+        </div>
+        <div class="min-w-0">
+          <div class="font-semibold text-zyphra-dark text-[11px] sm:text-[12px] truncate">"How can I help today?"</div>
+          <div class="text-zyphra-text-muted text-[8px] sm:text-[9px] mt-0.5 truncate">Conversational · Multilingual</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- END: Hero Section -->
+
+  <!-- BEGIN: Experience Section -->
+  <section id="experience" class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-zyphra-gray">
+    <div class="max-w-[1200px] mx-auto grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+      <div class="max-w-lg">
+        <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+          01 / EXPERIENCE THE DIFFERENCE
+        </div>
+        <h2 class="text-3xl sm:text-[38px] lg:text-[40px] font-bold leading-[1.1] mb-5 sm:mb-6 text-zyphra-dark tracking-[-0.01em]">
+          A better first hello<br/>
+          <span class="text-zyphra-blue">starts here.</span>
+        </h2>
+        <p class="text-[14px] sm:text-[15px] text-zyphra-text-muted leading-relaxed">
+          A short testing call, built around a common hospital query. Listen for how the agent understands, responds, and knows when to involve a person.
         </p>
-<div class="opacity-0 fade-up delay-2 flex flex-col sm:flex-row items-center justify-center gap-3 mb-4">
-<a class="btn-primary font-semibold px-8 py-[14px] rounded-full text-[15px] w-full sm:w-auto text-center" href="/login">
-            Sign up for free
-          </a>
-<a class="btn-secondary font-medium px-8 py-[14px] rounded-full text-[15px] w-full sm:w-auto text-center" href="#contact">
-            Contact us
-          </a>
-</div>
-<p class="opacity-0 fade-up delay-3 text-[13px] text-[#94918E] mt-3">No credit card required</p>
-</section>
-</div>
-<!-- LIVE CONVERSATION DEMO (own card) -->
-<div class="bg-white rounded-[20px] overflow-hidden">
-<section class="px-5 md:px-7 lg:px-[72px] py-[80px]" id="demo">
-<div class="max-w-[900px] mx-auto">
-<h2 class="text-[28px] md:text-[36px] font-[600] mb-3 text-center tracking-[-0.02em]">See it in action</h2>
-<p class="text-[15px] text-[#736F6C] text-center mb-12">A simulated conversation between a caller and your AI agent</p>
-<!-- Hidden audio source -->
-<audio class="hidden" id="demoAudio" loop="" preload="auto" src="/assets/demo_call.mp3"></audio>
-<!-- Visualizer centered -->
-<div class="flex flex-col items-center gap-6 mb-12">
-<div class="relative w-[260px] h-[260px] md:w-[300px] md:h-[300px] flex items-center justify-center">
-<canvas class="absolute inset-0 w-full h-full" height="300" id="blobCanvas" width="300"></canvas>
-<div class="relative z-10 text-center">
-<p class="text-[14px] font-semibold text-black uppercase tracking-wider" id="blob-label">Agent</p>
-<p class="text-[12px] text-[#94918E] mt-1" id="blob-status">Listening...</p>
-</div>
-</div>
-<!-- Turn indicators -->
-<div class="flex items-center gap-4">
-<div class="flex items-center gap-2">
-<span class="w-2.5 h-2.5 rounded-full bg-[#E5E3E1]" id="dot-user"></span>
-<span class="text-[12px] text-[#94918E]">Caller</span>
-</div>
-<div class="flex items-center gap-2">
-<span class="w-2.5 h-2.5 rounded-full bg-black" id="dot-agent"></span>
-<span class="text-[12px] text-[#94918E]">Agent</span>
-</div>
-</div>
-<!-- Play/Pause button -->
-<button class="flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#E5E3E1] text-[13px] text-[#736F6C] hover:bg-[#F5F5F5] transition" id="play-audio-btn" onclick="startDemoAudio()">
-<i class="fa-solid fa-volume-xmark text-[11px]"></i> Unmute
+      </div>
+      
+      <div class="bg-white rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.08)] overflow-hidden flex flex-col border border-gray-100">
+        <div class="flex flex-col md:flex-row min-h-[300px] sm:min-h-[320px]">
+          <!-- Audio Player Side -->
+          <div class="bg-zyphra-dark text-white p-6 sm:p-8 md:w-[45%] flex flex-col justify-between relative overflow-hidden min-h-[220px]" id="audioPlayerContainer">
+            <div class="absolute inset-0 opacity-20 pointer-events-none" style="background-image: radial-gradient(circle at center, #28c6ad 0%, transparent 70%);"></div>
+            <div class="relative z-10 flex flex-col h-full justify-between items-center text-center w-full">
+              <div class="flex items-center justify-between w-full text-[10px] font-medium text-zyphra-teal">
+                <span class="flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 bg-zyphra-teal rounded-full animate-pulse" id="audioStatusDot"></span> 
+                  <span id="audioStatusText">Testing call</span>
+                </span>
+                <span id="audioTime">00:00</span>
+              </div>
+              
+              <!-- Waveform Animation -->
+              <div class="flex items-end justify-center gap-[3px] h-14 sm:h-16 w-full my-4" id="waveform">
+                <div class="wave-bar w-[3px] bg-zyphra-teal/40 rounded-full h-3 sm:h-4"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/60 rounded-full h-6 sm:h-8"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal rounded-full h-10 sm:h-12"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/80 rounded-full h-14 sm:h-16"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal rounded-full h-8 sm:h-10"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/50 rounded-full h-5 sm:h-6"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/70 rounded-full h-12 sm:h-14"></div>
+                <div class="wave-bar w-[3px] bg-white rounded-full h-10 sm:h-12"></div>
+                <div class="wave-bar w-[3px] bg-white/80 rounded-full h-8 sm:h-10"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal rounded-full h-6 sm:h-8"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/60 rounded-full h-14 sm:h-16"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal rounded-full h-12 sm:h-14"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal/80 rounded-full h-8 sm:h-10"></div>
+                <div class="wave-bar w-[3px] bg-zyphra-teal rounded-full h-5 sm:h-6"></div>
+              </div>
+
+              <!-- Play/Pause Button -->
+              <button id="playBtn" onclick="toggleAudio()" aria-label="Play demo audio" class="w-11 h-11 bg-white text-zyphra-dark rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg focus:outline-none">
+                <svg id="playIcon" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path clip-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" fill-rule="evenodd"></path></svg>
+                <svg id="pauseIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+              </button>
+              <audio id="demoAudio" src="/assets/demo_call.mp3?v=2" preload="auto"></audio>
+            </div>
+          </div>
+
+          <!-- Transcript Preview Side -->
+          <div class="p-6 sm:p-8 lg:p-10 md:w-[55%] flex flex-col justify-center">
+            <div class="text-[9px] font-bold text-zyphra-text-muted uppercase tracking-widest mb-2 sm:mb-3">INCOMING CALL · APPOINTMENT QUERY</div>
+            <h3 class="text-[17px] sm:text-[19px] font-bold text-zyphra-dark mb-3 leading-snug">
+              "Can I move my appointment to next week?"
+            </h3>
+            <p class="text-[13px] text-zyphra-text-muted mb-5 sm:mb-6 leading-relaxed">
+              See how a calm, capable voice agent handles a real-world moment without making the caller repeat themselves.
+            </p>
+            <button onclick="toggleTranscript()" class="text-[12px] font-semibold text-zyphra-blue flex items-center gap-1.5 hover:underline w-fit focus:outline-none">
+              <span id="transcriptBtnText">Read transcript</span> 
+              <svg id="transcriptChevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
             </button>
-</div>
-<!-- Transcript -->
-<div class="space-y-3 max-w-[500px] mx-auto min-h-[180px]" id="demo-transcript">
-</div>
-<!-- Stats -->
-<div class="flex items-center justify-center gap-6 mt-10 pt-6 border-t border-[#E5E3E1]">
-<div class="text-center">
-<p class="text-[20px] font-[700] text-black">0.8s</p>
-<p class="text-[11px] text-[#94918E]">Avg response</p>
-</div>
-<div class="w-px h-8 bg-[#E5E3E1]"></div>
-<div class="text-center">
-<p class="text-[20px] font-[700] text-black">Auto</p>
-<p class="text-[11px] text-[#94918E]">Language detect</p>
-</div>
-<div class="w-px h-8 bg-[#E5E3E1]"></div>
-<div class="text-center">
-<p class="text-[20px] font-[700] text-green-600">Booked</p>
-<p class="text-[11px] text-[#94918E]">Calendar synced</p>
-</div>
-</div>
-</div>
-</section>
-<script>
-      // Blob visualizer with real audio
-      (function() {
-        const canvas = document.getElementById('blobCanvas');
-        const ctx = canvas.getContext('2d');
-        const W = 300, H = 300;
-        let phase = 0;
-        let targetAmp = 0;
-        let currentAmp = 0;
-        let speaking = 'idle';
-        let audioCtx = null;
-        let analyser = null;
-        let dataArray = null;
-        let audioStarted = false;
+          </div>
+        </div>
 
-        function initAudio() {
-          if (audioStarted) return;
-          const video = document.getElementById('demoAudio');
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const source = audioCtx.createMediaElementSource(video);
-          analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 256;
-          dataArray = new Uint8Array(analyser.frequencyBinCount);
-          source.connect(analyser);
-          analyser.connect(audioCtx.destination);
-          video.play();
-          audioStarted = true;
-        }
+        <!-- Collapsible Transcript Content -->
+        <div id="transcriptDrawer" class="hidden p-5 sm:p-6 bg-gray-50 border-t border-gray-100 text-[13px] space-y-3 max-h-64 overflow-y-auto">
+          <div class="flex gap-2.5 sm:gap-3">
+            <span class="font-bold text-zyphra-teal text-xs w-14 sm:w-16 flex-shrink-0">AGENT</span>
+            <p class="text-zyphra-text-dark">"Hello! Welcome to Zyphra Hospital Reception. How may I assist you today?"</p>
+          </div>
+          <div class="flex gap-2.5 sm:gap-3">
+            <span class="font-bold text-zyphra-blue text-xs w-14 sm:w-16 flex-shrink-0">CALLER</span>
+            <p class="text-zyphra-text-dark">"Can I move my appointment to next week?"</p>
+          </div>
+          <div class="flex gap-2.5 sm:gap-3">
+            <span class="font-bold text-zyphra-teal text-xs w-14 sm:w-16 flex-shrink-0">AGENT</span>
+            <p class="text-zyphra-text-dark">"Certainly! May I have your registered phone number or Hospital UHID to verify your booking?"</p>
+          </div>
+          <div class="flex gap-2.5 sm:gap-3">
+            <span class="font-bold text-zyphra-blue text-xs w-14 sm:w-16 flex-shrink-0">CALLER</span>
+            <p class="text-zyphra-text-dark">"Yes, it is 9876543210."</p>
+          </div>
+          <div class="flex gap-2.5 sm:gap-3">
+            <span class="font-bold text-zyphra-teal text-xs w-14 sm:w-16 flex-shrink-0">AGENT</span>
+            <p class="text-zyphra-text-dark">"Thank you! I found your consultation for Thursday at 2:30 PM. Would Tuesday next week at 10:30 AM work for you?"</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- END: Experience Section -->
 
-        function getAudioLevel() {
-          if (!analyser) return 0;
-          analyser.getByteFrequencyData(dataArray);
-          let sum = 0;
-          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-          return (sum / dataArray.length) / 255;
-        }
+  <!-- BEGIN: Operations Gap Section -->
+  <section class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-white">
+    <div class="max-w-[1000px] mx-auto">
+      <div class="text-center mb-12 sm:mb-16">
+        <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4">
+          02 / THE OPERATIONS GAP
+        </div>
+        <h2 class="text-3xl sm:text-[38px] md:text-[44px] font-bold leading-[1.1] mb-5 text-zyphra-dark max-w-[620px] mx-auto tracking-[-0.01em]">
+          When the phone rings, everything else waits.
+        </h2>
+        <p class="text-[14px] sm:text-[15px] text-zyphra-text-muted leading-relaxed max-w-[600px] mx-auto">
+          Hospital call volumes are overwhelming. Front desk staff are stretched thin managing walk-in patients, administrative tasks, and an endless stream of incoming queries.
+        </p>
+      </div>
+      <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-5 sm:gap-6">
+        <div class="bg-zyphra-gray p-6 sm:p-8 lg:p-10 rounded-2xl border border-gray-100">
+          <div class="text-[28px] sm:text-[32px] font-bold text-zyphra-blue mb-3 sm:mb-4">24/7</div>
+          <h3 class="font-bold text-zyphra-dark mb-2 text-[15px]">Availability expected</h3>
+          <p class="text-[13px] text-zyphra-text-muted leading-relaxed">Patients need answers around the clock, not just during business hours.</p>
+        </div>
+        <div class="bg-zyphra-gray p-6 sm:p-8 lg:p-10 rounded-2xl border border-gray-100">
+          <div class="text-[28px] sm:text-[32px] font-bold text-zyphra-teal mb-3 sm:mb-4">01</div>
+          <h3 class="font-bold text-zyphra-dark mb-2 text-[15px]">First impression</h3>
+          <p class="text-[13px] text-zyphra-text-muted leading-relaxed">The initial call sets the tone for the entire patient experience and care journey.</p>
+        </div>
+        <div class="bg-zyphra-gray p-6 sm:p-8 lg:p-10 rounded-2xl border border-gray-100 sm:col-span-2 md:col-span-1">
+          <div class="text-[28px] sm:text-[32px] font-bold text-zyphra-blue mb-3 sm:mb-4">∞</div>
+          <h3 class="font-bold text-zyphra-dark mb-2 text-[15px]">Ways to get lost in a menu</h3>
+          <p class="text-[13px] text-zyphra-text-muted leading-relaxed">Traditional IVR systems frustrate callers and often lead to dropped calls.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- END: Operations Gap Section -->
 
-        function drawBlob(amplitude) {
-          ctx.clearRect(0, 0, W, H);
-          const cx = W / 2, cy = H / 2;
-          const baseR = 80;
-          const points = 128;
+  <!-- BEGIN: The Zyphra Platform -->
+  <section id="platform" class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-zyphra-dark text-white">
+    <div class="max-w-[1200px] mx-auto grid md:grid-cols-12 gap-10 lg:gap-16 items-start">
+      <div class="md:col-span-7">
+        <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+          03 / THE ZYPHRA PLATFORM
+        </div>
+        <h2 class="text-3xl sm:text-[38px] md:text-[44px] font-bold leading-[1.1] mb-6 sm:mb-8 tracking-[-0.01em]">
+          Quietly powerful.<br/>Remarkably human.
+        </h2>
+        <div class="space-y-8 sm:space-y-10 mt-8 sm:mt-12">
+          <div class="flex gap-4 sm:gap-5">
+            <div class="text-lg font-bold text-zyphra-teal mt-0.5 flex-shrink-0">01</div>
+            <div>
+              <h3 class="text-[16px] sm:text-[17px] font-bold mb-1.5">Answer every call</h3>
+              <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed max-w-md">Never miss a query. Concurrent call handling means zero wait times, even during peak hours.</p>
+            </div>
+          </div>
+          <div class="flex gap-4 sm:gap-5">
+            <div class="text-lg font-bold text-zyphra-teal mt-0.5 flex-shrink-0">02</div>
+            <div>
+              <h3 class="text-[16px] sm:text-[17px] font-bold mb-1.5">Make every interaction feel human</h3>
+              <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed max-w-md">Natural conversations, not robotic menus. Our agents understand context, nuance, and emotion.</p>
+            </div>
+          </div>
+          <div class="flex gap-4 sm:gap-5">
+            <div class="text-lg font-bold text-zyphra-teal mt-0.5 flex-shrink-0">03</div>
+            <div>
+              <h3 class="text-[16px] sm:text-[17px] font-bold mb-1.5">Connect to the way you work</h3>
+              <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed max-w-md">Seamless integration with your existing scheduling, EHR, and CRM systems.</p>
+            </div>
+          </div>
+        </div>
+      </div>
 
-          ctx.beginPath();
-          for (let i = 0; i <= points; i++) {
-            const angle = (i / points) * Math.PI * 2;
-            const noise1 = Math.sin(angle * 3 + phase) * amplitude * 14;
-            const noise2 = Math.sin(angle * 5 + phase * 1.3) * amplitude * 7;
-            const noise3 = Math.cos(angle * 2 + phase * 0.7) * amplitude * 9;
-            const r = baseR + noise1 + noise2 + noise3;
-            const x = cx + Math.cos(angle) * r;
-            const y = cy + Math.sin(angle) * r;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.closePath();
+      <div class="md:col-span-5 bg-white/[0.04] border border-white/10 p-6 sm:p-8 lg:p-10 rounded-2xl">
+        <h4 class="font-bold mb-6 text-zyphra-teal uppercase text-[11px] tracking-widest">Guardrails / Always On</h4>
+        <ul class="space-y-4 sm:space-y-5">
+          <li class="flex items-center gap-3.5">
+            <div class="w-6 h-6 rounded-full bg-zyphra-teal/20 flex items-center justify-center text-zyphra-teal flex-shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+            </div>
+            <span class="text-[13px] sm:text-[14px] text-gray-200">Patient context protected</span>
+          </li>
+          <li class="flex items-center gap-3.5">
+            <div class="w-6 h-6 rounded-full bg-zyphra-teal/20 flex items-center justify-center text-zyphra-teal flex-shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+            </div>
+            <span class="text-[13px] sm:text-[14px] text-gray-200">Intent confidence 98.4%</span>
+          </li>
+          <li class="flex items-center gap-3.5">
+            <div class="w-6 h-6 rounded-full bg-zyphra-teal/20 flex items-center justify-center text-zyphra-teal flex-shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+            </div>
+            <span class="text-[13px] sm:text-[14px] text-gray-200">Human escalation ready</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <!-- END: The Zyphra Platform -->
 
-          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR + amplitude * 18);
-          grad.addColorStop(0, '#1a1a1a');
-          grad.addColorStop(1, '#000000');
-          ctx.fillStyle = grad;
-          ctx.fill();
-        }
+  <!-- BEGIN: Trust is a feature -->
+  <section id="guardrails" class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-white">
+    <div class="max-w-[1200px] mx-auto grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+      <div class="max-w-lg">
+        <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+          04 / TRUST IS A FEATURE
+        </div>
+        <h2 class="text-3xl sm:text-[36px] lg:text-[40px] font-bold leading-[1.1] mb-5 sm:mb-6 text-zyphra-dark tracking-[-0.01em]">
+          Built to know when not to answer.
+        </h2>
+        <p class="text-[14px] sm:text-[15px] text-zyphra-text-muted mb-6 sm:mb-8 leading-relaxed">
+          AI shouldn't handle everything. We build clear boundaries and escalation paths so complex clinical questions always reach a human professional.
+        </p>
+        <ul class="space-y-3.5 sm:space-y-4 mb-6 sm:mb-8">
+          <li class="flex items-center gap-3 text-[13px] sm:text-[14px]">
+            <div class="w-1.5 h-1.5 bg-zyphra-teal rounded-full flex-shrink-0"></div>
+            <span class="text-zyphra-text-dark font-medium">Privacy-conscious by design</span>
+          </li>
+          <li class="flex items-center gap-3 text-[13px] sm:text-[14px]">
+            <div class="w-1.5 h-1.5 bg-zyphra-teal rounded-full flex-shrink-0"></div>
+            <span class="text-zyphra-text-dark font-medium">Transparent, auditable interactions</span>
+          </li>
+          <li class="flex items-center gap-3 text-[13px] sm:text-[14px]">
+            <div class="w-1.5 h-1.5 bg-zyphra-teal rounded-full flex-shrink-0"></div>
+            <span class="text-zyphra-text-dark font-medium">Human handoff when it matters</span>
+          </li>
+        </ul>
+        <div class="inline-flex items-center gap-2 px-4 py-2 bg-zyphra-gray rounded text-[11px] font-semibold text-zyphra-text-dark border border-gray-200">
+          <svg class="w-3.5 h-3.5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg> DPDP-Aligned
+        </div>
+      </div>
 
-        function animate() {
-          phase += 0.03;
-          // Use real audio level if playing, otherwise use simulated
-          const audioLevel = audioStarted ? getAudioLevel() : targetAmp;
-          const target = audioStarted ? audioLevel * 2 : targetAmp;
-          currentAmp += (target - currentAmp) * 0.12;
-          drawBlob(currentAmp);
-          requestAnimationFrame(animate);
-        }
-        animate();
+      <div class="bg-zyphra-gray rounded-2xl p-6 sm:p-8 lg:p-10 relative overflow-hidden border border-gray-200/80">
+        <div class="relative z-10 space-y-3 sm:space-y-3.5">
+          <div class="bg-white p-4 sm:p-5 rounded-xl shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-gray-100 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[9px] font-bold text-zyphra-text-muted uppercase tracking-wider mb-1">Query Type</div>
+              <div class="font-semibold text-zyphra-dark text-[13px] sm:text-[14px]">General Information</div>
+            </div>
+            <div class="text-[10px] font-bold bg-[#e8f5e9] text-[#2e7d32] px-3 py-1.5 rounded flex-shrink-0">Handled by AI</div>
+          </div>
+          
+          <div class="bg-white p-4 sm:p-5 rounded-xl shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-gray-100 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[9px] font-bold text-zyphra-text-muted uppercase tracking-wider mb-1">Query Type</div>
+              <div class="font-semibold text-zyphra-dark text-[13px] sm:text-[14px]">Appointment Scheduling</div>
+            </div>
+            <div class="text-[10px] font-bold bg-[#e8f5e9] text-[#2e7d32] px-3 py-1.5 rounded flex-shrink-0">Handled by AI</div>
+          </div>
+          
+          <div class="bg-white p-4 sm:p-5 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.06)] border border-gray-100 border-l-4 border-l-[#ff9800] flex items-center justify-between gap-3 relative transform sm:scale-[1.02] z-10 w-full">
+            <div>
+              <div class="text-[9px] font-bold text-zyphra-text-muted uppercase tracking-wider mb-1">Query Type</div>
+              <div class="font-semibold text-zyphra-dark text-[13px] sm:text-[14px]">Medical Advice / Emergency</div>
+            </div>
+            <div class="text-[10px] font-bold bg-[#fff3e0] text-[#e65100] px-3 py-1.5 rounded flex items-center gap-1.5 flex-shrink-0">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg> Escalate
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- END: Trust is a feature -->
 
-        // Conversation script (text only — audio plays from the video)
-        const script = [
-          { who: 'user', text: "Hi, I need to book an appointment with Dr. Khan", delay: 1000, duration: 2500 },
-          { who: 'agent', text: "Sure! What time works best for you tomorrow?", delay: 4000, duration: 2000 },
-          { who: 'user', text: "3 PM would be great", delay: 7000, duration: 1500 },
-          { who: 'agent', text: "Dr. Khan is free at 3 PM. I've booked it for you. Anything else?", delay: 9500, duration: 3000 },
-        ];
+  <!-- BEGIN: Speak their language -->
+  <section id="languages" class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-zyphra-gray">
+    <div class="max-w-[800px] mx-auto text-center">
+      <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+        05 / SPEAK THEIR LANGUAGE
+      </div>
+      <h2 class="text-3xl sm:text-[36px] md:text-[40px] font-bold leading-[1.1] mb-8 sm:mb-10 text-zyphra-dark tracking-[-0.01em]">
+        Care sounds better in your language.
+      </h2>
+      <div class="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-10 sm:mb-12">
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">English</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">हिन्दी</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">தமிழ்</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">తెలుగు</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">ಕನ್ನಡ</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">मराठी</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">বাংলা</div>
+        <div class="px-5 sm:px-7 py-2.5 sm:py-3 bg-white border border-gray-200 rounded-full font-medium text-[13px] sm:text-[14px] shadow-sm hover:border-zyphra-teal transition-colors">ગુજરાતી</div>
+      </div>
+      <a href="#contact" class="text-[13px] font-semibold text-zyphra-blue flex items-center gap-1 hover:underline mx-auto w-fit">
+        Talk to us about coverage <svg class="w-3.5 h-3.5 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+      </a>
+    </div>
+  </section>
+  <!-- END: Speak their language -->
 
-        const transcript = document.getElementById('demo-transcript');
-        const label = document.getElementById('blob-label');
-        const status = document.getElementById('blob-status');
-        const dotUser = document.getElementById('dot-user');
-        const dotAgent = document.getElementById('dot-agent');
+  <!-- BEGIN: Fits your ecosystem -->
+  <section class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-white">
+    <div class="max-w-[800px] mx-auto text-center">
+      <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+        06 / FITS YOUR ECOSYSTEM
+      </div>
+      <h2 class="text-3xl sm:text-[36px] md:text-[40px] font-bold leading-[1.1] mb-3 sm:mb-4 text-zyphra-dark tracking-[-0.01em]">
+        Works with the systems you trust.
+      </h2>
+      <p class="text-[14px] sm:text-[15px] text-zyphra-text-muted mb-14 sm:mb-20">Open by default.</p>
+      
+      <div class="relative max-w-[500px] sm:max-w-[600px] mx-auto mb-12 sm:mb-16 h-56 sm:h-64 flex justify-center items-center">
+        <!-- Connecting SVG Lines -->
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 100">
+          <line stroke="#cbd5e1" stroke-dasharray="2 3" stroke-width="0.75" x1="22" x2="50" y1="22" y2="50"></line>
+          <line stroke="#cbd5e1" stroke-dasharray="2 3" stroke-width="0.75" x1="78" x2="50" y1="22" y2="50"></line>
+          <line stroke="#cbd5e1" stroke-dasharray="2 3" stroke-width="0.75" x1="22" x2="50" y1="78" y2="50"></line>
+          <line stroke="#cbd5e1" stroke-dasharray="2 3" stroke-width="0.75" x1="78" x2="50" y1="78" y2="50"></line>
+        </svg>
 
-        function runScript() {
-          transcript.innerHTML = '';
-          script.forEach(item => {
-            setTimeout(() => {
-              speaking = item.who;
-              if (!audioStarted) targetAmp = item.who === 'agent' ? 1.2 : 0.7;
-              label.textContent = item.who === 'agent' ? 'Agent' : 'Caller';
-              status.textContent = 'Speaking...';
-              dotUser.className = `w-2 h-2 rounded-full ${item.who === 'user' ? 'bg-[#94918E] animate-pulse' : 'bg-[#E5E3E1]'}`;
-              dotAgent.className = `w-2 h-2 rounded-full ${item.who === 'agent' ? 'bg-black animate-pulse' : 'bg-[#E5E3E1]'}`;
+        <!-- Center Brand Emblem -->
+        <div class="w-16 h-16 sm:w-20 sm:h-20 bg-zyphra-dark rounded-xl sm:rounded-2xl z-20 flex items-center justify-center text-white shadow-2xl relative p-2.5 sm:p-3 border-2 border-white/30">
+          <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra" class="w-9 h-9 sm:w-11 sm:h-11 object-contain brightness-0 invert" />
+        </div>
 
-              const msg = document.createElement('div');
-              msg.className = 'flex items-start gap-2.5 animate-[fadeUp_0.3s_ease]';
-              msg.innerHTML = `
-                <div class="w-6 h-6 rounded-full ${item.who === 'agent' ? 'bg-black' : 'bg-[#E5E3E1]'} flex items-center justify-center shrink-0 mt-0.5">
-                  <i class="fa-solid ${item.who === 'agent' ? 'fa-robot text-white' : 'fa-user text-[#94918E]'} text-[8px]"></i>
-                </div>
-                <div>
-                  <p class="text-[10px] text-[#94918E] mb-0.5 font-medium">${item.who === 'agent' ? 'Zyphra Labs Agent' : 'Caller'}</p>
-                  <p class="text-[13px] text-black leading-[1.5]">${item.text}</p>
-                </div>
-              `;
-              transcript.appendChild(msg);
-            }, item.delay);
+        <!-- Ecosystem Nodes -->
+        <div class="absolute top-0 left-[6%] sm:left-[15%] w-16 h-16 sm:w-20 sm:h-20 bg-white border border-gray-200 rounded-full flex flex-col items-center justify-center shadow-[0_4px_20px_rgba(0,0,0,0.05)] z-10 text-[11px] sm:text-[12px] font-bold text-zyphra-text-dark hover:scale-105 transition-transform">
+          <span>HIS</span>
+        </div>
+        <div class="absolute top-0 right-[6%] sm:right-[15%] w-16 h-16 sm:w-20 sm:h-20 bg-white border border-gray-200 rounded-full flex flex-col items-center justify-center shadow-[0_4px_20px_rgba(0,0,0,0.05)] z-10 text-[11px] sm:text-[12px] font-bold text-zyphra-text-dark hover:scale-105 transition-transform">
+          <span>CRM</span>
+        </div>
+        <div class="absolute bottom-0 left-[6%] sm:left-[15%] w-16 h-16 sm:w-20 sm:h-20 bg-white border border-gray-200 rounded-full flex flex-col items-center justify-center shadow-[0_4px_20px_rgba(0,0,0,0.05)] z-10 text-[11px] sm:text-[12px] font-bold text-zyphra-text-dark hover:scale-105 transition-transform">
+          <span>API</span>
+        </div>
+        <div class="absolute bottom-0 right-[6%] sm:right-[15%] w-16 h-16 sm:w-20 sm:h-20 bg-white border border-gray-200 rounded-full flex flex-col items-center justify-center shadow-[0_4px_20px_rgba(0,0,0,0.05)] z-10 text-[11px] sm:text-[12px] font-bold text-zyphra-text-dark hover:scale-105 transition-transform">
+          <span>EHR</span>
+        </div>
+      </div>
+      
+      <div class="px-5 sm:px-6 py-2.5 sm:py-3 bg-zyphra-gray rounded-full text-[11px] sm:text-[12px] font-semibold text-zyphra-text-dark inline-block mx-auto border border-gray-200">
+        Integration conversations start with listening
+      </div>
+    </div>
+  </section>
+  <!-- END: Fits your ecosystem -->
 
-            setTimeout(() => {
-              if (!audioStarted) targetAmp = 0.15;
-              speaking = 'idle';
-              status.textContent = 'Listening...';
-            }, item.delay + item.duration);
-          });
+  <!-- BEGIN: The Promise -->
+  <section class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-zyphra-dark text-white text-center">
+    <div class="max-w-[1000px] mx-auto">
+      <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-4 sm:mb-6">
+        07 / THE PROMISE
+      </div>
+      <h2 class="text-3xl sm:text-[38px] md:text-[44px] font-bold leading-[1.1] mb-12 sm:mb-16 tracking-[-0.01em]">
+        More capacity for what matters.
+      </h2>
+      <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-6 sm:gap-10 text-left">
+        <div class="bg-white/[0.02] p-6 sm:p-8 rounded-2xl border border-white/5">
+          <div class="w-12 h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center mb-5 sm:mb-6">
+            <svg class="w-5 h-5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+          </div>
+          <h3 class="font-bold text-[16px] sm:text-[17px] mb-2">Always on</h3>
+          <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed">No sick days, no off-hours. Consistent quality of service for every single caller.</p>
+        </div>
+        
+        <div class="bg-white/[0.02] p-6 sm:p-8 rounded-2xl border border-white/5">
+          <div class="w-12 h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center mb-5 sm:mb-6">
+            <svg class="w-5 h-5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+          </div>
+          <h3 class="font-bold text-[16px] sm:text-[17px] mb-2">Thoughtful by design</h3>
+          <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed">Built specifically for the nuances and sensitivities of healthcare communication.</p>
+        </div>
+        
+        <div class="bg-white/[0.02] p-6 sm:p-8 rounded-2xl border border-white/5 sm:col-span-2 md:col-span-1">
+          <div class="w-12 h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center mb-5 sm:mb-6">
+            <svg class="w-5 h-5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+          </div>
+          <h3 class="font-bold text-[16px] sm:text-[17px] mb-2">Ready to evolve</h3>
+          <p class="text-gray-400 text-[13px] sm:text-[14px] leading-relaxed">Continuously learning and adapting to better serve your unique patient demographic.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- END: The Promise -->
 
-          setTimeout(() => { runScript(); }, 14000);
-        }
+  <!-- BEGIN: Let's Talk -->
+  <section id="contact" class="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 bg-zyphra-gray relative">
+    <div class="max-w-[700px] mx-auto bg-white p-6 sm:p-10 md:p-14 rounded-3xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.06)] relative z-10 -mt-16 sm:-mt-[140px] border border-gray-100">
+      <div class="text-center mb-8 sm:mb-10">
+        <div class="text-[10px] font-bold tracking-[0.15em] text-zyphra-teal uppercase mb-3">
+          08 / LET'S TALK
+        </div>
+        <h2 class="text-2xl sm:text-3xl lg:text-[32px] font-bold text-zyphra-dark mb-3 tracking-[-0.01em]">Bring us your hardest call.</h2>
+        <p class="text-[14px] sm:text-[15px] text-zyphra-text-muted mb-3">Book a demo to see how Zyphra Labs can transform your operations.</p>
+        <a href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold text-zyphra-blue hover:text-zyphra-dark transition-colors bg-blue-50/80 px-3.5 py-1.5 rounded-full border border-blue-100">
+          <svg class="w-3.5 h-3.5 text-zyphra-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+          Or schedule instantly on Calendly ➔
+        </a>
+      </div>
 
-        // Autoplay muted, unmute on click
-        let isMuted = true;
-        window.startDemoAudio = function() {
-          const audio = document.getElementById('demoAudio');
-          const btn = document.getElementById('play-audio-btn');
-          if (!audioStarted) {
-            initAudio();
-            isMuted = false;
-            btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
-          } else if (isMuted) {
-            audio.muted = false;
-            isMuted = false;
-            btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
-          } else {
-            audio.muted = true;
-            isMuted = true;
-            btn.innerHTML = '<i class="fa-solid fa-volume-xmark text-[10px]"></i> Unmute';
-          }
-        };
+      <form id="enquiryForm" onsubmit="submitEnquiry(event)" class="space-y-4 sm:space-y-5">
+        <div class="grid sm:grid-cols-2 gap-4 sm:gap-5">
+          <div>
+            <label for="nameInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Full name <span class="text-red-500">*</span></label>
+            <input required id="nameInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="text" placeholder="Dr. Rahul Sharma"/>
+          </div>
+          <div>
+            <label for="hospitalInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Hospital / Organisation <span class="text-red-500">*</span></label>
+            <input required id="hospitalInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="text" placeholder="Apollo / AIG Hospitals"/>
+          </div>
+          <div>
+            <label for="roleInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Role</label>
+            <input id="roleInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="text" placeholder="Chief Medical Officer / COO"/>
+          </div>
+          <div>
+            <label for="emailInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Work email <span class="text-red-500">*</span></label>
+            <input required id="emailInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="email" placeholder="rahul@hospital.org"/>
+          </div>
+          <div>
+            <label for="phoneInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Phone (optional)</label>
+            <input id="phoneInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="tel" placeholder="+91 98490 12345"/>
+          </div>
+          <div>
+            <label for="websiteInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">Website</label>
+            <input id="websiteInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" type="url" placeholder="https://hospital.org"/>
+          </div>
+        </div>
+        <div>
+          <label for="messageInput" class="block text-[13px] font-medium text-zyphra-text-dark mb-1.5">How can we help?</label>
+          <textarea id="messageInput" class="w-full border-gray-200 rounded-lg shadow-sm focus:border-zyphra-teal focus:ring focus:ring-zyphra-teal/20 px-3.5 sm:px-4 py-2.5 text-base sm:text-[14px]" rows="3" placeholder="Tell us about your daily call volume or operations..."></textarea>
+        </div>
+        <button id="submitBtn" class="w-full bg-zyphra-dark text-white px-6 py-3.5 sm:py-4 rounded-lg font-semibold hover:bg-black transition-all text-[14px] mt-2 shadow-md hover:shadow-lg flex items-center justify-center gap-2" type="submit">
+          <span>Send enquiry</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+        </button>
+      </form>
 
-        // Autoplay on page load (muted first, then unmute after user interacts)
-        window.addEventListener('load', function() {
-          const audio = document.getElementById('demoAudio');
-          // Try unmuted first
-          audio.muted = false;
-          audio.play().then(() => {
-            // Worked! Init visualizer
-            initAudio();
-            isMuted = false;
-            const btn = document.getElementById('play-audio-btn');
-            if (btn) btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
-          }).catch(() => {
-            // Blocked — play muted, wait for user click
-            audio.muted = true;
-            audio.play().catch(() => {});
-          });
-        });
+      <div id="enquirySuccess" class="hidden text-center py-6 sm:py-8">
+        <div class="w-12 h-12 bg-green-50 text-zyphra-teal rounded-full flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>
+        </div>
+        <h3 class="text-xl font-bold text-zyphra-dark mb-1">Enquiry Received!</h3>
+        <p class="text-sm text-zyphra-text-muted mb-4">Thank you for reaching out. A Zyphra specialist will contact you shortly.</p>
+        <a href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 bg-zyphra-dark text-white text-xs font-semibold px-5 py-2.5 rounded-lg hover:bg-black transition-colors shadow-sm">
+          Pick a meeting time on Calendly ➔
+        </a>
+      </div>
+    </div>
+  </section>
+  <!-- END: Let's Talk -->
 
-        // Also try on first user interaction (scroll/click)
-        document.addEventListener('click', function autoUnmute() {
-          if (!audioStarted) {
-            initAudio();
-            isMuted = false;
-            const btn = document.getElementById('play-audio-btn');
-            if (btn) btn.innerHTML = '<i class="fa-solid fa-volume-high text-[10px]"></i> Mute';
-          }
-          document.removeEventListener('click', autoUnmute);
-        });
+  <!-- BEGIN: Footer -->
+  <footer class="bg-zyphra-gray pb-10 sm:pb-12 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto mt-auto">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 sm:gap-8 pt-8 border-t border-gray-200">
+      <a href="/" class="flex items-center gap-2.5">
+        <img src="/assets/Gemini_Generated_Image_-removebg-preview.png" alt="Zyphra Labs" class="h-7 w-auto object-contain" />
+        <span class="font-bold text-lg tracking-tight text-zyphra-dark">Zyphra <span class="font-normal text-zyphra-text-muted">Labs</span></span>
+      </a>
+      
+      <div class="text-[13px] text-zyphra-text-muted md:ml-6 flex-1">
+        Intelligent voice for<br class="hidden sm:inline"/> better hospital operations.
+      </div>
+      
+      <div class="flex flex-wrap gap-5 sm:gap-8 text-[13px] font-medium text-zyphra-text-muted">
+        <a class="hover:text-zyphra-dark transition-colors" href="#platform">Platform</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="#guardrails">Trust &amp; guardrails</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="/login">Sign In</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="/login">Sign Up</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="/privacy">Privacy</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="/terms">Terms</a>
+        <a class="hover:text-zyphra-dark transition-colors" href="https://calendly.com/vineelrenigunta8143/30min" target="_blank" rel="noopener noreferrer">Book a demo</a>
+      </div>
+      
+      <div class="text-[11px] text-zyphra-text-muted/60 md:ml-6">
+        zyphralabs.in &copy; 2026 Zyphra Labs
+      </div>
+    </div>
+  </footer>
+  <!-- END: Footer -->
 
-        // Start visual animation when visible (audio starts on click)
-        const observer = new IntersectionObserver(entries => {
-          if (entries[0].isIntersecting) { runScript(); observer.disconnect(); }
-        }, { threshold: 0.3 });
-        observer.observe(demoSection);
-      })();
-      </script>
-</div>
-<!-- Rest of content (own card) -->
-<div class="bg-white rounded-[20px] overflow-hidden">
-<!-- STATS -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[64px]">
-<p class="text-center text-[12px] text-[#94918E] uppercase tracking-[0.1em] font-medium mb-10">Trusted by businesses across India and the Middle East</p>
-<div class="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-[900px] mx-auto">
-<div class="text-center">
-<p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">&lt;1s</p>
-<p class="text-[13px] text-[#94918E] mt-2">Response latency</p>
-</div>
-<div class="text-center">
-<p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">15+</p>
-<p class="text-[13px] text-[#94918E] mt-2">Languages</p>
-</div>
-<div class="text-center">
-<p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">24/7</p>
-<p class="text-[13px] text-[#94918E] mt-2">Always on</p>
-</div>
-<div class="text-center">
-<p class="text-[36px] md:text-[42px] font-[700] text-black leading-none tracking-[-0.02em]">10x</p>
-<p class="text-[13px] text-[#94918E] mt-2">Cheaper</p>
-</div>
-</div>
-</section>
-<!-- PRODUCTS -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[80px]" id="products">
-<div class="text-center mb-12">
-<h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Everything you need to automate calls</h2>
-<p class="text-[16px] text-[#736F6C] max-w-[480px] mx-auto">One platform handles inbound, outbound, workflows, and developer integrations.</p>
-</div>
-<!-- Tabs -->
-<div class="flex flex-wrap justify-center gap-2 mb-12">
-<button class="feature-tab active px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]" id="tab-inbound" onclick="showFeature('inbound')">
-<i class="fa-solid fa-phone-flip mr-1.5 text-[10px]"></i> Inbound
-          </button>
-<button class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]" id="tab-outbound" onclick="showFeature('outbound')">
-<i class="fa-solid fa-phone-volume mr-1.5 text-[10px]"></i> Outbound
-          </button>
-<button class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]" id="tab-automation" onclick="showFeature('automation')">
-<i class="fa-solid fa-bolt mr-1.5 text-[10px]"></i> Automation
-          </button>
-<button class="feature-tab px-5 py-2.5 rounded-full text-[13px] font-semibold border border-[#E5E3E1] bg-white text-[#5B5856]" id="tab-voiceapi" onclick="showFeature('voiceapi')">
-<i class="fa-solid fa-code mr-1.5 text-[10px]"></i> Voice API
-          </button>
-</div>
-<!-- Inbound -->
-<div class="feature-content grid md:grid-cols-[1fr_1.2fr] gap-12 items-center" id="feature-inbound">
-<div>
-<h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">AI receptionist that never misses a call</h3>
-<ul class="space-y-3.5 mb-6">
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Answers every call 24/7 in the caller's language</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Books appointments on Google Calendar</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Answers FAQs from your knowledge base</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Transfers to a human when needed</span></li>
-</ul>
-<a class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all" href="/login">Get started free <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
-</div>
-<div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
-<div class="space-y-3 text-[14px] font-mono">
-<p><span class="text-[#94918E]">Caller:</span> <span class="text-black">"I need to book with Dr. Khan"</span></p>
-<p><span class="text-black font-semibold">Agent:</span> <span class="text-black">"Sure! When would you like to visit?"</span></p>
-<p><span class="text-[#94918E]">Caller:</span> <span class="text-black">"Tomorrow at 3 PM"</span></p>
-<p><span class="text-black font-semibold">Agent:</span> <span class="text-black">"Dr. Khan is free at 3 PM. Shall I book it?"</span></p>
-</div>
-</div>
-</div>
-<!-- Outbound -->
-<div class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center" id="feature-outbound">
-<div>
-<h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Outbound calling at scale</h3>
-<ul class="space-y-3.5 mb-6">
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Import contacts from Google Sheets</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Sequential or parallel batch dialing</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Lead qualification, reminders, follow-ups</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Auto-logs results to your CRM</span></li>
-</ul>
-<a class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all" href="/login">Start dialing <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
-</div>
-<div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
-<div class="space-y-2.5">
-<div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-green-500"></span><span class="text-[13px] text-black flex-1 font-medium">+91 98765 43210</span><span class="text-[11px] text-green-600 font-semibold">Completed</span></div>
-<div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-green-500"></span><span class="text-[13px] text-black flex-1 font-medium">+91 87654 32109</span><span class="text-[11px] text-green-600 font-semibold">Completed</span></div>
-<div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-blue-200"><span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span><span class="text-[13px] text-black flex-1 font-medium">+91 76543 21098</span><span class="text-[11px] text-blue-600 font-semibold">Calling...</span></div>
-<div class="flex items-center gap-3 p-3 bg-white rounded-lg border border-[#E5E3E1]"><span class="w-2 h-2 rounded-full bg-gray-300"></span><span class="text-[13px] text-[#94918E] flex-1 font-medium">+91 65432 10987</span><span class="text-[11px] text-[#94918E] font-semibold">Pending</span></div>
-</div>
-</div>
-</div>
-<!-- Automation -->
-<div class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center" id="feature-automation">
-<div>
-<h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Post-call automation engine</h3>
-<ul class="space-y-3.5 mb-6">
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Auto-extract name, intent, sentiment</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Update Google Sheets or CRM</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Fire webhooks to any system</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Zero manual data entry</span></li>
-</ul>
-<a class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all" href="/login">Set up workflows <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
-</div>
-<div class="rounded-xl border border-[#E5E3E1] p-6 bg-[#FAFAF9]">
-<div class="space-y-2.5 text-[13px]">
-<div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-phone text-black/30 text-[11px] w-5"></i><span class="text-[#736F6C] font-medium">Call ended (2:34)</span></div>
-<div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-brain text-black text-[11px] w-5"></i><span class="text-black font-medium">Extracted: Name=Rahul, Intent=Appointment</span></div>
-<div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-table text-green-600 text-[11px] w-5"></i><span class="text-black font-medium">Google Sheet row #14 updated</span></div>
-<div class="flex items-center gap-3 p-3.5 bg-white rounded-lg border border-[#E5E3E1]"><i class="fa-solid fa-globe text-blue-600 text-[11px] w-5"></i><span class="text-black font-medium">Webhook fired to CRM</span></div>
-</div>
-</div>
-</div>
-<!-- Voice API -->
-<div class="feature-content hidden grid md:grid-cols-[1fr_1.2fr] gap-12 items-center" id="feature-voiceapi">
-<div>
-<h3 class="text-[24px] font-[600] tracking-[-0.01em] mb-5">Voice API for developers</h3>
-<ul class="space-y-3.5 mb-6">
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">WebSocket endpoint — audio in, audio out</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">API key auth — enable in one click</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Embed in kiosks, apps, IoT, hardware</span></li>
-<li class="flex items-start gap-3"><i class="fa-solid fa-check text-black text-[11px] mt-1.5"></i><span class="text-[15px] text-[#736F6C]">Integrate in 30 minutes</span></li>
-</ul>
-<a class="inline-flex items-center gap-2 text-black font-semibold text-[14px] hover:gap-3 transition-all" href="/login">Get API key <i class="fa-solid fa-arrow-right text-[11px]"></i></a>
-</div>
-<div class="rounded-xl bg-[#1a1a1a] p-6">
-<pre class="text-[13px] font-mono leading-[1.8] text-gray-300 overflow-x-auto"><code><span class="text-gray-500">// Connect to voice agent</span>
-<span class="text-purple-300">const</span> ws = <span class="text-purple-300">new</span> WebSocket(
-  <span class="text-amber-300">`wss://zyphralabs.in/v1/voice/
-    ${agentId}/ws?key=${apiKey}`</span>
-);
-
-<span class="text-gray-500">// Send audio, get response</span>
-ws.send({ event: <span class="text-amber-300">"audio"</span>, payload });
-ws.onmessage = (msg) =&gt;
-  playAudio(msg.payload);</code></pre>
-</div>
-</div>
-</section>
-<!-- USE CASES -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[80px]" id="usecases">
-<div class="text-center mb-12">
-<h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Built for businesses that run on calls</h2>
-<p class="text-[16px] text-[#736F6C]">From clinics to real estate — if your business takes calls, we handle them.</p>
-</div>
-<div class="grid md:grid-cols-3 gap-5">
-<div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
-<div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-hospital text-[#5B5856] text-[14px]"></i></div>
-<h3 class="text-[17px] font-[600] mb-2">Healthcare</h3>
-<p class="text-[14px] text-[#736F6C] leading-[1.6]">AI receptionist books appointments, checks availability on Calendar, confirms with patients — in Hindi, Telugu, English.</p>
-</div>
-<div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
-<div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-building text-[#5B5856] text-[14px]"></i></div>
-<h3 class="text-[17px] font-[600] mb-2">Real Estate</h3>
-<p class="text-[14px] text-[#736F6C] leading-[1.6]">Outbound calls to every lead. Qualifies interest, budget, timeline. Logs results. Humans only talk to hot leads.</p>
-</div>
-<div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white">
-<div class="w-10 h-10 rounded-xl bg-[#F5F5F5] flex items-center justify-center mb-5"><i class="fa-solid fa-hotel text-[#5B5856] text-[14px]"></i></div>
-<h3 class="text-[17px] font-[600] mb-2">Hospitality</h3>
-<p class="text-[14px] text-[#736F6C] leading-[1.6]">Concierge phone support for hotels and restaurants. Reservations, queries, info — any language, any time.</p>
-</div>
-</div>
-</section>
-<!-- PRICING -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[80px]" id="pricing">
-<div class="text-center mb-12">
-<h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-4">Simple, transparent pricing</h2>
-<p class="text-[16px] text-[#736F6C]">Pay only for what you use. No contracts.</p>
-</div>
-<div class="grid md:grid-cols-3 gap-5 max-w-[960px] mx-auto">
-<div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white text-center">
-<p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Inbound</p>
-<p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹3.5</p>
-<p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
-<ul class="text-left space-y-2.5 mb-6">
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>24/7 availability</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Calendar booking</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Language auto-detect</li>
-</ul>
-<a class="block w-full py-3 rounded-full btn-secondary text-[13px] font-semibold text-center" href="/login">Get started</a>
-</div>
-<div class="card-hover border-2 border-black rounded-2xl p-7 bg-white text-center relative">
-<span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-black text-white text-[10px] font-semibold px-3.5 py-1 rounded-full">Popular</span>
-<p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Outbound</p>
-<p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹3.5</p>
-<p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
-<ul class="text-left space-y-2.5 mb-6">
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Batch dialing</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Sheet import</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Auto result logging</li>
-</ul>
-<a class="block w-full py-3 rounded-full btn-primary text-[13px] font-semibold text-center" href="/login">Get started</a>
-</div>
-<div class="card-hover border border-[#E5E3E1] rounded-2xl p-7 bg-white text-center">
-<p class="text-[11px] text-[#94918E] uppercase tracking-[0.08em] font-semibold mb-4">Voice API</p>
-<p class="text-[40px] font-[700] text-black leading-none tracking-[-0.02em]">₹2.5</p>
-<p class="text-[14px] text-[#94918E] mt-1.5 mb-6">per minute</p>
-<ul class="text-left space-y-2.5 mb-6">
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>WebSocket endpoint</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>API key auth</li>
-<li class="text-[13px] text-[#736F6C] flex items-center gap-2.5"><i class="fa-solid fa-check text-[9px] text-black"></i>Any device or app</li>
-</ul>
-<a class="block w-full py-3 rounded-full btn-secondary text-[13px] font-semibold text-center" href="/login">Get started</a>
-</div>
-</div>
-</section>
-<!-- LANGUAGES -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[64px] text-center">
-<h2 class="text-[28px] md:text-[32px] font-[600] tracking-[-0.02em] mb-3">Speaks your customer's language</h2>
-<p class="text-[15px] text-[#736F6C] mb-8">Auto-detects and responds naturally. No IVR menus.</p>
-<div class="flex flex-wrap justify-center gap-2">
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Hindi</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Telugu</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">English</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Kannada</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Tamil</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Urdu</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Arabic</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Malayalam</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Marathi</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#5B5856] font-medium">Bengali</span>
-<span class="px-4 py-2 rounded-full bg-[#F5F5F5] border border-[#E5E3E1] text-[13px] text-[#94918E] font-medium">+ more</span>
-</div>
-</section>
-<!-- CONTACT US -->
-<section class="px-5 md:px-7 lg:px-[72px] py-[80px]" id="contact">
-<div class="max-w-[480px] mx-auto">
-<h2 class="text-[32px] md:text-[40px] font-[600] tracking-[-0.02em] leading-[1.1] mb-3 text-center">Get in touch</h2>
-<p class="text-[15px] text-[#736F6C] mb-8 text-center">Have questions or want a custom demo? Send us a message.</p>
-<form class="space-y-4" id="contactForm">
-<div>
-<input class="w-full h-12 px-4 rounded-lg border border-[#E5E3E1] text-[14px] text-black focus:border-black focus:outline-none transition" id="contact-email" placeholder="Your email" required="" type="email"/>
-</div>
-<div>
-<textarea class="w-full px-4 py-3 rounded-lg border border-[#E5E3E1] text-[14px] text-black focus:border-black focus:outline-none transition resize-none" id="contact-message" placeholder="Your message" required="" rows="4"></textarea>
-</div>
-<button class="btn-primary font-semibold w-full py-3.5 rounded-full text-[14px] text-center" id="contact-btn" type="submit">
-              Send Message
-            </button>
-</form>
-<p class="text-[12px] text-[#94918E] mt-4 text-center">Or email us directly at zyphralabs7@gmail.com</p>
-</div>
-</section>
-</div>
-</main>
-<!-- FOOTER -->
-<footer class="max-w-[1400px] mx-auto px-4 md:px-6 py-10">
-<div class="flex flex-col md:flex-row items-center justify-between gap-6">
-<div class="flex items-center gap-2">
-<img alt="Zyphra Labs" class="h-5 w-5 opacity-60" src="/assets/Gemini_Generated_Image_-removebg-preview.png"/>
-<span class="text-[13px] text-[#94918E] font-medium">Zyphra Labs</span>
-</div>
-<div class="flex items-center gap-6">
-<a class="text-[13px] text-[#736F6C] hover:text-black transition font-medium" href="/privacy">Privacy Policy</a>
-<a class="text-[12px] text-[#94918E] hover:text-black transition" href="/terms">Terms</a>
-<span class="text-[12px] text-black/30">© 2025</span>
-</div>
-</div>
-</footer>
-<script>
-    function showFeature(name) {
-      document.querySelectorAll('.feature-content').forEach(el => el.classList.add('hidden'));
-      document.querySelectorAll('.feature-tab').forEach(el => el.classList.remove('active'));
-      document.getElementById('feature-' + name).classList.remove('hidden');
-      document.getElementById('tab-' + name).classList.add('active');
+  <!-- Script for Audio Player, Mobile Menu & Enquiry Form -->
+  <script>
+    // Mobile Menu Toggle
+    function toggleMobileMenu() {
+      const menu = document.getElementById('mobileMenu');
+      const hamburger = document.getElementById('hamburgerIcon');
+      const close = document.getElementById('closeIcon');
+      if (!menu) return;
+      const isHidden = menu.classList.contains('hidden');
+      if (isHidden) {
+        menu.classList.remove('hidden');
+        hamburger.classList.add('hidden');
+        close.classList.remove('hidden');
+      } else {
+        menu.classList.add('hidden');
+        hamburger.classList.remove('hidden');
+        close.classList.add('hidden');
+      }
     }
 
-    document.getElementById('contactForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('contact-btn');
-      const email = document.getElementById('contact-email').value;
-      const message = document.getElementById('contact-message').value;
-      btn.textContent = 'Sending...';
-      btn.disabled = true;
-      try {
-        const res = await fetch('https://formspree.io/f/xgonlzrl', {
-          method: 'POST',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, message })
+    // Audio Player Controls
+    const audio = document.getElementById('demoAudio');
+    const playBtn = document.getElementById('playBtn');
+    const playIcon = document.getElementById('playIcon');
+    const pauseIcon = document.getElementById('pauseIcon');
+    const waveform = document.getElementById('waveform');
+    const audioStatusText = document.getElementById('audioStatusText');
+    const audioTime = document.getElementById('audioTime');
+
+    function toggleAudio() {
+      if (!audio) return;
+      if (audio.paused) {
+        audio.play().then(() => {
+          updateAudioUI(true);
+        }).catch(err => {
+          console.warn("Audio play error:", err);
+          updateAudioUI(true);
         });
-        if (res.ok) {
-          btn.textContent = 'Sent!';
-          document.getElementById('contact-email').value = '';
-          document.getElementById('contact-message').value = '';
-          setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 3000);
-        } else {
-          btn.textContent = 'Failed — try again';
-          setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 2000);
-        }
-      } catch(err) {
-        btn.textContent = 'Error — try again';
-        setTimeout(() => { btn.textContent = 'Send Message'; btn.disabled = false; }, 2000);
+      } else {
+        audio.pause();
+        updateAudioUI(false);
       }
-    });
+    }
+
+    function playDemoAudio() {
+      const exp = document.getElementById('experience');
+      if (exp) exp.scrollIntoView({ behavior: 'smooth' });
+      if (audio && audio.paused) {
+        setTimeout(() => { toggleAudio(); }, 500);
+      }
+    }
+
+    function updateAudioUI(isPlaying) {
+      if (isPlaying) {
+        playIcon.classList.add('hidden');
+        pauseIcon.classList.remove('hidden');
+        waveform.classList.add('playing');
+        audioStatusText.textContent = 'Playing call...';
+      } else {
+        playIcon.classList.remove('hidden');
+        pauseIcon.classList.add('hidden');
+        waveform.classList.remove('playing');
+        audioStatusText.textContent = 'Testing call';
+      }
+    }
+
+    if (audio) {
+      function setInitialDuration() {
+        if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
+          const totalSecs = Math.floor(audio.duration);
+          const mins = String(Math.floor(totalSecs / 60)).padStart(2, '0');
+          const secs = String(totalSecs % 60).padStart(2, '0');
+          audioTime.textContent = `${mins}:${secs}`;
+        }
+      }
+      audio.addEventListener('loadedmetadata', setInitialDuration);
+      audio.addEventListener('durationchange', setInitialDuration);
+      audio.addEventListener('canplay', setInitialDuration);
+
+      audio.addEventListener('timeupdate', () => {
+        const cur = Math.floor(audio.currentTime);
+        const mins = String(Math.floor(cur / 60)).padStart(2, '0');
+        const secs = String(cur % 60).padStart(2, '0');
+        audioTime.textContent = `${mins}:${secs}`;
+      });
+      audio.addEventListener('ended', () => {
+        updateAudioUI(false);
+        audio.currentTime = 0;
+        setInitialDuration();
+      });
+    }
+
+    function toggleTranscript() {
+      const drawer = document.getElementById('transcriptDrawer');
+      const text = document.getElementById('transcriptBtnText');
+      const chevron = document.getElementById('transcriptChevron');
+      if (!drawer) return;
+      if (drawer.classList.contains('hidden')) {
+        drawer.classList.remove('hidden');
+        text.textContent = 'Hide transcript';
+        chevron.classList.add('rotate-180');
+      } else {
+        drawer.classList.add('hidden');
+        text.textContent = 'Read transcript';
+        chevron.classList.remove('rotate-180');
+      }
+    }
+
+    async function submitEnquiry(e) {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      const name = document.getElementById('nameInput').value;
+      const hospital = document.getElementById('hospitalInput').value;
+      const role = document.getElementById('roleInput').value;
+      const email = document.getElementById('emailInput').value;
+      const phone = document.getElementById('phoneInput').value;
+      const website = document.getElementById('websiteInput').value;
+      const message = document.getElementById('messageInput').value;
+
+      btn.disabled = true;
+      btn.innerHTML = '<svg class="animate-spin h-4 w-4 text-white mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>';
+
+      try {
+        await fetch('/api/enquiry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, hospital, role, email, phone, website, message })
+        });
+      } catch (err) {
+        console.log("Enquiry submission note:", err);
+      } finally {
+        document.getElementById('enquiryForm').classList.add('hidden');
+        document.getElementById('enquirySuccess').classList.remove('hidden');
+      }
+    }
   </script>
 </body>
 </html>

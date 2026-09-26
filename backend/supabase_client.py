@@ -469,18 +469,77 @@ class SupabaseAdapter:
             print(f"[Supabase] Delete Doctor Error: {e}")
             return False
 
-    def get_agent_by_phone(self, phone_number: str):
+    # Errors that mean "the connection was stale", not "the query is wrong". Supabase closes
+    # idle HTTP/2 connections; the pooled client only finds out when it tries to reuse one,
+    # and the retry then opens a fresh connection and succeeds. Live 2026-08-02 14:04: two
+    # inbound calls in a row were HUNG UP ON with "the number you have called is currently
+    # not available" because a ConnectionTerminated on this exact lookup was indistinguishable
+    # from "no agent configured". The mapping was there the whole time (verified 6/6 seconds
+    # later). The server had been idle ~2h20m, so any quiet period arms this.
+    _TRANSIENT_DB_ERRORS = (
+        "connectionterminated", "server disconnected", "connection reset",
+        "remoteprotocolerror", "connection aborted", "broken pipe", "eof occurred",
+        "timed out", "timeout", "connecterror", "readerror", "writeerror",
+    )
+
+    @classmethod
+    def _is_transient_db_error(cls, exc) -> bool:
+        blob = f"{type(exc).__name__} {exc}".lower()
+        return any(sig in blob for sig in cls._TRANSIENT_DB_ERRORS)
+
+    def get_agent_by_phone(self, phone_number: str, _raise_on_error: bool = False):
+        """Resolve the agent that owns an inbound number.
+
+        Returns None ONLY when no mapping exists. On a transient connection failure it
+        retries once with a fresh connection, and if that also fails it RAISES — because
+        `None` here means "this number has no agent", and the inbound handler answers that
+        by hanging up on the caller. A database hiccup must never look like a config gap.
+        Pass _raise_on_error=False to keep the old swallow-and-return-None behaviour for
+        non-call-path callers.
+        """
         if not self.client: return None
+        digits = phone_number.replace("+", "").replace(" ", "")[-10:]
+        _last = None
+        for _attempt in (1, 2):
+            try:
+                # Filter in DB using ilike to avoid full table scan
+                res = self.client.table("agent_phone_mappings").select("*, agents(*)").ilike("phone_number", f"%{digits}%").execute()
+                if res.data and len(res.data) > 0:
+                    return res.data[0].get("agents") or res.data[0]
+                return None
+            except Exception as e:
+                _last = e
+                if _attempt == 1 and self._is_transient_db_error(e):
+                    print(f"[Supabase] Get Agent By Phone — transient ({type(e).__name__}), "
+                          f"retrying on a fresh connection")
+                    self._reset_client()
+                    continue
+                break
+        print(f"[Supabase] Get Agent By Phone Error: {_last}")
+        if _raise_on_error:
+            raise _last
+        return None
+
+    def _reset_client(self):
+        """Rebuild the Supabase client so the next call opens a NEW connection.
+
+        The pooled httpx connection is what went stale; reusing the same client object just
+        hands back the same dead socket. Best-effort — if re-creating fails we keep the old
+        client and let the caller's error handling deal with it.
+        """
         try:
-            digits = phone_number.replace("+", "").replace(" ", "")[-10:]
-            # Filter in DB using ilike to avoid full table scan
-            res = self.client.table("agent_phone_mappings").select("*, agents(*)").ilike("phone_number", f"%{digits}%").execute()
-            if res.data and len(res.data) > 0:
-                return res.data[0].get("agents") or res.data[0]
-            return None
-        except Exception as e:
-            print(f"[Supabase] Get Agent By Phone Error: {e}")
-            return None
+            import os as _os
+            from supabase import create_client as _cc
+            _url = _os.environ.get("SUPABASE_URL", "")
+            # Same names and same precedence as __init__ — a mismatch here would rebuild the
+            # client with an anon key and silently lose service-role access.
+            _key = (_os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+                    or _os.environ.get("SUPABASE_KEY", ""))
+            if _url and _key:
+                self.client = _cc(_url, _key)
+                print("[Supabase] client rebuilt (fresh connection pool)")
+        except Exception as _e:
+            print(f"[Supabase] client rebuild failed: {_e}")
 
     def get_agent_phone_mappings(self, agent_id: str):
         if not self.client: return []
@@ -723,6 +782,71 @@ class SupabaseAdapter:
         except Exception as e:
             print(f"[Supabase] delete_waitlist_entry Error: {e}")
             return False
+
+    # ── HUMAN ESCALATIONS ────────────────────────────────────────────────
+    # Written BEFORE the transfer number is dialed, so whoever answers already has
+    # context. See migrations/009_human_escalations.sql.
+
+    def create_human_escalation(self, user_id: str, **fields):
+        """Insert an escalation row and return it (dict) — or None if it could not be
+        written. The caller MUST treat None as 'do not claim the admin has context',
+        because the whole point of this row is that it exists before the phone rings."""
+        if not self.client:
+            return None
+        try:
+            payload = {"user_id": user_id}
+            # Whitelist: an LLM-derived summary/reason flows in here, so never splat
+            # arbitrary keys into the table.
+            for k in ("agent_id", "call_uuid", "call_id", "caller_phone", "caller_name",
+                      "direction", "language", "reason", "summary", "transcript",
+                      "turn_count", "transfer_number", "transfer_state", "transfer_error",
+                      "status", "notes"):
+                if k in fields and fields[k] is not None:
+                    payload[k] = fields[k]
+            res = self.client.table("human_escalations").insert(payload).execute()
+            return (res.data or [None])[0]
+        except Exception as e:
+            print(f"[Supabase] create_human_escalation Error: {e}")
+            return None
+
+    def update_human_escalation(self, escalation_id: str, fields: dict):
+        """Patch an escalation row (transfer_state, status, notes, ...). Stamps updated_at."""
+        if not self.client:
+            return False
+        try:
+            payload = dict(fields or {})
+            payload["updated_at"] = "now()"
+            self.client.table("human_escalations").update(payload).eq("id", escalation_id).execute()
+            return True
+        except Exception as e:
+            print(f"[Supabase] update_human_escalation Error: {e}")
+            return False
+
+    def get_human_escalations(self, user_id: str, status: str = None, limit: int = 100):
+        """A tenant's escalations, NEWEST FIRST (an admin wants the live one on top)."""
+        if not self.client:
+            return []
+        try:
+            q = self.client.table("human_escalations").select("*").eq("user_id", user_id)
+            if status:
+                q = q.eq("status", status)
+            res = q.order("created_at", desc=True).limit(limit).execute()
+            return res.data or []
+        except Exception as e:
+            print(f"[Supabase] get_human_escalations Error: {e}")
+            return []
+
+    def get_human_escalation(self, escalation_id: str):
+        """One escalation row by id, or None."""
+        if not self.client:
+            return None
+        try:
+            res = self.client.table("human_escalations").select("*") \
+                .eq("id", escalation_id).limit(1).execute()
+            return (res.data or [None])[0]
+        except Exception as e:
+            print(f"[Supabase] get_human_escalation Error: {e}")
+            return None
 
     # Legacy stubs for removed features
     def get_app_integrations(self, user_id: str): return []

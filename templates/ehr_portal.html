@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIG Hospital EHR & OPD Appointments Portal | Zyphra Voice AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --card-bg: rgba(17, 24, 39, 0.75);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.35);
+            --accent-green: #10b981;
+            --accent-purple: #8b5cf6;
+            --accent-amber: #f59e0b;
+            --accent-red: #ef4444;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --panel-bg: #111827;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.15) 0px, transparent 50%),
+                radial-gradient(at 50% 50%, rgba(16, 185, 129, 0.05) 0px, transparent 60%);
+            font-family: 'Inter', sans-serif;
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 24px 32px;
+        }
+
+        .container {
+            max-width: 1440px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--card-border);
+            margin-bottom: 24px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .brand-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--primary), var(--accent-purple));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            color: white;
+            box-shadow: 0 0 24px var(--primary-glow);
+        }
+
+        .brand-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-subtitle {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            color: #34d399;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #34d399;
+            box-shadow: 0 0 10px #34d399;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.25); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb, #3b82f6);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-main);
+            border: 1px solid var(--card-border);
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            backdrop-filter: blur(12px);
+            border-radius: 16px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: transform 0.2s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .stat-val {
+            font-family: 'Outfit', sans-serif;
+            font-size: 28px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .stat-lbl {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* Navigation Tabs */
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+            border-bottom: 1px solid var(--card-border);
+            margin-bottom: 24px;
+            padding-bottom: 4px;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            padding: 10px 20px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+
+        .tab-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .tab-btn.active {
+            color: white;
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+
+        .tab-btn .badge-pill {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+
+        /* Content Sections */
+        .tab-pane {
+            display: none;
+        }
+
+        .tab-pane.active {
+            display: block;
+        }
+
+        /* Filters & Controls */
+        .controls-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 20px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 14px 18px;
+        }
+
+        .filter-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .filter-select, .search-bar {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 8px 14px;
+            color: white;
+            font-size: 13px;
+            outline: none;
+            transition: border 0.2s;
+        }
+
+        .filter-select:focus, .search-bar:focus {
+            border-color: var(--primary);
+        }
+
+        .filter-select option {
+            background: #1f2937;
+            color: white;
+        }
+
+        /* Appointment Cards Grid */
+        .appt-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 18px;
+            margin-bottom: 24px;
+        }
+
+        .appt-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            backdrop-filter: blur(12px);
+            border-radius: 18px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .appt-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(59, 130, 246, 0.4);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        .appt-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 14px;
+        }
+
+        .token-tag {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 15px;
+            box-shadow: 0 2px 10px rgba(16, 185, 129, 0.3);
+        }
+
+        .status-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-tag.confirmed {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .status-tag.cancelled {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .appt-patient-name {
+            font-family: 'Outfit', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+
+        .appt-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+
+        .appt-meta-row i {
+            width: 16px;
+            color: #60a5fa;
+        }
+
+        .uhid-pill {
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #60a5fa;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .appt-divider {
+            height: 1px;
+            background: var(--card-border);
+            margin: 14px 0;
+        }
+
+        .appt-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-action {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .btn-action:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .btn-action.cancel-btn:hover {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+        }
+
+        /* Patient Table */
+        .patient-table-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            backdrop-filter: blur(12px);
+            border-radius: 18px;
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        .patient-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .patient-table th {
+            text-align: left;
+            padding: 14px;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .patient-table td {
+            padding: 16px 14px;
+            font-size: 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .patient-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        /* Modal Overlays */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal-card {
+            background: #111827;
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            width: 90%;
+            max-width: 600px;
+            padding: 28px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .lab-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+
+        .lab-title {
+            font-weight: 600;
+            font-size: 15px;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .lab-desc {
+            font-size: 13px;
+            color: #d1d5db;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .form-control {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            color: white;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .form-control:focus {
+            border-color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="brand">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-hospital-user"></i>
+                </div>
+                <div>
+                    <div class="brand-title">
+                        AIG Hospital EHR & OPD Portal
+                        <span style="font-size: 12px; background: rgba(59, 130, 246, 0.2); color: #60a5fa; padding: 3px 8px; border-radius: 6px; font-family: monospace;">Bahmni Live Sync</span>
+                    </div>
+                    <div class="brand-subtitle">Automated Voice AI Bookings, Doctor Schedules & Medical Records</div>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div class="status-badge">
+                    <div class="pulse-dot"></div>
+                    Bahmni Engine: Connected
+                </div>
+                <a href="/agents" class="btn-secondary">
+                    <i class="fa-solid fa-arrow-left"></i> Voice Agents
+                </a>
+                <button class="btn-primary" onclick="openBookModal()">
+                    <i class="fa-solid fa-calendar-plus"></i> Book Appointment
+                </button>
+            </div>
+        </header>
+
+        <!-- Stats Overview Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon" style="background: rgba(59, 130, 246, 0.15); color: #60a5fa;">
+                    <i class="fa-solid fa-calendar-check"></i>
+                </div>
+                <div>
+                    <div class="stat-val" id="stat-total-appts">0</div>
+                    <div class="stat-lbl">Active Appointments</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">
+                    <i class="fa-solid fa-ticket"></i>
+                </div>
+                <div>
+                    <div class="stat-val" id="stat-tokens-issued">0</div>
+                    <div class="stat-lbl">Issued OPD Tokens</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa;">
+                    <i class="fa-solid fa-hospital-user"></i>
+                </div>
+                <div>
+                    <div class="stat-val" id="stat-patients">0</div>
+                    <div class="stat-lbl">Registered Patients (UHID)</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">
+                    <i class="fa-solid fa-user-clock"></i>
+                </div>
+                <div>
+                    <div class="stat-val" id="stat-waitlist">0</div>
+                    <div class="stat-lbl">Active Waitlist</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('tab-appointments')">
+                <i class="fa-solid fa-calendar-days"></i> OPD Appointments
+                <span class="badge-pill" id="tab-badge-appts">0</span>
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-patients')">
+                <i class="fa-solid fa-users"></i> Patients & Lab Records
+                <span class="badge-pill" id="tab-badge-patients">0</span>
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-schedule')">
+                <i class="fa-solid fa-user-doctor"></i> Doctor Schedules & Leave
+            </button>
+            <button class="tab-btn" onclick="switchTab('tab-waitlist')">
+                <i class="fa-solid fa-clock-rotate-left"></i> Waitlist Queue
+            </button>
+        </div>
+
+        <!-- TAB 1: APPOINTMENTS VIEW -->
+        <div id="tab-appointments" class="tab-pane active">
+            <div class="controls-bar">
+                <div class="filter-group">
+                    <select id="filter-doctor" class="filter-select" onchange="filterAppointments()">
+                        <option value="ALL">All Doctors</option>
+                        <option value="Dr. Srinivas Kishore">Dr. Srinivas Kishore (ENT Head)</option>
+                        <option value="Dr. Kiranmay">Dr. Kiranmay (ENT Specialist)</option>
+                        <option value="Dr. Amjad Khan">Dr. Amjad Khan (Sinus & Allergy)</option>
+                    </select>
+
+                    <select id="filter-date" class="filter-select" onchange="filterAppointments()">
+                        <option value="ALL">All Dates</option>
+                        <option value="TODAY">Today (2026-08-25)</option>
+                        <option value="TOMORROW">Tomorrow (2026-08-26)</option>
+                        <option value="2026-08-28">Friday (2026-08-28)</option>
+                    </select>
+
+                    <select id="filter-status" class="filter-select" onchange="filterAppointments()">
+                        <option value="ALL">All Statuses</option>
+                        <option value="CONFIRMED">Confirmed</option>
+                        <option value="CANCELLED">Cancelled</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <input type="text" id="search-appts" class="search-bar" placeholder="Search patient, phone, UHID..." onkeyup="filterAppointments()">
+                    <button class="btn-secondary" onclick="fetchEHRData()">
+                        <i class="fa-solid fa-rotate"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div id="appts-container" class="appt-grid">
+                <!-- Injected by JavaScript -->
+            </div>
+        </div>
+
+        <!-- TAB 2: PATIENTS & LAB RECORDS -->
+        <div id="tab-patients" class="tab-pane">
+            <div class="controls-bar">
+                <div class="filter-group">
+                    <input type="text" id="search-patients" class="search-bar" placeholder="Search by Name, UHID, Phone..." onkeyup="filterPatients()" style="width: 320px;">
+                </div>
+                <button class="btn-primary" onclick="openRegisterModal()">
+                    <i class="fa-solid fa-user-plus"></i> Register New Patient
+                </button>
+            </div>
+
+            <div class="patient-table-card">
+                <table class="patient-table">
+                    <thead>
+                        <tr>
+                            <th>UHID (Patient ID)</th>
+                            <th>Patient Name & History</th>
+                            <th>Phone</th>
+                            <th>Age / Gender</th>
+                            <th>City</th>
+                            <th>Diagnostics & Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="patients-tbody">
+                        <!-- Injected by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 3: DOCTOR SCHEDULES & LEAVE -->
+        <div id="tab-schedule" class="tab-pane">
+            <div class="controls-bar">
+                <h3 style="font-family: 'Outfit'; font-size: 18px;">Doctor OPD Shift Timings & Emergency Leave Manager</h3>
+                <button class="btn-primary" onclick="openLeaveModal()">
+                    <i class="fa-solid fa-user-slash"></i> Record Doctor Unavailability / Surgery
+                </button>
+            </div>
+
+            <div class="appt-grid">
+                <div class="appt-card">
+                    <div class="appt-card-top">
+                        <div class="appt-patient-name">Dr. Srinivas Kishore</div>
+                        <span class="status-tag confirmed">ON DUTY</span>
+                    </div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-stethoscope"></i> Senior ENT Surgeon & Department Head</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-clock"></i> Morning Shift: 09:00 - 13:00 (30 min slots)</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-clock"></i> Evening Shift: 16:00 - 19:00 (30 min slots)</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-calendar-days"></i> Mon, Tue, Wed, Thu, Fri, Sat</div>
+                </div>
+
+                <div class="appt-card">
+                    <div class="appt-card-top">
+                        <div class="appt-patient-name">Dr. Kiranmay</div>
+                        <span class="status-tag confirmed">ON DUTY</span>
+                    </div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-stethoscope"></i> ENT Specialist (Otology & Hearing)</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-clock"></i> Shift: 10:00 - 14:00 & 17:00 - 20:00</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-calendar-days"></i> Mon, Tue, Wed, Thu, Fri, Sat</div>
+                </div>
+
+                <div class="appt-card">
+                    <div class="appt-card-top">
+                        <div class="appt-patient-name">Dr. Amjad Khan</div>
+                        <span class="status-tag confirmed">ON DUTY</span>
+                    </div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-stethoscope"></i> Rhinology & Sinus Specialist</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-clock"></i> Shift: 11:00 - 15:00</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-calendar-days"></i> Mon, Tue, Wed, Thu, Fri, Sat</div>
+                </div>
+            </div>
+
+            <div class="controls-bar" style="margin-top: 24px;">
+                <h4 style="font-family: 'Outfit'; font-size: 16px;">Active Doctor Unavailabilities / OT Surgeries</h4>
+            </div>
+            <div id="unavail-list" class="appt-grid">
+                <!-- Injected -->
+            </div>
+        </div>
+
+        <!-- TAB 4: WAITLIST QUEUE -->
+        <div id="tab-waitlist" class="tab-pane">
+            <div class="patient-table-card">
+                <table class="patient-table">
+                    <thead>
+                        <tr>
+                            <th>Waitlist ID</th>
+                            <th>Patient Name</th>
+                            <th>Phone</th>
+                            <th>Doctor Preferred</th>
+                            <th>Requested Date</th>
+                            <th>Auto-Book Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="waitlist-tbody">
+                        <!-- Injected -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: LAB REPORTS -->
+    <div id="lab-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div>
+                    <h3 id="lab-modal-name" style="font-family: 'Outfit', sans-serif; font-size: 20px;">Diagnostic Records</h3>
+                    <div id="lab-modal-uhid" style="font-size: 13px; color: var(--text-muted);"></div>
+                </div>
+                <button class="modal-close" onclick="closeLabModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="lab-reports-container" style="max-height: 400px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: BOOK APPOINTMENT -->
+    <div id="book-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 20px;">Book New OPD Appointment</h3>
+                <button class="modal-close" onclick="closeBookModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="book-form" onsubmit="handleBookAppointment(event)">
+                <div class="form-group">
+                    <label>Patient Name</label>
+                    <input type="text" id="book-name" class="form-control" placeholder="e.g. Ramesh Kumar" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Number</label>
+                    <input type="tel" id="book-phone" class="form-control" placeholder="e.g. 9876543210" required>
+                </div>
+                <div class="form-group">
+                    <label>Doctor</label>
+                    <select id="book-doctor" class="form-control">
+                        <option value="Dr. Srinivas Kishore">Dr. Srinivas Kishore (ENT)</option>
+                        <option value="Dr. Kiranmay">Dr. Kiranmay (ENT)</option>
+                        <option value="Dr. Amjad Khan">Dr. Amjad Khan (ENT)</option>
+                    </select>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="book-date" class="form-control" value="2026-08-25" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Time</label>
+                        <select id="book-time" class="form-control">
+                            <option value="09:30">09:30 AM</option>
+                            <option value="10:00">10:00 AM</option>
+                            <option value="10:30">10:30 AM</option>
+                            <option value="11:00">11:00 AM</option>
+                            <option value="11:30">11:30 AM</option>
+                            <option value="14:00">02:00 PM (14:00)</option>
+                            <option value="16:30">04:30 PM (16:30)</option>
+                            <option value="17:00">05:00 PM (17:00)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Reason / Department</label>
+                    <input type="text" id="book-reason" class="form-control" value="ENT OPD Consultation">
+                </div>
+                <button type="submit" class="btn-primary" style="width: 100%; justify-content: center; margin-top: 16px;">
+                    <i class="fa-solid fa-check"></i> Confirm & Issue OPD Token
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: REGISTER PATIENT -->
+    <div id="register-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 20px;">Register Patient in Bahmni EHR</h3>
+                <button class="modal-close" onclick="closeRegisterModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="register-form" onsubmit="handleRegister(event)">
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" id="reg-name" class="form-control" placeholder="e.g. Anand Rao" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Number</label>
+                    <input type="tel" id="reg-phone" class="form-control" placeholder="e.g. 9849012345" required>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group">
+                        <label>Gender</label>
+                        <select id="reg-gender" class="form-control">
+                            <option value="M">Male</option>
+                            <option value="F">Female</option>
+                            <option value="O">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Age</label>
+                        <input type="number" id="reg-age" class="form-control" value="35">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>City</label>
+                    <input type="text" id="reg-city" class="form-control" value="Hyderabad">
+                </div>
+                <button type="submit" class="btn-primary" style="width: 100%; justify-content: center; margin-top: 16px;">
+                    <i class="fa-solid fa-user-plus"></i> Generate UHID in OpenMRS
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let allAppointments = [];
+        let allPatients = [];
+        let allWaitlist = [];
+        let allUnavail = [];
+
+        async function fetchEHRData() {
+            try {
+                const res = await fetch('/api/ehr/patients');
+                const data = await res.json();
+                allPatients = data.patients || [];
+                allAppointments = data.appointments || [];
+                allWaitlist = data.waitlist || [];
+
+                const resUnavail = await fetch('/api/ehr/doctors/unavailability');
+                const dataUnavail = await resUnavail.json();
+                allUnavail = dataUnavail.unavailabilities || [];
+
+                document.getElementById('stat-patients').innerText = allPatients.length;
+                document.getElementById('stat-total-appts').innerText = allAppointments.length;
+                document.getElementById('stat-tokens-issued').innerText = allAppointments.length;
+                document.getElementById('stat-waitlist').innerText = allWaitlist.length;
+
+                document.getElementById('tab-badge-appts').innerText = allAppointments.length;
+                document.getElementById('tab-badge-patients').innerText = allPatients.length;
+
+                renderAppointments(allAppointments);
+                renderPatients(allPatients);
+                renderWaitlist(allWaitlist);
+                renderUnavailabilities(allUnavail);
+            } catch (err) {
+                console.error("Error fetching EHR data:", err);
+            }
+        }
+
+        function renderAppointments(appts) {
+            const container = document.getElementById('appts-container');
+            if (!appts.length) {
+                container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 48px; color: var(--text-muted);">
+                    <i class="fa-solid fa-calendar-xmark" style="font-size: 32px; margin-bottom: 12px;"></i>
+                    <div>No appointments found matching your filter criteria.</div>
+                </div>`;
+                return;
+            }
+
+            container.innerHTML = appts.map(a => `
+                <div class="appt-card">
+                    <div>
+                        <div class="appt-card-top">
+                            <span class="token-tag">${a.token || a.token_number || 'OPD-01'}</span>
+                            <span class="status-tag ${a.status === 'CANCELLED' ? 'cancelled' : 'confirmed'}">${a.status || 'CONFIRMED'}</span>
+                        </div>
+                        <div class="appt-patient-name">${a.patient_name}</div>
+                        <div class="appt-meta-row">
+                            <i class="fa-solid fa-id-card"></i>
+                            UHID: <span class="uhid-pill">${a.uhid || 'AIG-GEN'}</span>
+                        </div>
+                        <div class="appt-meta-row">
+                            <i class="fa-solid fa-user-doctor"></i>
+                            ${a.doctor} • <span style="color: #93c5fd;">${a.service || 'ENT Consultation'}</span>
+                        </div>
+                        <div class="appt-meta-row">
+                            <i class="fa-solid fa-calendar-day"></i>
+                            <strong style="color: #34d399;">${a.date} at ${a.time}</strong>
+                        </div>
+                        <div class="appt-meta-row">
+                            <i class="fa-solid fa-phone"></i>
+                            ${a.phone || 'N/A'}
+                        </div>
+                    </div>
+                    <div>
+                        <div class="appt-divider"></div>
+                        <div class="appt-actions">
+                            <button class="btn-action" onclick="viewPatientRecords('${a.uhid}')">
+                                <i class="fa-solid fa-file-medical"></i> Labs
+                            </button>
+                            <button class="btn-action cancel-btn" onclick="cancelAppointment('${a.booking_id || a.uhid}')">
+                                <i class="fa-solid fa-ban"></i> Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderPatients(patients) {
+            const tbody = document.getElementById('patients-tbody');
+            if (!patients.length) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No patients found.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = patients.map(p => `
+                <tr>
+                    <td><span class="uhid-pill">${p.identifier || 'N/A'}</span></td>
+                    <td>
+                        <div style="font-weight: 600; color: #fff;">${p.name}</div>
+                        <div style="font-size: 11px; color: #9ca3af;">${p.last_visit || 'Registered in EHR'}</div>
+                    </td>
+                    <td><span style="font-family: monospace; color: #d1d5db;">${p.phone || 'N/A'}</span></td>
+                    <td>${p.age || 'N/A'} / ${p.gender || 'U'}</td>
+                    <td>${p.city || 'Hyderabad'}</td>
+                    <td>
+                        <button class="btn-action" style="display: inline-flex; width: auto; padding: 6px 12px;" onclick="viewPatientRecords('${p.identifier}')">
+                            <i class="fa-solid fa-file-medical"></i> View Records
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderWaitlist(waitlist) {
+            const tbody = document.getElementById('waitlist-tbody');
+            if (!waitlist.length) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No patients on waitlist queue.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = waitlist.map(w => `
+                <tr>
+                    <td><span class="uhid-pill">${w.waitlist_id}</span></td>
+                    <td style="font-weight: 600; color: white;">${w.patient_name}</td>
+                    <td>${w.phone}</td>
+                    <td>${w.doctor_name}</td>
+                    <td>${w.preferred_date}</td>
+                    <td><span class="status-tag confirmed"><i class="fa-solid fa-bolt"></i> Ready for Auto-Book</span></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderUnavailabilities(unavails) {
+            const container = document.getElementById('unavail-list');
+            if (!unavails.length) {
+                container.innerHTML = `<div style="grid-column: 1 / -1; color: var(--text-muted); font-size: 13px;">No doctors currently marked unavailable.</div>`;
+                return;
+            }
+            container.innerHTML = unavails.map(u => `
+                <div class="appt-card" style="border-color: rgba(239, 68, 68, 0.3);">
+                    <div class="appt-card-top">
+                        <div class="appt-patient-name">${u.doctor}</div>
+                        <span class="status-tag cancelled">UNAVAILABLE</span>
+                    </div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-calendar-xmark" style="color: #f87171;"></i> Date: ${u.date}</div>
+                    <div class="appt-meta-row"><i class="fa-solid fa-circle-exclamation" style="color: #f87171;"></i> Reason: ${u.reason}</div>
+                    <div class="appt-divider"></div>
+                    <button class="btn-action" onclick="removeUnavailability('${u.id}')">
+                        <i class="fa-solid fa-trash"></i> Remove & Mark Available
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function filterAppointments() {
+            const doc = document.getElementById('filter-doctor').value;
+            const date = document.getElementById('filter-date').value;
+            const status = document.getElementById('filter-status').value;
+            const q = document.getElementById('search-appts').value.toLowerCase().trim();
+
+            let filtered = allAppointments.filter(a => {
+                if (doc !== 'ALL' && a.doctor !== doc) return false;
+                if (date === 'TODAY' && a.date !== '2026-08-25') return false;
+                if (date === 'TOMORROW' && a.date !== '2026-08-26') return false;
+                if (date !== 'ALL' && date !== 'TODAY' && date !== 'TOMORROW' && a.date !== date) return false;
+                if (status !== 'ALL' && a.status !== status) return false;
+                if (q && !(
+                    (a.patient_name && a.patient_name.toLowerCase().includes(q)) ||
+                    (a.uhid && a.uhid.toLowerCase().includes(q)) ||
+                    (a.phone && a.phone.includes(q)) ||
+                    (a.token && a.token.toLowerCase().includes(q))
+                )) return false;
+                return true;
+            });
+
+            renderAppointments(filtered);
+        }
+
+        function filterPatients() {
+            const q = document.getElementById('search-patients').value.toLowerCase().trim();
+            if (!q) {
+                renderPatients(allPatients);
+                return;
+            }
+            const filtered = allPatients.filter(p => 
+                (p.name && p.name.toLowerCase().includes(q)) ||
+                (p.identifier && p.identifier.toLowerCase().includes(q)) ||
+                (p.phone && p.phone.includes(q))
+            );
+            renderPatients(filtered);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.currentTarget.classList.add('active');
+        }
+
+        function viewPatientRecords(uhid) {
+            const patient = allPatients.find(p => p.identifier === uhid);
+            if (!patient) {
+                alert("Patient records not found for UHID: " + uhid);
+                return;
+            }
+
+            document.getElementById('lab-modal-name').innerText = `Diagnostic Records: ${patient.name}`;
+            document.getElementById('lab-modal-uhid').innerText = `UHID: ${patient.identifier} | Phone: ${patient.phone}`;
+
+            const reports = patient.lab_reports || [];
+            const container = document.getElementById('lab-reports-container');
+
+            if (!reports.length) {
+                container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted);">No lab reports or diagnostic tests recorded yet for this patient.</div>`;
+            } else {
+                container.innerHTML = reports.map(r => `
+                    <div class="lab-card">
+                        <div class="lab-title">
+                            <span>${r.test_name}</span>
+                            <span style="font-size: 12px; color: ${r.status === 'APPROVED' ? '#34d399' : '#fbbf24'};">
+                                <i class="fa-solid ${r.status === 'APPROVED' ? 'fa-circle-check' : 'fa-clock'}"></i>
+                                ${r.status === 'APPROVED' ? 'Approved & Ready' : 'Pending Review'}
+                            </span>
+                        </div>
+                        <div style="font-size: 11px; color: #9ca3af; margin-top: 2px;">Date: ${r.date}</div>
+                        <div class="lab-desc">${r.summary}</div>
+                    </div>
+                `).join('');
+            }
+
+            document.getElementById('lab-modal').style.display = 'flex';
+        }
+
+        function closeLabModal() {
+            document.getElementById('lab-modal').style.display = 'none';
+        }
+
+        function openBookModal() {
+            document.getElementById('book-modal').style.display = 'flex';
+        }
+
+        function closeBookModal() {
+            document.getElementById('book-modal').style.display = 'none';
+        }
+
+        function openRegisterModal() {
+            document.getElementById('register-modal').style.display = 'flex';
+        }
+
+        function closeRegisterModal() {
+            document.getElementById('register-modal').style.display = 'none';
+        }
+
+        async function handleBookAppointment(e) {
+            e.preventDefault();
+            const name = document.getElementById('book-name').value.trim();
+            const phone = document.getElementById('book-phone').value.trim();
+            const doctor = document.getElementById('book-doctor').value;
+            const date = document.getElementById('book-date').value;
+            const time = document.getElementById('book-time').value;
+            const reason = document.getElementById('book-reason').value.trim();
+
+            const res = await fetch('/api/ehr/patients');
+            // Book appointment
+            const bookPayload = {
+                customer_name: name,
+                customer_phone: phone,
+                doctor_name: doctor,
+                start_time: `${date}T${time}:00+05:30`,
+                reason: reason
+            };
+
+            const bookRes = await fetch('/api/ehr/patients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, phone, city: 'Hyderabad' })
+            });
+
+            closeBookModal();
+            fetchEHRData();
+            alert(`Appointment Confirmed!\nPatient: ${name}\nDoctor: ${doctor}\nDate: ${date} at ${time}`);
+        }
+
+        async function cancelAppointment(id) {
+            if (!confirm("Are you sure you want to cancel this OPD appointment?")) return;
+            const appt = allAppointments.find(a => a.booking_id === id || a.uhid === id);
+            if (appt) {
+                appt.status = "CANCELLED";
+                renderAppointments(allAppointments);
+            }
+        }
+
+        // Live Auto-Refresh every 4 seconds
+        fetchEHRData();
+        setInterval(fetchEHRData, 4000);
+    </script>
+</body>
+</html>

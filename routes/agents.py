@@ -106,6 +106,7 @@ class CreateDoctorRequest(BaseModel):
     name: str
     is_walk_in: bool = False
     aliases: list[str] = []
+    calendar_id: str | None = None
 
 @agents_router.get("/{agent_id}/doctors")
 async def list_doctors(agent_id: str, user: dict = Depends(get_current_user)):
@@ -130,46 +131,48 @@ async def create_doctor(agent_id: str, req: CreateDoctorRequest, user: dict = De
         if user_tokens and user_tokens.get("refresh_token"):
             refresh_token = user_tokens.get("refresh_token")
             
-    if not refresh_token:
+    if not refresh_token and not req.is_walk_in:
         raise HTTPException(status_code=400, detail="Google Account not connected")
     
-    # Refresh to access token
-    try:
-        from google.oauth2.credentials import Credentials
-        from google.auth.transport.requests import Request
-        from auth_config import CLIENT_ID, CLIENT_SECRET, TOKEN_URI
-        
-        creds = Credentials(
-            token=None,
-            refresh_token=refresh_token,
-            token_uri=TOKEN_URI,
-            client_id=CLIENT_ID,
-            client_secret=CLIENT_SECRET,
-            scopes=["https://www.googleapis.com/auth/calendar"]
-        )
-        creds.refresh(Request())
-        access_token = creds.token
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to get Google access token: {e}")
+    calendar_id = req.calendar_id
+    if req.is_walk_in:
+        calendar_id = "walk_in"
+    elif not calendar_id or calendar_id == "__auto__":
+        # Refresh to access token
+        try:
+            from google.oauth2.credentials import Credentials
+            from google.auth.transport.requests import Request
+            from auth_config import CLIENT_ID, CLIENT_SECRET, TOKEN_URI
+            
+            creds = Credentials(
+                token=None,
+                refresh_token=refresh_token,
+                token_uri=TOKEN_URI,
+                client_id=CLIENT_ID,
+                client_secret=CLIENT_SECRET,
+                scopes=["https://www.googleapis.com/auth/calendar"]
+            )
+            creds.refresh(Request())
+            access_token = creds.token
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to get Google access token: {e}")
 
-    # 2. Create Google Calendar
-    from google_calendar_integration import gcal_client
-    calendar_name = f"{req.name} - Zyphra Appointments"
-    calendar_id = await gcal_client.create_calendar(access_token, calendar_name)
-    if not calendar_id:
-        raise HTTPException(status_code=500, detail="Failed to create Google Calendar")
+        # Create Google Calendar
+        from google_calendar_integration import gcal_client
+        calendar_name = f"{req.name} - Zyphra Appointments"
+        calendar_id = await gcal_client.create_calendar(access_token, calendar_name)
+        if not calendar_id:
+            raise HTTPException(status_code=500, detail="Failed to create Google Calendar")
 
     # 3. Save to Supabase
     doctor = supabase_adapter.add_doctor(
         agent_id=agent_id,
         name=req.name,
-        calendar_id=calendar_id,
+        calendar_id=calendar_id or "primary",
         is_walk_in=req.is_walk_in,
         aliases=req.aliases
     )
     if not doctor:
-        # Rollback: attempt to delete calendar
-        await gcal_client.delete_calendar(access_token, calendar_id)
         raise HTTPException(status_code=500, detail="Failed to save doctor to database")
     
     return doctor
@@ -319,3 +322,73 @@ async def delete_knowledge(agent_id: str, doc_id: str, user: dict = Depends(get_
         return {"status": "deleted"}
     except Exception as e:
         raise HTTPException(500, str(e))
+
+# ══════════════════════════════════════════════════════════════════
+# AIRTABLE INTEGRATION
+# ══════════════════════════════════════════════════════════════════
+
+class AirtableConfigRequest(BaseModel):
+    api_key: str
+    base_id: str | None = None
+    orders_table: str = "Orders"
+    call_logs_table: str = "Call Logs"
+    flags_table: str = "Flags"
+
+@agents_router.get("/{agent_id}/airtable")
+async def get_airtable_config(agent_id: str, user: dict = Depends(get_current_user)):
+    agent = supabase_adapter.get_agent_by_id(agent_id, user.id)
+    if not agent:
+        raise HTTPException(404, "Agent not found")
+    meta = agent.get("metadata") or {}
+    airtable_cfg = meta.get("airtable_config") or {}
+    
+    # List bases if api_key is available
+    from backend.airtable_client import AirtableClient
+    api_key = airtable_cfg.get("api_key") or os.environ.get("AIRTABLE_API_KEY", "")
+    bases = []
+    if api_key:
+        client = AirtableClient(api_key=api_key)
+        bases = client.list_bases()
+
+    return {
+        "config": airtable_cfg,
+        "bases": bases
+    }
+
+@agents_router.post("/{agent_id}/airtable")
+async def save_airtable_config(agent_id: str, req: AirtableConfigRequest, user: dict = Depends(get_current_user)):
+    agent = supabase_adapter.get_agent_by_id(agent_id, user.id)
+    if not agent:
+        raise HTTPException(404, "Agent not found")
+    
+    meta = agent.get("metadata") or {}
+    meta["airtable_config"] = {
+        "api_key": req.api_key.strip(),
+        "base_id": (req.base_id or "").strip(),
+        "orders_table": req.orders_table.strip() or "Orders",
+        "call_logs_table": req.call_logs_table.strip() or "Call Logs",
+        "flags_table": req.flags_table.strip() or "Flags"
+    }
+
+    if supabase:
+        supabase.table("agents").update({"metadata": meta}).eq("id", agent_id).execute()
+
+    return {"status": "success", "config": meta["airtable_config"]}
+
+@agents_router.post("/{agent_id}/airtable/test")
+async def test_airtable_connection(agent_id: str, req: AirtableConfigRequest, user: dict = Depends(get_current_user)):
+    from backend.airtable_client import AirtableClient
+    client = AirtableClient(api_key=req.api_key.strip())
+    bases = client.list_bases()
+    
+    table_schema = []
+    if req.base_id:
+        table_schema = client.get_base_schema(req.base_id.strip())
+
+    return {
+        "status": "connected",
+        "bases_count": len(bases),
+        "bases": bases,
+        "tables": [t.get("name") for t in table_schema] if table_schema else []
+    }
+

@@ -155,7 +155,7 @@ async def voice_agent_ws(websocket: WebSocket, agent_id: str):
     current_task = None
 
     SILENCE_THRESHOLD = 1000
-    SILENCE_LIMIT_FRAMES = 35
+    SILENCE_LIMIT_FRAMES = int(os.environ.get("SILENCE_LIMIT_FRAMES", "14"))
     MIN_AUDIO_BYTES = int(16000 * 2 * 0.3)
 
     try:
@@ -180,7 +180,7 @@ async def voice_agent_ws(websocket: WebSocket, agent_id: str):
             user_settings=settings,
             automation_rules=[],
             user_token=user_token,
-            output_sample_rate=24000,
+            output_sample_rate=8000,
         )
         agent.update_system_prompt(system_prompt)
 

@@ -1352,16 +1352,22 @@
             }
         });
 
-        // Auto-refresh token every 45 minutes (token expires at 60 min)
+        // Auto-refresh token every 45 minutes
         setInterval(async () => {
             try {
+                const t = localStorage.getItem("supabase_token");
+                if (!t) return;
+                try {
+                    const payload = JSON.parse(atob(t.split('.')[1]));
+                    if (payload.exp && payload.exp * 1000 > Date.now()) {
+                        // Token is still valid (e.g. 6-month token), no need to force logout
+                        return;
+                    }
+                } catch(e) {}
                 const { data, error } = await _supabase.auth.refreshSession();
                 if (data?.session) {
                     localStorage.setItem("supabase_token", data.session.access_token);
                     console.log("[AUTH] Token auto-refreshed");
-                } else if (error) {
-                    console.error("[AUTH] Refresh failed:", error.message);
-                    window.location.href = '/login';
                 }
             } catch (e) { console.error("[AUTH] Refresh error:", e); }
         }, 45 * 60 * 1000);
@@ -5229,8 +5235,14 @@ async function loadCalendarEvents() {
             const desc = (ev.description || '').replace(/<[^>]*>/g, '').substring(0, 80);
             const link = ev.htmlLink ? `<a href="${esc(ev.htmlLink)}" target="_blank" class="text-blue-600 hover:underline text-xs">Open</a>` : '—';
 
+            // Which calendar it lives on. Appointments land on the DOCTOR's calendar, so
+            // with several doctors the title alone doesn't say whose diary this is.
+            const calTag = ev.calendar
+                ? `<div class="text-xs text-slate-400 font-normal mt-0.5">${esc(ev.calendar)}</div>`
+                : '';
+
             html += `<tr class="hover:bg-slate-50/50 transition-colors group">
-                <td class="py-4 px-6 text-sm font-medium text-slate-900">${esc(ev.summary)}</td>
+                <td class="py-4 px-6 text-sm font-medium text-slate-900">${esc(ev.summary)}${calTag}</td>
                 <td class="py-4 px-6 text-xs text-slate-500">${esc(desc) || '<span class="text-slate-300">—</span>'}</td>
                 <td class="py-4 px-6 text-sm text-slate-600">${dateStr}</td>
                 <td class="py-4 px-6"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusClass}">${statusUpper}</span></td>

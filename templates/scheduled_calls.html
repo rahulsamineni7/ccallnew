@@ -3,53 +3,54 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scheduled Calls — Zyphra Labs</title>
+    <title>Follow-ups — AIG Hospital ENT Dept</title>
     <link rel="icon" type="image/png" href="/assets/Gemini_Generated_Image_-removebg-preview.png">
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         body { font-family: 'Inter', sans-serif; }
-        .tab-btn.active { background:#111827; color:#fff; }
-        .row-hover:hover { background:#fafafa; }
+        .tab-btn.active { background:#0f172a; color:#fff; }
+        .chip-btn.active { background:#0f172a; color:#fff; border-color:#0f172a; }
+        .modal-backdrop { background:rgba(15,23,42,0.6); backdrop-filter:blur(2px); }
         .reason-booking_created { color:#065f46; background:#d1fae5; }
         .reason-no_show         { color:#92400e; background:#fef3c7; }
         .reason-cancellation    { color:#6b7280; background:#f3f4f6; }
         .reason-manual          { color:#1e40af; background:#dbeafe; }
-        .reason-custom          { color:#1e40af; background:#dbeafe; }
-        .status-pending  { color:#92400e; background:#fef3c7; }
-        .status-dialing  { color:#1e40af; background:#dbeafe; }
-        .status-dialed   { color:#065f46; background:#d1fae5; }
-        .status-cancelled{ color:#6b7280; background:#f3f4f6; }
-        .status-failed   { color:#991b1b; background:#fee2e2; }
-        .status-running  { color:#1e40af; background:#dbeafe; }
-        .status-completed{ color:#065f46; background:#d1fae5; }
-        .status-scheduled{ color:#1e40af; background:#dbeafe; }
-        .status-dismissed{ color:#6b7280; background:#f3f4f6; }
-        .modal-backdrop { background:rgba(0,0,0,0.5); }
+        .status-pending   { color:#b45309; background:#fef3c7; border:1px solid #fde68a; }
+        .status-scheduled { color:#1d4ed8; background:#dbeafe; border:1px solid #bfdbfe; }
+        .status-dialing   { color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; }
+        .status-dialed    { color:#047857; background:#d1fae5; border:1px solid #a7f3d0; }
+        .status-completed { color:#047857; background:#d1fae5; border:1px solid #a7f3d0; }
+        .status-failed    { color:#b91c1c; background:#fee2e2; border:1px solid #fecaca; }
+        .status-dismissed { color:#4b5563; background:#f3f4f6; border:1px solid #e5e7eb; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
     </style>
     <script>
         (function() {
             const t = localStorage.getItem('supabase_token');
             if (!t) { window.location.href = '/login'; return; }
         })();
+
         function esc(str){if(str==null)return '';const d=document.createElement('div');d.textContent=String(str);return d.innerHTML;}
-        const _toastRecent = new Map();   // key=text → last-shown timestamp; suppresses spam
+        const _toastRecent = new Map();
         function showToast(m,t='info',d=3500){
             const key = t+'|'+m;
             const now = Date.now();
             const last = _toastRecent.get(key) || 0;
-            if (now - last < 4000) return;   // same toast within 4s → drop
+            if (now - last < 4000) return;
             _toastRecent.set(key, now);
             const c=document.getElementById('toast-container')||(()=>{const c=document.createElement('div');c.id='toast-container';c.className='fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm';document.body.appendChild(c);return c;})();
-            const colors={success:'bg-green-600',error:'bg-red-600',warning:'bg-yellow-500',info:'bg-gray-800'};
+            const colors={success:'bg-emerald-600',error:'bg-red-600',warning:'bg-amber-600',info:'bg-slate-800'};
             const icons={success:'fa-check-circle',error:'fa-circle-xmark',warning:'fa-triangle-exclamation',info:'fa-circle-info'};
-            const toast=document.createElement('div');toast.className=`${colors[t]||colors.info} text-white px-4 py-3 rounded-lg shadow-lg text-sm flex items-center gap-2 transform translate-x-full transition-transform duration-300`;
-            toast.innerHTML=`<i class="fa-solid ${icons[t]||icons.info} text-white/80"></i><span class="flex-1">${esc(m)}</span>`;
+            const toast=document.createElement('div');toast.className=`${colors[t]||colors.info} text-white px-4 py-3 rounded-xl shadow-xl text-xs font-medium flex items-center gap-2.5 transform translate-x-full transition-transform duration-300 border border-white/10`;
+            toast.innerHTML=`<i class="fa-solid ${icons[t]||icons.info} text-white/90 text-sm"></i><span class="flex-1">${esc(m)}</span>`;
             c.appendChild(toast);requestAnimationFrame(()=>toast.classList.remove('translate-x-full'));
             setTimeout(()=>{toast.classList.add('translate-x-full');setTimeout(()=>toast.remove(),300);},d);
         }
-        const _silentEndpoints = ['/api/follow_ups','/api/scheduled_call_campaigns'];  // missing-table noise
+
         async function api(path, opts={}) {
             const token = localStorage.getItem('supabase_token');
             const headers = {'Content-Type':'application/json', 'Authorization': 'Bearer '+token, ...(opts.headers||{})};
@@ -64,13 +65,12 @@
             if (!res.ok) {
                 let msg = res.statusText;
                 try { const j = await res.json(); msg = j.detail || msg; } catch(e) {}
-                const silent = _silentEndpoints.some(p => path.startsWith(p));
-                if (!silent) showToast(msg, 'error');
-                else console.warn('[api]', path, res.status, msg);
+                showToast(msg, 'error');
                 return null;
             }
             return await res.json();
         }
+
         function fmtTime(iso){
             if (!iso) return '—';
             const d = new Date(iso);
@@ -89,104 +89,252 @@
             if (absMin < 60) rel = ` (${Math.round(absMin)}m ${diffMs>=0?'from now':'ago'})`;
             return `${prefix} ${time12}${rel}`;
         }
-        function todayISO() {
-            const d = new Date();
-            return d.toISOString().slice(0,10);
+
+        function getInitials(name) {
+            if (!name) return 'PT';
+            const parts = name.trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0,2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function formatPhone(phone) {
+            if (!phone) return '—';
+            let clean = String(phone).replace(/\D/g, '');
+            if (clean.length === 10) return `+91 ${clean.slice(0,5)} ${clean.slice(5)}`;
+            if (clean.length === 12 && clean.startsWith('91')) return `+91 ${clean.slice(2,7)} ${clean.slice(7)}`;
+            return String(phone);
         }
     </script>
 </head>
-<body class="bg-[#B8B5B2] min-h-screen p-2 flex flex-col gap-2">
+<body class="bg-[#F1F3F5] text-slate-800 min-h-screen p-3 flex flex-col gap-2.5 custom-scrollbar">
 
-    <!-- Top Bar -->
-    <header class="bg-white rounded-[16px] shrink-0">
-        <div class="px-4 py-3 flex items-center justify-between">
+    <!-- Top Navigation Header -->
+    <header class="bg-white rounded-2xl shrink-0 shadow-sm border border-slate-200/80">
+        <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-                <button onclick="window.location.href='/agents'" class="text-gray-400 hover:text-gray-700 text-sm flex items-center gap-1">
+                <button onclick="window.location.href='/agents'" class="text-slate-400 hover:text-slate-800 text-sm flex items-center gap-1.5 transition">
                     <i class="fa-solid fa-arrow-left text-xs"></i>
+                    <span class="text-xs font-semibold">Agents</span>
                 </button>
-                <span class="text-sm text-gray-300">|</span>
-                <i class="fa-solid fa-calendar-check text-gray-400 text-xs"></i>
-                <span class="text-sm font-medium text-gray-900">Scheduled Calls</span>
+                <span class="text-slate-200">|</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        AIG Hospital · Hyderabad · ENT Dept.
+                    </span>
+                    <span id="current-day-badge" class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+                        Fri, 25 Sept
+                    </span>
+                </div>
             </div>
-            <div class="flex items-center gap-2">
-                <button onclick="loadCurrentTab()" class="text-gray-500 hover:text-gray-800 text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-100">
-                    <i class="fa-solid fa-rotate-right text-[10px]"></i> Refresh
+            <div class="flex items-center gap-2.5">
+                <button onclick="loadCurrentTab()" class="text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition shadow-sm">
+                    <i class="fa-solid fa-rotate-right text-[11px]"></i> Refresh
                 </button>
-                <!-- Run button — only shows on Inbox tab when leads selected -->
                 <button id="run-btn" onclick="openRunModal()" disabled
-                    class="bg-black text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition flex items-center gap-1.5 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed">
+                    class="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">
                     <i class="fa-solid fa-play text-[10px]"></i>
-                    <span id="run-btn-text">Run</span>
+                    <span id="run-btn-text">Run Calls</span>
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- Tabs + Content -->
-    <div class="flex-1 bg-white rounded-[16px] flex flex-col overflow-hidden">
+    <!-- Main Content Container -->
+    <div class="flex-1 bg-white rounded-2xl flex flex-col overflow-hidden shadow-sm border border-slate-200/80">
 
-        <!-- Tab strip -->
-        <div class="border-b border-gray-200 px-4 flex items-center gap-1 shrink-0">
-            <button id="tab-inbox" onclick="switchTab('inbox')" class="tab-btn active px-4 py-2.5 text-sm rounded-t-lg">
-                <i class="fa-solid fa-inbox mr-1.5 text-xs"></i>Follow-up Inbox
-                <span id="inbox-count" class="ml-1.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full"></span>
-            </button>
-            <button id="tab-campaigns" onclick="switchTab('campaigns')" class="tab-btn px-4 py-2.5 text-sm rounded-t-lg text-gray-600 hover:bg-gray-50">
-                <i class="fa-solid fa-bullhorn mr-1.5 text-xs"></i>Campaigns
-            </button>
-            <button id="tab-upcoming" onclick="switchTab('upcoming')" class="tab-btn px-4 py-2.5 text-sm rounded-t-lg text-gray-600 hover:bg-gray-50">
-                <i class="fa-solid fa-clock mr-1.5 text-xs"></i>Upcoming
-            </button>
-            <button id="tab-templates" onclick="switchTab('templates')" class="tab-btn px-4 py-2.5 text-sm rounded-t-lg text-gray-600 hover:bg-gray-50">
-                <i class="fa-solid fa-file-lines mr-1.5 text-xs"></i>Templates
-            </button>
+        <!-- Top Title Bar -->
+        <div class="px-6 pt-5 pb-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h1 class="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                        Follow-ups
+                    </h1>
+                    <p class="text-xs text-slate-500 mt-0.5 font-medium">Patients due for a check-in call, based on the follow-up date set at their visit.</p>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                    <button id="tab-inbox" onclick="switchTab('inbox')" class="tab-btn active px-3.5 py-1.5 text-xs font-bold rounded-lg transition">
+                        <i class="fa-solid fa-user-clock mr-1 text-[11px]"></i>Queue
+                    </button>
+                    <button id="tab-campaigns" onclick="switchTab('campaigns')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        <i class="fa-solid fa-bullhorn mr-1 text-[11px]"></i>Campaigns
+                    </button>
+                    <button id="tab-upcoming" onclick="switchTab('upcoming')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        <i class="fa-solid fa-clock mr-1 text-[11px]"></i>Upcoming
+                    </button>
+                    <button id="tab-templates" onclick="switchTab('templates')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        <i class="fa-solid fa-sliders mr-1 text-[11px]"></i>Templates
+                    </button>
+                </div>
+            </div>
         </div>
 
-        <!-- Panel: Inbox -->
-        <div id="panel-inbox" class="flex-1 overflow-y-auto p-4">
-            <div class="flex items-center gap-3 mb-4 flex-wrap">
-                <div class="flex items-center gap-2">
-                    <label class="text-xs text-gray-500">Appointment date</label>
-                    <input id="inbox-date" type="date" onchange="loadInbox()" class="border border-gray-200 rounded-lg text-xs px-3 py-1.5">
+        <!-- Panel: Inbox / Queue -->
+        <div id="panel-inbox" class="flex-1 overflow-y-auto px-6 pb-6 flex flex-col custom-scrollbar space-y-6">
+
+            <!-- ======================================================== -->
+            <!-- SECTION 1: Appointments                                  -->
+            <!-- ======================================================== -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden shrink-0 mt-3">
+                <!-- Section Header & Filters Bar -->
+                <div class="p-4 bg-slate-50/70 border-b border-slate-100">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm border border-blue-200/80 shadow-xs">
+                                <i class="fa-solid fa-calendar-check"></i>
+                            </span>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h2 class="text-sm font-bold text-slate-900">Appointments</h2>
+                                </div>
+                                <p class="text-[11px] text-slate-500 font-medium">Select patients with checkboxes below and click <strong>"Run Calls"</strong> to configure prompt, launch AI calls, or send to Walk-ins queue.</p>
+                            </div>
+                        </div>
+
+                        <!-- Action Button: Run Calls -->
+                        <div class="flex items-center gap-2">
+                            <button id="btn-table-run-calls" onclick="openRunModal()" disabled
+                                class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200/60">
+                                <i class="fa-solid fa-play text-[10px]"></i>
+                                <span id="btn-table-run-calls-text">Run Calls</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filter Controls -->
+                    <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Appointment date</label>
+                            <input type="date" id="inbox-date" onchange="loadGoogleSyncedTable()"
+                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Reason</label>
+                            <select id="inbox-reason" onchange="loadGoogleSyncedTable()"
+                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                                <option value="" selected>All</option>
+                                <option value="Bookings">Bookings</option>
+                                <option value="OPD Consultation">Consultation</option>
+                                <option value="No-shows">No-shows</option>
+                                <option value="Cancellations">Cancellations</option>
+                                <option value="manual">Manual</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Status</label>
+                            <select id="inbox-status" onchange="loadGoogleSyncedTable()"
+                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                                <option value="" selected>All Statuses</option>
+                                <option value="pending">Pending (need action)</option>
+                                <option value="scheduled">Scheduled</option>
+                                <option value="dialed">Dialed</option>
+                                <option value="completed">Completed</option>
+                                <option value="failed">Failed</option>
+                                <option value="dismissed">Dismissed</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-1.5 self-end">
+                            <button onclick="clearDateFilter()"
+                                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
+                                Clear date
+                            </button>
+                            <button onclick="loadGoogleSyncedTable()" title="Refresh Appointments"
+                                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
+                                <i class="fa-solid fa-rotate-right mr-1"></i> Refresh
+                            </button>
+                        </div>
+                        <div class="ml-auto text-xs font-bold text-slate-500 self-end" id="inbox-summary">
+                            — leads
+                        </div>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <label class="text-xs text-gray-500">Reason</label>
-                    <select id="inbox-reason" onchange="loadInbox()" class="border border-gray-200 rounded-lg text-xs px-3 py-1.5">
-                        <option value="">All</option>
-                        <option value="booking_created">Bookings</option>
-                        <option value="no_show">No-shows</option>
-                        <option value="cancellation">Cancellations</option>
-                        <option value="manual">Manual</option>
-                    </select>
+
+                <!-- Google Synced Table Container -->
+                <div id="inbox-table" class="overflow-x-auto">
+                    <!-- Populated dynamically via renderGoogleSyncedTable() -->
                 </div>
-                <div class="flex items-center gap-2">
-                    <label class="text-xs text-gray-500">Status</label>
-                    <select class="border border-gray-200 rounded-lg text-xs px-3 py-1.5" id="inbox-status" onchange="loadInbox()">
-<option value="" selected>All Statuses</option>
-<option value="pending">Pending (need action)</option>
-<option value="scheduled">Scheduled</option>
-<option value="dialed">Dialed</option>
-<option value="completed">Completed</option>
-<option value="failed">Failed</option>
-<option value="dismissed">Dismissed</option>
-</select>
-                </div>
-                <button onclick="document.getElementById('inbox-date').value=''; loadInbox();"
-                    class="text-xs text-gray-500 hover:text-gray-800 px-2 py-1">Clear date</button>
-                <span id="inbox-summary" class="ml-auto text-xs text-gray-400"></span>
             </div>
-            <div id="inbox-table"></div>
+
+            <!-- ======================================================== -->
+            <!-- SECTION 2: Walk-ins & Follow-ups Queue                   -->
+            <!-- ======================================================== -->
+            <div class="space-y-3 pt-2">
+                <!-- Section Header -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm border border-emerald-200/80 shadow-xs">
+                            <i class="fa-solid fa-person-walking"></i>
+                        </span>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h2 class="text-sm font-bold text-slate-900">Walk-ins & Follow-ups Queue</h2>
+                                <span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200">Doctor Outbound Control</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 font-medium">Patients due for check-in. The doctor controls when to click <strong>"Call now"</strong>.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button onclick="openAddWalkinModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl shadow-xs transition">
+                            <i class="fa-solid fa-plus text-[10px]"></i> Add walk-in
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sub-Tabs / Filter Chips -->
+                <div class="pt-1 pb-2 flex items-center gap-2 border-b border-slate-100 flex-wrap shrink-0">
+                    <button onclick="setFilterChip('due_today')" id="chip-due_today"
+                        class="chip-btn active px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border border-slate-900 bg-slate-900 text-white transition shadow-sm">
+                        Due today <span id="count-due_today" class="bg-white/20 text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold">0</span>
+                    </button>
+                    <button onclick="setFilterChip('due_this_week')" id="chip-due_this_week"
+                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        Due this week <span id="count-due_this_week" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
+                    </button>
+                    <button onclick="setFilterChip('scheduled')" id="chip-scheduled"
+                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        Scheduled <span id="count-scheduled" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
+                    </button>
+                    <button onclick="setFilterChip('completed')" id="chip-completed"
+                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        Completed <span id="count-completed" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
+                    </button>
+
+                    <div class="ml-auto flex items-center gap-2">
+                        <button onclick="setFilterChip('all')" id="chip-all"
+                            class="chip-btn px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition">
+                            All <span id="count-all" class="text-slate-500 font-bold ml-1">0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Queue Explainer Banner -->
+                <div class="bg-blue-50/80 border border-blue-100 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-900 leading-relaxed shadow-xs">
+                    <i class="fa-solid fa-circle-info text-blue-500 mt-0.5 text-sm shrink-0"></i>
+                    <div>
+                        <strong class="font-bold text-blue-950">How this queue works:</strong> when staff select patients from the Google-synced table above and click <span class="font-bold text-emerald-900 bg-emerald-100/70 px-1.5 py-0.5 rounded">"+ Add to Walk-ins"</span>, or manually add a walk-in, the patient lands here immediately under <strong>Due today</strong>. Nothing calls out on its own — the doctor or staff chooses when to trigger the call. Click <span class="font-bold text-emerald-900 bg-emerald-100/70 px-1.5 py-0.5 rounded">"Call now"</span> to place the automated AI check-in call; <span class="font-bold text-blue-950 bg-blue-100/70 px-1.5 py-0.5 rounded">"Remind tomorrow"</span> postpones them by one day; <span class="font-bold text-slate-800 bg-slate-200 px-1.5 py-0.5 rounded">"No follow-up needed"</span> dismisses them.
+                    </div>
+                </div>
+
+                <!-- Patient Cards Container -->
+                <div id="inbox-cards-list" class="space-y-2.5 pr-1">
+                    <!-- Loaded dynamically via renderWalkinCards() -->
+                </div>
+            </div>
+
         </div>
 
         <!-- Panel: Campaigns -->
-        <div id="panel-campaigns" class="hidden flex-1 overflow-y-auto p-4">
+        <div id="panel-campaigns" class="hidden flex-1 overflow-y-auto p-6 custom-scrollbar">
             <div id="campaigns-list"></div>
         </div>
 
         <!-- Panel: Upcoming -->
-        <div id="panel-upcoming" class="hidden flex-1 overflow-y-auto p-4">
+        <div id="panel-upcoming" class="hidden flex-1 overflow-y-auto p-6 custom-scrollbar">
             <div class="flex items-center gap-2 mb-4">
-                <select id="upcoming-filter" onchange="loadUpcoming()" class="border border-gray-200 rounded-lg text-xs px-3 py-1.5 text-gray-700">
+                <select id="upcoming-filter" onchange="loadUpcoming()" class="border border-slate-200 rounded-xl text-xs font-medium px-3 py-2 text-slate-700 bg-white">
                     <option value="pending" selected>Pending</option>
                     <option value="dialing">Dialing</option>
                     <option value="dialed">Dialed</option>
@@ -199,52 +347,74 @@
         </div>
 
         <!-- Panel: Templates -->
-        <div id="panel-templates" class="hidden flex-1 overflow-y-auto p-4">
+        <div id="panel-templates" class="hidden flex-1 overflow-y-auto p-6 custom-scrollbar">
             <div id="templates-container"></div>
         </div>
 
     </div>
 
-    <!-- Run Modal -->
+    <!-- Realigned "Call Now" Run Modal / Drawer -->
     <div id="run-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
-      <div class="bg-white rounded-xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+      <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+        
+        <!-- Modal Header -->
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
             <div>
-                <h3 class="text-base font-semibold text-gray-900">Run calls — configure prompt</h3>
-                <p id="run-modal-subtitle" class="text-xs text-gray-500 mt-0.5">—</p>
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-phone-volume text-emerald-600"></i>
+                    Call Now — Configure AI Follow-up
+                </h3>
+                <p id="run-modal-subtitle" class="text-xs text-slate-500 mt-0.5 font-medium">—</p>
             </div>
-            <button onclick="closeRunModal()" class="text-gray-400 hover:text-gray-700"><i class="fa-solid fa-xmark"></i></button>
+            <button onclick="closeRunModal()" class="text-slate-400 hover:text-slate-700 w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 transition">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
         </div>
-        <div class="p-5 overflow-y-auto space-y-4">
-            <div class="grid grid-cols-2 gap-4">
+
+        <!-- Modal Body -->
+        <div class="p-6 overflow-y-auto space-y-4 custom-scrollbar">
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Agent -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Agent</label>
-                    <select id="run-agent" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white"></select>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Agent</label>
+                    <select id="run-agent" class="w-full border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"></select>
                 </div>
+
+                <!-- Mode -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Mode</label>
-                    <select id="run-mode" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white">
-                        <option value="sequential">Sequential (one at a time)</option>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Mode</label>
+                    <select id="run-mode" class="w-full border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+                        <option value="sequential" selected>Sequential (one at a time)</option>
                         <option value="parallel">Parallel (up to 5 at once)</option>
                     </select>
                 </div>
+
+                <!-- When -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">When</label>
-                    <div class="flex items-center gap-2">
-                        <label class="flex items-center gap-1.5 text-xs text-gray-700"><input type="radio" name="run-when" value="now" checked> Now</label>
-                        <label class="flex items-center gap-1.5 text-xs text-gray-700"><input type="radio" name="run-when" value="later"> Schedule</label>
-                        <input id="run-when-at" type="datetime-local" class="border border-gray-200 rounded-lg text-xs px-2 py-1 ml-2" disabled>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">When</label>
+                    <div class="flex items-center gap-3 pt-1">
+                        <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <input type="radio" name="run-when" value="now" checked class="text-emerald-600 focus:ring-emerald-500"> Now
+                        </label>
+                        <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <input type="radio" name="run-when" value="later" class="text-emerald-600 focus:ring-emerald-500"> Schedule
+                        </label>
+                        <input id="run-when-at" type="datetime-local" class="border border-slate-200 rounded-lg text-xs px-2 py-1 ml-auto text-slate-700 disabled:opacity-40" disabled>
                     </div>
                 </div>
+
+                <!-- Campaign name (optional) -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Campaign name (optional)</label>
-                    <input id="run-name" type="text" placeholder="e.g. June 30 reminders" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white">
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Campaign name (optional)</label>
+                    <input id="run-name" type="text" placeholder="e.g. Campaign 26/9/2026 07:23 pm" class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2.5 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
                 </div>
+
+                <!-- Category -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Category (loads premade prompt)</label>
-                    <select id="run-category" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white" onchange="loadCategoryPrompt()">
-                        <option value="">— Custom (write your own) —</option>
-                        <option value="reminder">Appointment Reminder</option>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Category (loads premade prompt)</label>
+                    <select id="run-category" class="w-full border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20" onchange="loadCategoryPrompt()">
+                        <option value="reminder" selected>Appointment Reminder</option>
                         <option value="no_show">No-Show Follow-up</option>
                         <option value="doctor_unavailable">Doctor Cancelled / Unavailable</option>
                         <option value="cancelled">Appointment Cancelled</option>
@@ -253,530 +423,1321 @@
                         <option value="post_surgery">Post-Surgery / Recovery</option>
                         <option value="feedback">Feedback Collection</option>
                         <option value="rating">Rating Request</option>
+                        <option value="">— Custom (write your own) —</option>
                     </select>
                 </div>
+
+                <!-- Prompt language -->
                 <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Prompt language</label>
-                    <select id="run-lang" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white" onchange="loadCategoryPrompt()">
-                        <option value="en">English</option>
+                    <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Prompt language</label>
+                    <select id="run-lang" class="w-full border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20" onchange="loadCategoryPrompt()">
+                        <option value="en" selected>English</option>
                         <option value="te">Telugu</option>
                         <option value="hi">Hindi</option>
                     </select>
                 </div>
             </div>
 
+            <!-- Greeting (spoken first) -->
             <div>
-                <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Greeting (spoken first)</label>
-                <textarea id="run-greeting" rows="3" oninput="updatePreview()"
-                    class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white font-mono"
-                    placeholder="{patient_name} గారు, రేపు {appointment_time} కి డాక్టర్ {doctor_name} గారితో అపాయింట్‌మెంట్ ఉంది. వస్తున్నారా?"></textarea>
-                <p class="text-[10px] text-gray-400 mt-1">Placeholders auto-merged per patient: <span class="font-mono">{patient_name} {phone} {doctor_name} {appointment_time} {appointment_date} {reason} {hospital_name}</span></p>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">Greeting (spoken first)</label>
+                <textarea id="run-greeting" rows="2" oninput="updatePreview()"
+                    class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 bg-white font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    placeholder="Hi {patient}, this is the clinic reminding you of your appointment with Dr. {doctor} {appointment_time}. Will you be able to attend?"></textarea>
+                <p class="text-[10px] text-slate-400 mt-1 font-mono">Placeholders auto-merged per patient: <span class="text-indigo-600 font-semibold">{patient_name} {phone} {doctor_name} {appointment_time} {appointment_date} {reason} {hospital_name}</span></p>
             </div>
 
+            <!-- Instructions for the AI -->
             <div>
-                <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Instructions for the AI</label>
-                <textarea id="run-instructions" rows="3"
-                    class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 bg-white"
-                    placeholder="Goal: confirm attendance. If yes → close. If no → offer to reschedule. Keep under 60s."></textarea>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">Instructions for the AI</label>
+                <textarea id="run-instructions" rows="7"
+                    class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 bg-white font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/20"></textarea>
             </div>
 
+            <!-- Live Preview -->
             <div>
-                <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Preview (for first selected lead)</label>
-                <div id="run-preview" class="border border-gray-200 rounded-lg p-3 bg-gray-50 text-sm text-gray-800 min-h-[60px] font-mono leading-relaxed">—</div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1 flex items-center justify-between">
+                    <span>Preview (for first selected lead)</span>
+                    <span class="text-[10px] text-emerald-600 font-normal">Real-time merge</span>
+                </label>
+                <div id="run-preview" class="border border-emerald-200 rounded-xl p-3.5 bg-emerald-50/50 text-xs text-slate-800 font-mono leading-relaxed shadow-inner min-h-[50px]">
+                    —
+                </div>
             </div>
         </div>
-        <div class="px-5 py-4 border-t border-gray-200 flex items-center justify-between bg-gray-50">
-            <p id="run-leadcount" class="text-xs text-gray-500">—</p>
-            <div class="flex items-center gap-2">
-                <button onclick="closeRunModal()" class="text-gray-500 hover:text-gray-800 text-sm px-3 py-2">Cancel</button>
-                <button onclick="submitRun()" id="run-submit"
-                    class="bg-black text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 flex items-center gap-1.5">
-                    <i class="fa-solid fa-play text-[10px]"></i>Start
+
+        <!-- Modal Footer -->
+        <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50">
+            <p id="run-leadcount" class="text-xs font-semibold text-slate-500">—</p>
+            <div class="flex items-center gap-2.5">
+                <button type="button" onclick="closeRunModal()" class="text-slate-600 hover:text-slate-800 text-xs font-bold px-3 py-2 rounded-xl transition">Cancel</button>
+                <button type="button" onclick="submitSendToWalkinsFromModal()" id="btn-modal-send-walkins"
+                    class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2 shadow-xs cursor-pointer">
+                    <i class="fa-solid fa-person-walking-arrow-right text-emerald-600 text-sm"></i>
+                    <span id="modal-walkins-text">Send to Walk-ins</span>
+                </button>
+                <button type="button" onclick="submitRun()" id="run-submit"
+                    class="bg-slate-900 hover:bg-black text-white px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-phone text-xs"></i>
+                    <span id="run-submit-text">Start Call</span>
                 </button>
             </div>
         </div>
       </div>
     </div>
 
-    <!-- Detail Modal (used for both leads and scheduled_calls) -->
-    <div id="detail-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
-        <div class="bg-white rounded-xl max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-            <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-gray-900">Details</h3>
-                <button onclick="document.getElementById('detail-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-700"><i class="fa-solid fa-xmark"></i></button>
+    <!-- Modal: + Add Walk-in -->
+    <div id="walkin-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-person-walking text-emerald-600"></i>
+                    Add Walk-in Follow-up
+                </h3>
+                <button onclick="closeAddWalkinModal()" class="text-slate-400 hover:text-slate-700 w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
             </div>
-            <div id="detail-body" class="p-5 text-sm"></div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Patient Name *</label>
+                    <input id="walkin-name" type="text" placeholder="e.g. Rahul Verma" class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Phone Number *</label>
+                    <input id="walkin-phone" type="text" placeholder="e.g. +91 75692 47122" class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-mono">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Doctor *</label>
+                        <select id="walkin-doctor" class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium bg-white">
+                            <option value="Dr. Srinivas Kishore" selected>Dr. Srinivas Kishore</option>
+                            <option value="Dr. Lakshmi Konduru">Dr. Lakshmi Konduru</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Department</label>
+                        <input id="walkin-dept" type="text" value="ENT Dept." class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium" readonly>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Walk-in Date</label>
+                        <input id="walkin-visit-date" type="date" class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Follow-up Due Date</label>
+                        <input id="walkin-due-date" type="date" class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Follow-up Type & Prompt Category *</label>
+                    <select id="walkin-category" class="w-full border border-slate-200 rounded-xl text-xs px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium bg-white">
+                        <option value="post_surgery" selected>Post-Surgery / Recovery Check</option>
+                        <option value="reminder">Appointment Reminder</option>
+                        <option value="feedback">General Follow-up / Feedback</option>
+                        <option value="lab_results">Lab Results Ready</option>
+                        <option value="pre_call">Pre-Appointment Instructions</option>
+                        <option value="no_show">No-Show Check-in</option>
+                        <option value="rating">Rating Request (1-5)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Consultation / Reason Notes</label>
+                    <input id="walkin-reason" type="text" placeholder="e.g. ENT consult with Dr. Srinivas Kishore" class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium">
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                    <input id="walkin-consent" type="checkbox" checked class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer">
+                    <label for="walkin-consent" class="text-xs font-medium text-slate-700 cursor-pointer">Consent on file for outbound telephone check-in</label>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-slate-50">
+                <button onclick="closeAddWalkinModal()" class="text-slate-600 hover:text-slate-800 text-xs font-bold px-4 py-2 rounded-xl transition">Cancel</button>
+                <button onclick="submitAddWalkin()" id="btn-submit-walkin" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-plus text-[10px]"></i> Add to Queue
+                </button>
+            </div>
         </div>
     </div>
 
 
+
+    <!-- Detail Modal -->
+    <div id="detail-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[80vh] overflow-y-auto shadow-2xl border border-slate-200 custom-scrollbar">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Patient Follow-up Details</h3>
+                <button onclick="document.getElementById('detail-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="detail-body" class="p-5 text-xs"></div>
+        </div>
+    </d
 <script>
 let _agents = [];
-let _leads = [];
+let _tableLeads = [];
+let _selectedTableLeads = new Set();
+let _walkinLeads = [];
 let _selectedLeads = new Set();
 let _currentTab = 'inbox';
+let _currentFilterChip = 'due_today';
+let _monthlyStats = null;
 
+// ── UTILITIES ───────────────────────────────────────────────────
+function esc(str) {
+    if (str == null) return '';
+    const d = document.createElement('div');
+    d.textContent = String(str);
+    return d.innerHTML;
+}
+
+function getInitials(name) {
+    if (!name) return 'PT';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function formatPhone(phone) {
+    if (!phone) return '—';
+    const clean = phone.replace(/[^\d+]/g, '');
+    if (clean.length === 13 && clean.startsWith('+91')) {
+        return `${clean.slice(0, 3)} ${clean.slice(3, 8)} ${clean.slice(8)}`;
+    }
+    if (clean.length === 10) {
+        return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
+    }
+    return phone;
+}
+
+function fmtTime(iso) {
+    if (!iso) return '—';
+    try {
+        const d = new Date(iso);
+        const now = new Date();
+        const diffMs = d - now;
+        const absMin = Math.abs(diffMs) / 60000;
+        const sameDay = d.toDateString() === now.toDateString();
+        const tomorrow = new Date(now);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const isTomorrow = d.toDateString() === tomorrow.toDateString();
+        const time12 = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+        let prefix = '';
+        if (sameDay) prefix = 'Today';
+        else if (isTomorrow) prefix = 'Tomorrow';
+        else prefix = d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        return `${prefix} ${time12}`;
+    } catch (e) {
+        return iso;
+    }
+}
+
+// Robust API caller using authenticatedFetch
+async function api(path, opts = {}) {
+    try {
+        let res;
+        if (typeof authenticatedFetch === 'function') {
+            res = await authenticatedFetch(path, opts);
+        } else {
+            const token = localStorage.getItem('supabase_token');
+            const headers = { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}), ...(opts.headers || {}) };
+            res = await fetch(path, { ...opts, headers });
+        }
+        if (!res) return null;
+        if (!res.ok) {
+            let msg = res.statusText;
+            try { const j = await res.json(); msg = j.detail || msg; } catch (e) {}
+            const silent = ['/api/follow_ups', '/api/scheduled_call_campaigns'].some(p => path.startsWith(p));
+            if (!silent && typeof showToast === 'function') showToast(msg, 'error');
+            return null;
+        }
+        return await res.json();
+    } catch (err) {
+        console.error('[Appointments API error]', path, err);
+        return null;
+    }
+}
+
+// ── TABS NAVIGATION ─────────────────────────────────────────────
 function switchTab(name) {
     _currentTab = name;
-    for (const t of ['inbox','campaigns','upcoming','templates']) {
-        const btn = document.getElementById('tab-'+t);
-        const panel = document.getElementById('panel-'+t);
-        if (t === name) {
-            btn.classList.add('active'); btn.classList.remove('text-gray-600','hover:bg-gray-50');
-            panel.classList.remove('hidden'); panel.classList.add('flex','flex-col');
-        } else {
-            btn.classList.remove('active'); btn.classList.add('text-gray-600','hover:bg-gray-50');
-            panel.classList.add('hidden'); panel.classList.remove('flex','flex-col');
+    for (const t of ['inbox', 'campaigns', 'upcoming', 'templates']) {
+        const btn = document.getElementById('tab-' + t);
+        const panel = document.getElementById('panel-' + t);
+        if (btn && panel) {
+            if (t === name) {
+                btn.classList.add('active');
+                btn.classList.remove('text-slate-600');
+                panel.classList.remove('hidden');
+                panel.classList.add('flex', 'flex-col');
+            } else {
+                btn.classList.remove('active');
+                btn.classList.add('text-slate-600');
+                panel.classList.add('hidden');
+                panel.classList.remove('flex', 'flex-col');
+            }
         }
     }
-    // Run button is only meaningful on Inbox
-    document.getElementById('run-btn').style.display = name === 'inbox' ? '' : 'none';
+    const runBtn = document.getElementById('run-btn');
+    if (runBtn) runBtn.style.display = name === 'inbox' ? '' : 'none';
+    const topWalkinBtn = document.getElementById('btn-top-add-walkins');
+    if (topWalkinBtn) topWalkinBtn.style.display = name === 'inbox' ? '' : 'none';
     loadCurrentTab();
 }
 
 function loadCurrentTab() {
-    if (_currentTab === 'inbox') loadInbox();
-    else if (_currentTab === 'campaigns') loadCampaigns();
-    else if (_currentTab === 'upcoming') loadUpcoming();
-    else if (_currentTab === 'templates') loadTemplates();
+    if (_currentTab === 'inbox') {
+        loadInbox();
+    } else if (_currentTab === 'campaigns') {
+        loadCampaigns();
+    } else if (_currentTab === 'upcoming') {
+        loadUpcoming();
+    } else if (_currentTab === 'templates') {
+        loadTemplates();
+    }
 }
 
-// ── Init: set today's date in inbox filter ────────────────────────
-document.getElementById('inbox-date').value = todayISO();
+// ── FILTER CHIPS (FOR WALK-INS QUEUE) ───────────────────────────
+function setFilterChip(chip) {
+    _currentFilterChip = chip;
+    document.querySelectorAll('.chip-btn').forEach(b => {
+        b.classList.remove('active', 'border-slate-900', 'bg-slate-900', 'text-white');
+        b.classList.add('border-slate-200', 'bg-slate-50', 'text-slate-700');
+    });
+    const active = document.getElementById('chip-' + chip);
+    if (active) {
+        active.classList.add('active', 'border-slate-900', 'bg-slate-900', 'text-white');
+        active.classList.remove('border-slate-200', 'bg-slate-50', 'text-slate-700');
+    }
+    loadWalkinQueue();
+}
 
-// ── INBOX ───────────────────────────────────────────────────────
+// ── MASTER LOAD INBOX ───────────────────────────────────────────
 async function loadInbox() {
-    const el = document.getElementById("inbox-table"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading...</div>`;
-    const date = document.getElementById('inbox-date').value;
-    const reason = document.getElementById('inbox-reason').value;
-    const status = document.getElementById('inbox-status').value;
+    const dateInput = document.getElementById('inbox-date');
+    if (dateInput && !dateInput.value) {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        dateInput.value = `${y}-${m}-${d}`;
+    }
+    await Promise.all([
+        loadGoogleSyncedTable(),
+        loadWalkinQueue(),
+        loadMonthlyStats()
+    ]);
+}
+
+// ── SECTION 1: GOOGLE SYNCED TABLE ──────────────────────────────
+async function loadGoogleSyncedTable() {
+    const tableEl = document.getElementById('inbox-table');
+    if (tableEl && (!_tableLeads || !_tableLeads.length)) {
+        tableEl.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading Google synced appointments...</div>`;
+    }
+    const date = (document.getElementById('inbox-date') && document.getElementById('inbox-date').value) || '';
+    const reason = (document.getElementById('inbox-reason') && document.getElementById('inbox-reason').value) || '';
+    const status = (document.getElementById('inbox-status') && document.getElementById('inbox-status').value) || '';
+
     const qs = new URLSearchParams();
     if (date) qs.set('date', date);
     if (reason) qs.set('reason', reason);
     if (status) qs.set('status', status);
+
     const r = await api('/api/follow_ups?' + qs.toString());
     if (!r) {
-        document.getElementById('inbox-table').innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">
-            <i class="fa-solid fa-triangle-exclamation text-3xl text-yellow-500 mb-3"></i>
-            <p class="text-gray-700">Leads table not ready yet.</p>
-            <p class="text-xs mt-1">Run migration <code>006_follow_ups_campaigns.sql</code> in Supabase SQL editor.</p>
-        </div>`;
-        return null;
+        if (tableEl) {
+            tableEl.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">
+                <i class="fa-solid fa-triangle-exclamation text-amber-500 text-xl mb-1.5"></i>
+                <p class="text-slate-700 font-semibold">Unable to fetch appointments.</p>
+            </div>`;
+        }
+        return;
     }
-    _leads = r.leads || [];
-    // Drop any selections that no longer appear
-    _selectedLeads = new Set([..._selectedLeads].filter(id => _leads.find(l => l.id === id)));
-    document.getElementById('inbox-count').textContent = _leads.length;
-    document.getElementById('inbox-summary').textContent = _leads.length === 0 ? 'No leads' : `${_leads.length} lead${_leads.length===1?'':'s'}`;
-    renderInbox();
-    updateRunButton();
+
+    _tableLeads = r.leads || [];
+    _selectedTableLeads = new Set([..._selectedTableLeads].filter(id => _tableLeads.find(l => l.id === id)));
+
+    const summaryEl = document.getElementById('inbox-summary');
+    if (summaryEl) {
+        summaryEl.textContent = _tableLeads.length === 0 ? 'No leads' : `${_tableLeads.length} lead${_tableLeads.length === 1 ? '' : 's'}`;
+    }
+
+    renderGoogleSyncedTable();
+    updateTableActionButtons();
 }
 
-function renderInbox() {
+function renderGoogleSyncedTable() {
     const el = document.getElementById('inbox-table');
-    if (!_leads.length) {
-        el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">
-            <i class="fa-solid fa-inbox text-3xl text-gray-300 mb-3"></i>
-            <p>No leads.</p>
-            <p class="text-xs mt-1">Leads arrive when patients book via Cal.com, or via manual entry.</p>
+    if (!el) return;
+    if (!_tableLeads.length) {
+        el.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs bg-slate-50/50">
+            <i class="fa-solid fa-inbox text-3xl text-slate-300 mb-2"></i>
+            <p class="font-bold text-slate-700">No appointments found for the selected date or filter.</p>
+            <p class="text-slate-400 text-[11px] mt-0.5">Appointments sync live from Google Calendar, Sheets, Bahmni EHR, and Cal.com.</p>
         </div>`;
         return;
     }
-    let html = `<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wide">
-                <tr>
-                    <th class="px-3 py-2 w-8"><input type="checkbox" id="select-all" onchange="toggleAll(this.checked)"></th>
-                    <th class="px-3 py-2 text-left">Patient</th>
-                    <th class="px-3 py-2 text-left">Phone</th>
-                    <th class="px-3 py-2 text-left">Reason</th>
-                    <th class="px-3 py-2 text-left">Appointment</th>
-                    <th class="px-3 py-2 text-left">Status</th>
-                    <th class="px-3 py-2 text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100">`;
-    for (const l of _leads) {
-        const reason = l.reason || '—';
-        const checked = _selectedLeads.has(l.id) ? 'checked' : '';
+
+    const allChecked = _tableLeads.length > 0 && _tableLeads.every(l => _selectedTableLeads.has(l.id));
+
+    let html = `
+    <table class="w-full text-left text-xs border-collapse">
+        <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-y border-slate-100">
+            <tr>
+                <th class="py-2.5 px-4 w-10 text-center">
+                    <input type="checkbox" id="select-all" ${allChecked ? 'checked' : ''} onchange="toggleAllTable(this.checked)"
+                        class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer border-slate-300">
+                </th>
+                <th class="py-2.5 px-4">Patient</th>
+                <th class="py-2.5 px-4">Phone</th>
+                <th class="py-2.5 px-4">Reason</th>
+                <th class="py-2.5 px-4">Appointment</th>
+                <th class="py-2.5 px-4">Status</th>
+                <th class="py-2.5 px-4 text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">`;
+
+    for (const l of _tableLeads) {
+        const isChecked = _selectedTableLeads.has(l.id) ? 'checked' : '';
         const isPending = l.status === 'pending';
-        html += `<tr class="row-hover">
-            <td class="px-3 py-2"><input type="checkbox" data-lead="${esc(l.id)}" ${checked}  onchange="toggleLead('${esc(l.id)}', this.checked)"></td>
-            <td class="px-3 py-2 font-medium text-gray-900">${esc(l.patient_name || '—')}</td>
-            <td class="px-3 py-2 font-mono text-xs text-gray-600">${esc(l.phone)}</td>
-            <td class="px-3 py-2"><span class="reason-${esc(reason)} text-[10px] font-medium px-2 py-0.5 rounded uppercase">${esc(reason.replace('_',' '))}</span></td>
-            <td class="px-3 py-2 text-xs text-gray-600">${esc(fmtTime(l.appointment_at))}</td>
-            <td class="px-3 py-2"><span class="status-${esc(l.status)} text-[10px] font-medium px-2 py-0.5 rounded uppercase">${esc(l.status)}</span></td>
-            <td class="px-3 py-2 text-right">
-                <button onclick="showLeadDetail('${esc(l.id)}')" class="text-gray-500 hover:text-gray-800 text-xs"><i class="fa-solid fa-eye"></i></button>
-                ${isPending ? `<button onclick="dismissLead('${esc(l.id)}')" class="text-gray-400 hover:text-red-600 text-xs ml-2">Dismiss</button>` : ''}
+        const isWalkin = (l.source === 'walk_in') || (l.context_json && l.context_json.is_walkin);
+        const reason = l.reason || 'OPD Consultation';
+
+        let statusClass = 'bg-slate-100 text-slate-700 border-slate-200';
+        if (l.status === 'scheduled') statusClass = 'bg-blue-50 text-blue-700 border-blue-200';
+        else if (l.status === 'pending') statusClass = 'bg-amber-50 text-amber-800 border-amber-200';
+        else if (l.status === 'dialed' || l.status === 'completed') statusClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        else if (l.status === 'failed') statusClass = 'bg-rose-50 text-rose-700 border-rose-200';
+        else if (l.status === 'dismissed') statusClass = 'bg-slate-100 text-slate-400 border-slate-200';
+
+        html += `
+        <tr class="hover:bg-slate-50/80 transition group ${isChecked ? 'bg-blue-50/30' : ''}">
+            <td class="py-3 px-4 text-center">
+                <input type="checkbox" data-lead-table="${esc(l.id)}" ${isChecked} onchange="toggleTableLead('${esc(l.id)}', this.checked)"
+                    class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer border-slate-300">
+            </td>
+            <td class="py-3 px-4 font-bold text-slate-900">
+                <span class="hover:text-blue-600 cursor-pointer" onclick="showLeadDetail('${esc(l.id)}')">
+                    ${esc(l.patient_name || 'Patient')}
+                </span>
+                ${isWalkin ? '<span class="ml-1.5 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">In Walk-ins</span>' : ''}
+            </td>
+            <td class="py-3 px-4 font-mono text-slate-600 text-[11px] font-medium">
+                ${esc(formatPhone(l.phone))}
+            </td>
+            <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
+                    ${esc(reason)}
+                </span>
+            </td>
+            <td class="py-3 px-4 text-slate-600 font-medium">
+                ${esc(fmtTime(l.appointment_at))}
+            </td>
+            <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${statusClass}">
+                    ${esc(l.status || 'pending')}
+                </span>
+            </td>
+            <td class="py-3 px-4 text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                    <button onclick="openRunModalForLead('${esc(l.id)}')" title="Configure prompt and call or send to Walk-ins"
+                        class="text-xs bg-slate-900 hover:bg-black text-white font-bold px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1 shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-play text-[9px]"></i>
+                        <span>Run</span>
+                    </button>
+                    <button onclick="showLeadDetail('${esc(l.id)}')" title="View lead details"
+                        class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                        <i class="fa-solid fa-eye text-xs"></i>
+                    </button>
+                    ${isPending ? `
+                    <button onclick="dismissLead('${esc(l.id)}')" title="Dismiss"
+                        class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition text-xs font-semibold">
+                        Dismiss
+                    </button>` : ''}
+                </div>
             </td>
         </tr>`;
     }
-    html += '</tbody></table></div>';
+
+    html += `</tbody></table>`;
     el.innerHTML = html;
 }
 
-function toggleAll(checked) {
-    _selectedLeads.clear();
-    if (checked) for (const l of _leads) _selectedLeads.add(l.id);
-    renderInbox();
-    updateRunButton();
+function toggleTableLead(id, checked) {
+    if (checked) _selectedTableLeads.add(id);
+    else _selectedTableLeads.delete(id);
+    updateTableActionButtons();
 }
 
-function toggleLead(id, checked) {
-    if (checked) _selectedLeads.add(id);
-    else _selectedLeads.delete(id);
-    updateRunButton();
-}
-
-function updateRunButton() {
-    const btn = document.getElementById('run-btn');
-    const n = _selectedLeads.size;
-    btn.disabled = n === 0;
-    document.getElementById('run-btn-text').textContent = n === 0 ? 'Run' : `Run ${n}`;
-}
-
-async function dismissLead(id) {
-    const r = await api(`/api/follow_ups/${id}/dismiss`, {method:'POST'});
-    if (r) { showToast('Dismissed', 'success', 1500); loadInbox(); }
-}
-
-async function showLeadDetail(id) {
-    const lead = _leads.find(l => l.id === id);
-    if (!lead) return;
-    const ctx = lead.context_json || {};
-    let ctxHtml = '';
-    for (const k of Object.keys(ctx).filter(k => !k.startsWith('_'))) {
-        ctxHtml += `<div class="flex gap-2 py-1"><span class="text-gray-500 w-32 text-xs">${esc(k)}</span><span class="text-gray-900 text-xs">${esc(String(ctx[k]))}</span></div>`;
+function toggleAllTable(checked) {
+    _selectedTableLeads.clear();
+    if (checked) {
+        for (const l of _tableLeads) _selectedTableLeads.add(l.id);
     }
-    document.getElementById('detail-body').innerHTML = `
-        <div class="space-y-3">
-            <div class="grid grid-cols-2 gap-2 text-xs">
-                <div><span class="text-gray-500">Patient:</span> ${esc(lead.patient_name || '—')}</div>
-                <div><span class="text-gray-500">Phone:</span> <span class="font-mono">${esc(lead.phone)}</span></div>
-                <div><span class="text-gray-500">Reason:</span> ${esc(lead.reason)}</div>
-                <div><span class="text-gray-500">Status:</span> <span class="status-${esc(lead.status)} text-[10px] font-medium px-2 py-0.5 rounded uppercase">${esc(lead.status)}</span></div>
-                <div class="col-span-2"><span class="text-gray-500">Appointment at:</span> ${esc(fmtTime(lead.appointment_at))}</div>
-                ${lead.source_uid ? `<div class="col-span-2"><span class="text-gray-500">Source UID:</span> <span class="font-mono text-[10px]">${esc(lead.source_uid)}</span></div>` : ''}
+    renderGoogleSyncedTable();
+    updateTableActionButtons();
+}
+
+function updateTableActionButtons() {
+    const n = _selectedTableLeads.size;
+    const runBtns = [
+        document.getElementById('run-btn'),
+        document.getElementById('btn-table-run-calls')
+    ];
+    const runTexts = [
+        document.getElementById('run-btn-text'),
+        document.getElementById('btn-table-run-calls-text')
+    ];
+
+    runBtns.forEach((btn, idx) => {
+        if (!btn) return;
+        btn.disabled = n === 0;
+        const txt = runTexts[idx];
+        if (n === 0) {
+            btn.className = "bg-slate-200 text-slate-400 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed shadow-sm border border-slate-200/60";
+            if (txt) txt.textContent = "Run Calls";
+        } else {
+            btn.className = "bg-slate-900 hover:bg-black text-white px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm border border-slate-900";
+            if (txt) txt.textContent = `Run ${n} Calls`;
+        }
+    });
+}
+
+function openRunModalForLead(id) {
+    _selectedTableLeads.clear();
+    _selectedLeads = new Set([id]);
+    openRunModal();
+}
+
+async function submitSendToWalkinsFromModal() {
+    const leads = Array.from(_selectedLeads);
+    if (!leads.length) return;
+
+    const btn = document.getElementById('btn-modal-send-walkins');
+    const txt = document.getElementById('modal-walkins-text');
+    if (btn) btn.disabled = true;
+    if (txt) txt.textContent = 'Sending...';
+
+    const cat = (document.getElementById('run-category') && document.getElementById('run-category').value) || 'post_surgery';
+    const greeting = document.getElementById('run-greeting') ? document.getElementById('run-greeting').value.trim() : undefined;
+    const instructions = document.getElementById('run-instructions') ? document.getElementById('run-instructions').value.trim() : undefined;
+
+    try {
+        const r = await api('/api/follow_ups/add_to_walkins', {
+            method: 'POST',
+            body: JSON.stringify({
+                lead_ids: leads,
+                category: cat,
+                greeting: greeting,
+                instructions: instructions
+            })
+        });
+
+        if (r && r.ok) {
+            if (typeof showToast === 'function') {
+                showToast(`Sent ${r.count} patient(s) to Walk-ins Queue below!`, 'success', 3000);
+            }
+            closeRunModal();
+            _selectedTableLeads.clear();
+            _selectedLeads.clear();
+            updateTableActionButtons();
+            await Promise.all([
+                loadGoogleSyncedTable(),
+                loadWalkinQueue()
+            ]);
+            const wHeader = document.getElementById('chip-due_today');
+            if (wHeader) wHeader.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+            if (typeof showToast === 'function') {
+                showToast((r && r.detail) || 'Failed to send to walk-ins', 'error');
+            }
+        }
+    } catch (e) {
+        console.error('Error sending to walkins:', e);
+        if (typeof showToast === 'function') {
+            showToast('Network error sending to walk-ins', 'error');
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+        if (txt) txt.textContent = leads.length > 1 ? `Send ${leads.length} to Walk-ins` : `Send to Walk-ins`;
+    }
+}
+
+function clearDateFilter() {
+    const d = document.getElementById('inbox-date');
+    if (d) d.value = '';
+    loadGoogleSyncedTable();
+}
+
+// ── SECTION 2: WALK-INS QUEUE ───────────────────────────────────
+async function loadWalkinQueue() {
+    const el = document.getElementById('inbox-cards-list');
+    if (el && (!_walkinLeads || !_walkinLeads.length)) {
+        el.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading walk-in follow-up queue...</div>`;
+    }
+
+    const qs = new URLSearchParams();
+    qs.set('filter_type', _currentFilterChip);
+    qs.set('walkins_only', 'true');
+
+    const r = await api('/api/follow_ups?' + qs.toString());
+    if (!r) {
+        if (el) {
+            el.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">
+                <i class="fa-solid fa-triangle-exclamation text-amber-500 text-xl mb-1.5"></i>
+                <p class="text-slate-700 font-semibold">Unable to fetch walk-in follow-up queue.</p>
+            </div>`;
+        }
+        return;
+    }
+
+    _walkinLeads = r.leads || [];
+    const counts = r.counts || {};
+
+    if (document.getElementById('count-due_today')) document.getElementById('count-due_today').textContent = counts.due_today ?? 0;
+    if (document.getElementById('count-due_this_week')) document.getElementById('count-due_this_week').textContent = counts.due_this_week ?? 0;
+    if (document.getElementById('count-scheduled')) document.getElementById('count-scheduled').textContent = counts.scheduled ?? 0;
+    if (document.getElementById('count-completed')) document.getElementById('count-completed').textContent = counts.completed ?? 0;
+    if (document.getElementById('count-all')) document.getElementById('count-all').textContent = counts.all ?? 0;
+
+    renderWalkinCards();
+}
+
+function renderWalkinCards() {
+    const container = document.getElementById('inbox-cards-list');
+    if (!container) return;
+    if (!_walkinLeads.length) {
+        container.innerHTML = `
+            <div class="text-center py-12 bg-slate-50/80 rounded-2xl border border-dashed border-slate-200">
+                <i class="fa-solid fa-person-walking text-3xl text-slate-300 mb-2"></i>
+                <p class="text-xs font-bold text-slate-700">No patients currently in this walk-in queue</p>
+                <p class="text-[11px] text-slate-400 mt-1">Select patients with checkboxes in the Appointments table above and click "Add to Walk-ins", or click "+ Add walk-in".</p>
+                <button onclick="openAddWalkinModal()" class="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-plus text-[10px]"></i> Add walk-in
+                </button>
+            </div>`;
+        return;
+    }
+
+    const avatarColors = [
+        'bg-indigo-100 text-indigo-700 border-indigo-200',
+        'bg-teal-100 text-teal-700 border-teal-200',
+        'bg-purple-100 text-purple-700 border-purple-200',
+        'bg-sky-100 text-sky-700 border-sky-200',
+        'bg-emerald-100 text-emerald-700 border-emerald-200'
+    ];
+
+    const catLabels = {
+        post_surgery: 'Post-Surgery Recovery',
+        reminder: 'Appointment Reminder',
+        feedback: 'General Follow-up',
+        lab_results: 'Lab Results Ready',
+        pre_call: 'Pre-Appointment',
+        no_show: 'No-Show Check-in',
+        rating: 'Rating Request'
+    };
+
+    let html = '';
+    _walkinLeads.forEach((l, idx) => {
+        const initials = getInitials(l.patient_name);
+        const colorClass = avatarColors[idx % avatarColors.length];
+        const phoneFormatted = formatPhone(l.phone);
+        const ctx = l.context_json || {};
+        const doctorName = ctx.doctor_name || "Dr. Srinivas Kishore";
+        const isConsent = ctx.consent_on_file !== false;
+        const catKey = ctx.category || ctx.campaign_type || 'post_surgery';
+        const catName = catLabels[catKey] || 'Follow-up';
+
+        let detailString = '';
+        if (l.reason && l.reason.includes('Walk-in')) {
+            detailString = l.reason;
+        } else {
+            const dateStr = l.appointment_at ? new Date(l.appointment_at).toLocaleDateString('en-IN', {day:'numeric', month:'short'}) : 'today';
+            detailString = `Walk-in ${dateStr} · Consult with ${doctorName} · consent on file`;
+        }
+
+        let statusBadgeText = 'Due today';
+        let statusBadgeClass = 'status-pending';
+        if (l.status === 'scheduled') {
+            statusBadgeText = 'Scheduled';
+            statusBadgeClass = 'status-scheduled';
+        } else if (l.status === 'completed' || l.status === 'dialed') {
+            statusBadgeText = 'Completed';
+            statusBadgeClass = 'status-completed';
+        } else if (l.status === 'dismissed') {
+            statusBadgeText = 'Dismissed';
+            statusBadgeClass = 'status-dismissed';
+        }
+
+        html += `
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition group flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+            <!-- Left Info Section -->
+            <div class="flex items-center gap-3.5 flex-1 min-w-0">
+                <div class="w-11 h-11 rounded-2xl ${colorClass} font-extrabold text-sm flex items-center justify-center border shrink-0 shadow-xs">
+                    ${esc(initials)}
+                </div>
+
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-extrabold text-slate-900 text-sm hover:text-indigo-600 cursor-pointer" onclick="showLeadDetail('${esc(l.id)}')">
+                            ${esc(l.patient_name || 'Patient')}
+                        </span>
+                        <span class="font-mono text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200/60 font-semibold">
+                            ${esc(phoneFormatted)}
+                        </span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${statusBadgeClass}">
+                            ${esc(statusBadgeText)}
+                        </span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                            <i class="fa-solid fa-tag text-[9px] mr-1 text-indigo-500"></i>${esc(catName)}
+                        </span>
+                    </div>
+
+                    <div class="text-xs text-slate-500 mt-1 truncate flex items-center gap-1.5 font-medium">
+                        <i class="fa-solid fa-stethoscope text-indigo-500 text-[11px] shrink-0"></i>
+                        <span class="truncate">${esc(detailString)}</span>
+                        ${isConsent ? '<span class="text-emerald-700 font-semibold inline-flex items-center gap-1 text-[11px] shrink-0 ml-1"><i class="fa-solid fa-circle-check text-[10px]"></i> consent on file</span>' : ''}
+                    </div>
+                </div>
             </div>
-            <div class="border-t border-gray-200 pt-3">
-                <h4 class="text-xs font-semibold text-gray-700 mb-2">Context</h4>
-                ${ctxHtml || '<p class="text-xs text-gray-400">No context</p>'}
+
+            <!-- Right Actions Section: The 3 Doctor Buttons -->
+            <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+                <button onclick="snoozeLead('${esc(l.id)}')" title="Postpone to tomorrow"
+                    class="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5 shadow-xs">
+                    <i class="fa-regular fa-clock text-amber-500 text-[11px]"></i>
+                    <span>Remind tomorrow</span>
+                </button>
+
+                <button onclick="dismissLead('${esc(l.id)}')" title="No follow-up needed"
+                    class="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 text-slate-600 bg-white hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition flex items-center gap-1.5 shadow-xs">
+                    <i class="fa-solid fa-xmark text-slate-400 text-[11px]"></i>
+                    <span>No follow-up needed</span>
+                </button>
+
+                <button onclick="callNowDirect('${esc(l.id)}')" title="Doctor click to review AI prompt and call patient"
+                    class="text-xs font-bold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-phone text-[10px]"></i>
+                    <span>Call now</span>
+                </button>
             </div>
         </div>`;
-    document.getElementById('detail-modal').classList.remove('hidden');
-    document.getElementById('detail-modal').classList.add('flex');
+    });
+
+    container.innerHTML = html;
 }
 
-// ── RUN MODAL ───────────────────────────────────────────────────
-async function openRunModal() {
-    if (_selectedLeads.size === 0) return;
+// ── SNOOZE / REMIND TOMORROW ────────────────────────────────────
+async function snoozeLead(id) {
+    const r = await api(`/api/follow_ups/${id}/snooze`, { method: 'POST' });
+    if (r) {
+        if (typeof showToast === 'function') showToast('Reminded tomorrow — patient moved to next day’s queue', 'success', 2500);
+        await Promise.all([
+            loadGoogleSyncedTable(),
+            loadWalkinQueue(),
+            loadMonthlyStats()
+        ]);
+    }
+}
 
-    // Lazy-load agents if not yet
+// ── DISMISS / NO FOLLOW-UP NEEDED ──────────────────────────────
+async function dismissLead(id) {
+    const r = await api(`/api/follow_ups/${id}/dismiss`, { method: 'POST' });
+    if (r) {
+        if (typeof showToast === 'function') showToast('Marked as no follow-up needed — removed from queue', 'info', 2000);
+        await Promise.all([
+            loadGoogleSyncedTable(),
+            loadWalkinQueue(),
+            loadMonthlyStats()
+        ]);
+    }
+}
+
+// ── CALL NOW DIRECT (DOCTOR ACTION) ─────────────────────────────
+async function callNowDirect(id) {
+    const lead = _walkinLeads.find(l => l.id === id) || _tableLeads.find(l => l.id === id);
+    _selectedTableLeads.clear();
+    _selectedLeads = new Set([id]);
+    await openRunModal();
+    if (lead) {
+        const cat = (lead.context_json && (lead.context_json.category || lead.context_json.campaign_type)) || 'post_surgery';
+        const catEl = document.getElementById('run-category');
+        if (catEl) {
+            catEl.value = cat;
+            await loadCategoryPrompt();
+        }
+    }
+}
+
+// ── MONTHLY OUTBOUND ANALYTICS ──────────────────────────────────
+async function loadMonthlyStats(monthVal) {
+    const mp = document.getElementById('monthly-picker');
+    const ym = monthVal || (mp ? mp.value : '');
+    const qs = ym ? `?month=${encodeURIComponent(ym)}` : '';
+    const res = await api('/api/follow_ups/monthly_stats' + qs);
+    if (!res) return;
+    _monthlyStats = res;
+
+    const bLabel = document.getElementById('monthly-badge-label');
+    if (bLabel) bLabel.textContent = res.month_label || 'Current Month';
+
+    const executed = res.calls_executed ?? res.executed_count ?? 0;
+    const notExecuted = res.calls_not_executed ?? res.not_executed_count ?? 0;
+    const total = res.total_follow_ups ?? (executed + notExecuted);
+
+    const sTotal = document.getElementById('stat-total-followups');
+    if (sTotal) sTotal.textContent = total;
+    const sExec = document.getElementById('stat-calls-executed');
+    if (sExec) sExec.textContent = executed;
+    const sRate = document.getElementById('stat-execution-rate');
+    if (sRate) sRate.textContent = `${res.execution_rate ?? 0}% execution rate`;
+    const sNot = document.getElementById('stat-not-executed');
+    if (sNot) sNot.textContent = notExecuted;
+
+    const b = res.status_breakdown || {};
+    if (document.getElementById('stat-breakdown-pending')) document.getElementById('stat-breakdown-pending').textContent = b.pending ?? 0;
+    if (document.getElementById('stat-breakdown-snoozed')) document.getElementById('stat-breakdown-snoozed').textContent = b.snoozed ?? 0;
+    if (document.getElementById('stat-breakdown-dismissed')) document.getElementById('stat-breakdown-dismissed').textContent = b.dismissed ?? 0;
+    if (document.getElementById('stat-breakdown-failed')) document.getElementById('stat-breakdown-failed').textContent = b.failed ?? 0;
+
+    const unexecutedList = res.unexecuted_leads || res.not_executed_leads || [];
+    const btnUn = document.getElementById('btn-unexecuted-text');
+    if (btnUn) btnUn.textContent = `Unexecuted Calls (${notExecuted})`;
+
+    renderUnexecutedDrawerList(unexecutedList);
+}
+
+function toggleUnexecutedDrawer() {
+    const d = document.getElementById('unexecuted-drawer');
+    if (d) {
+        if (d.classList.contains('hidden')) d.classList.remove('hidden');
+        else d.classList.add('hidden');
+    }
+}
+
+function renderUnexecutedDrawerList(list) {
+    const c = document.getElementById('unexecuted-list-container');
+    if (!c) return;
+    if (!list.length) {
+        c.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center bg-white/5 rounded-xl">All monthly follow-ups have been executed!</div>`;
+        return;
+    }
+    let html = '';
+    list.forEach(item => {
+        const phoneFormatted = formatPhone(item.phone);
+        const apptDate = item.appointment_at ? new Date(item.appointment_at).toLocaleDateString('en-IN', {day:'numeric', month:'short'}) : 'This month';
+        html += `
+        <div class="bg-white/10 border border-white/15 rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-2 h-2 rounded-full ${item.status==='failed'?'bg-rose-400':item.is_snoozed?'bg-indigo-400':'bg-amber-400'} shrink-0"></div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <strong class="text-white">${esc(item.patient_name || 'Patient')}</strong>
+                        <span class="font-mono text-slate-300 text-[11px]">${esc(phoneFormatted)}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-amber-200 border border-white/10">${esc(item.unexecuted_reason || 'Call Pending')}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">
+                        Follow-up due: ${esc(apptDate)} · Reason: ${esc(item.reason || 'Check-in')}
+                    </div>
+                </div>
+            </div>
+            <button onclick="callNowDirect('${esc(item.id)}')"
+                class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition flex items-center gap-1 shadow-sm shrink-0">
+                <i class="fa-solid fa-phone text-[10px]"></i> Call now
+            </button>
+        </div>`;
+    });
+    c.innerHTML = html;
+}
+
+// ── ADD WALK-IN MODAL ───────────────────────────────────────────
+function openAddWalkinModal() {
+    const today = new Date().toISOString().split('T')[0];
+    if (document.getElementById('walkin-name')) document.getElementById('walkin-name').value = '';
+    if (document.getElementById('walkin-phone')) document.getElementById('walkin-phone').value = '+91 ';
+    if (document.getElementById('walkin-doctor')) document.getElementById('walkin-doctor').value = 'Dr. Srinivas Kishore';
+    if (document.getElementById('walkin-visit-date')) document.getElementById('walkin-visit-date').value = today;
+    if (document.getElementById('walkin-due-date')) document.getElementById('walkin-due-date').value = today;
+    if (document.getElementById('walkin-category')) document.getElementById('walkin-category').value = 'post_surgery';
+    if (document.getElementById('walkin-reason')) document.getElementById('walkin-reason').value = 'Walk-in · consult · consent on file';
+    if (document.getElementById('walkin-consent')) document.getElementById('walkin-consent').checked = true;
+
+    const modal = document.getElementById('walkin-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+}
+
+function closeAddWalkinModal() {
+    const modal = document.getElementById('walkin-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+async function submitAddWalkin() {
+    const name = document.getElementById('walkin-name').value.trim();
+    if (!name) return typeof showToast === 'function' ? showToast('Please enter patient name', 'error') : alert('Patient name required');
+
+    let phone = document.getElementById('walkin-phone').value.trim();
+    let clean = phone.replace(/\D/g, '');
+    if (clean.length === 10) phone = `+91${clean}`;
+    else if (clean.length > 10 && !phone.startsWith('+')) phone = `+${clean}`;
+    if (!phone || phone.length < 10) return typeof showToast === 'function' ? showToast('Please enter a valid phone number', 'error') : alert('Valid phone number required');
+
+    const doctor = document.getElementById('walkin-doctor').value;
+    const dept = document.getElementById('walkin-dept').value || 'ENT Dept.';
+    const dueDate = document.getElementById('walkin-due-date').value || new Date().toISOString().split('T')[0];
+    const category = (document.getElementById('walkin-category') && document.getElementById('walkin-category').value) || 'post_surgery';
+    const reason = document.getElementById('walkin-reason').value.trim() || `Walk-in consult with ${doctor}`;
+    const consent = document.getElementById('walkin-consent').checked;
+
+    if (!_agents.length) {
+        const a = await api('/api/agents');
+        _agents = (a && a.agents) || [];
+    }
+    const lakshmiAgent = _agents.find(a => (a.name || '').includes('Lakshmi Konduru'));
+    const agentId = (lakshmiAgent && lakshmiAgent.id) || (_agents[0] && _agents[0].id) || '6c05d526-8b2f-4f29-b3a0-902ba0c59e30';
+
+    const btn = document.getElementById('btn-submit-walkin');
+    if (btn) btn.disabled = true;
+
+    const payload = {
+        agent_id: agentId,
+        patient_name: name,
+        phone: phone,
+        reason: `${reason}${consent ? ' · consent on file' : ''}`,
+        appointment_at: `${dueDate}T10:00:00+05:30`,
+        category: category,
+        context: {
+            doctor_name: doctor,
+            department: dept,
+            consent_on_file: consent,
+            source: 'walk_in',
+            is_walkin: true,
+            category: category,
+            campaign_type: category
+        }
+    };
+
+    const res = await api('/api/follow_ups/manual', { method: 'POST', body: JSON.stringify(payload) });
+    if (btn) btn.disabled = false;
+
+    if (res && res.ok) {
+        if (typeof showToast === 'function') showToast('Walk-in patient added to follow-up queue', 'success');
+        closeAddWalkinModal();
+        await Promise.all([
+            loadGoogleSyncedTable(),
+            loadWalkinQueue(),
+            loadMonthlyStats()
+        ]);
+    }
+}
+
+// ── RUN CALLS MODAL ─────────────────────────────────────────────
+async function openRunModal() {
+    const leadsToRun = _selectedTableLeads.size > 0 ? _selectedTableLeads : _selectedLeads;
+    if (leadsToRun.size === 0) return;
+    _selectedLeads = new Set(leadsToRun);
+
     if (!_agents.length) {
         const a = await api('/api/agents');
         _agents = (a && a.agents) || [];
     }
     const agentSel = document.getElementById('run-agent');
-    agentSel.innerHTML = _agents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    if (agentSel) {
+        agentSel.innerHTML = _agents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+        const lakshmiAgent = _agents.find(a => a.name.includes("Lakshmi Konduru"));
+        if (lakshmiAgent) agentSel.value = lakshmiAgent.id;
+        else if (_agents.length > 0) agentSel.value = _agents[0].id;
+    }
 
-    // Default agent: first selected lead's agent_id
-    const firstLead = _leads.find(l => _selectedLeads.has(l.id));
-    if (firstLead) agentSel.value = firstLead.agent_id;
-
-    // Reset fields
-    document.getElementById('run-mode').value = 'sequential';
+    if (document.getElementById('run-mode')) document.getElementById('run-mode').value = 'sequential';
     document.querySelectorAll('input[name="run-when"]').forEach(r => { r.checked = r.value === 'now'; });
-    document.getElementById('run-when-at').disabled = true;
-    const now = new Date();
-    document.getElementById('run-name').value = 'Campaign ' + now.toLocaleDateString('en-IN') + ' ' + now.toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'});
-    document.getElementById('run-greeting').value = '';
-    document.getElementById('run-instructions').value = '';
-    const _cat = document.getElementById('run-category'); if (_cat) { _cat.value = 'reminder'; loadCategoryPrompt(); }
+    if (document.getElementById('run-when-at')) document.getElementById('run-when-at').disabled = true;
 
-    document.getElementById('run-modal-subtitle').textContent = `${_selectedLeads.size} patient${_selectedLeads.size===1?'':'s'} selected`;
-    document.getElementById('run-leadcount').textContent = `${_selectedLeads.size} call${_selectedLeads.size===1?'':'s'} will be queued`;
+    const now = new Date();
+    const day = now.getDate();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase();
+    if (document.getElementById('run-name')) document.getElementById('run-name').value = `Campaign ${day}/${month}/${year} ${timeStr}`;
+
+    if (document.getElementById('run-category')) document.getElementById('run-category').value = 'reminder';
+    if (document.getElementById('run-lang')) document.getElementById('run-lang').value = 'en';
+
+    loadCategoryPrompt();
+
+    if (document.getElementById('run-modal-subtitle')) document.getElementById('run-modal-subtitle').textContent = `${_selectedLeads.size} patient${_selectedLeads.size === 1 ? '' : 's'} selected`;
+    if (document.getElementById('run-leadcount')) document.getElementById('run-leadcount').textContent = `${_selectedLeads.size} patient${_selectedLeads.size === 1 ? '' : 's'} selected`;
+    const sendWalkinsText = document.getElementById('modal-walkins-text');
+    if (sendWalkinsText) {
+        sendWalkinsText.textContent = _selectedLeads.size > 1 ? `Send ${_selectedLeads.size} to Walk-ins` : `Send to Walk-ins`;
+    }
+    const runSubmitText = document.getElementById('run-submit-text');
+    if (runSubmitText) {
+        runSubmitText.textContent = _selectedLeads.size > 1 ? `Start ${_selectedLeads.size} Calls` : `Start Call`;
+    }
     updatePreview();
 
-    document.getElementById('run-modal').classList.remove('hidden');
-    document.getElementById('run-modal').classList.add('flex');
+    const m = document.getElementById('run-modal');
+    if (m) {
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    }
 }
 
 function closeRunModal() {
-    document.getElementById('run-modal').classList.add('hidden');
-    document.getElementById('run-modal').classList.remove('flex');
+    const m = document.getElementById('run-modal');
+    if (m) {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    }
 }
 
 document.querySelectorAll('input[name="run-when"]').forEach(r => {
     r.addEventListener('change', () => {
-        document.getElementById('run-when-at').disabled = r.value !== 'later' || !r.checked;
+        const el = document.getElementById('run-when-at');
+        if (el) el.disabled = r.value !== 'later' || !r.checked;
     });
 });
 
 function updatePreview() {
-    const tmpl = document.getElementById('run-greeting').value || '';
-    const firstLead = _leads.find(l => _selectedLeads.has(l.id));
+    const prevEl = document.getElementById('run-preview');
+    if (!prevEl) return;
+    const tmpl = (document.getElementById('run-greeting') && document.getElementById('run-greeting').value) || '';
+    const pool = [..._tableLeads, ..._walkinLeads];
+    const firstLead = pool.find(l => _selectedLeads.has(l.id)) || pool[0];
     const ctx = (firstLead && firstLead.context_json) || {};
-    const merged = Object.assign({patient_name: firstLead?.patient_name, phone: firstLead?.phone, reason: firstLead?.reason}, ctx);
-    let out = tmpl;
-    for (const k of Object.keys(merged)) {
-        out = out.replace(new RegExp('\\{'+k+'\\}', 'gi'), String(merged[k] ?? ''));
+    
+    let doctor = ctx.doctor_name || 'Dr. Lakshmi Konduru';
+    doctor = doctor.replace(/^(?:dr\.?|doctor)\s+/i, '').trim();
+
+    let apptTimeStr = 'today at 4:00 PM';
+    if (firstLead && firstLead.appointment_at) {
+        apptTimeStr = fmtTime(firstLead.appointment_at);
     }
+
+    const patientName = (firstLead && firstLead.patient_name) || ctx.patient_name || 'Rahul Verma';
+
+    let out = tmpl;
+    out = out.replace(/\{patient\}|\{patient_name\}/gi, patientName);
+    out = out.replace(/\{doctor\}|\{doctor_name\}/gi, doctor || 'Lakshmi Konduru');
+    out = out.replace(/\{appointment_time\}|\{appointment_date\}/gi, apptTimeStr);
+    out = out.replace(/\{clinic\}|\{hospital_name\}/gi, 'the clinic');
+    out = out.replace(/\{phone\}/gi, (firstLead && firstLead.phone) || '+91 75692 47122');
+    out = out.replace(/\{reason\}/gi, (firstLead && firstLead.reason) || 'consultation');
     out = out.replace(/\{[^}]*\}/g, '');
-    document.getElementById('run-preview').textContent = out || '(type the greeting above to see preview)';
+
+    prevEl.textContent = out || '(type the greeting above to preview)';
 }
 
-// Load the premade greeting + instructions for the chosen category from the backend
-// (single source of truth = the code prompts used on live calls). Editable after load.
 async function loadCategoryPrompt() {
-    const kind = document.getElementById('run-category').value;
-    const lang = (document.getElementById('run-lang') || {}).value || 'en';
-    if (!kind) return;  // Custom — leave fields as-is
+    const catEl = document.getElementById('run-category');
+    const langEl = document.getElementById('run-lang');
+    const kind = catEl ? catEl.value : 'reminder';
+    const lang = langEl ? langEl.value : 'en';
+
+    if (kind === 'reminder' && lang === 'en') {
+        const g = document.getElementById('run-greeting');
+        const inst = document.getElementById('run-instructions');
+        if (g) g.value = "Hi {patient}, this is the clinic reminding you of your appointment with Dr. {doctor} {appointment_time}. Will you be able to attend?";
+        if (inst) inst.value = `You are an appointment-reminder caller from the clinic. You called {patient} about their upcoming appointment with Dr. {doctor} on {appointment_time} at the clinic.
+Do this step-by-step:
+1. Remind them of their appointment with Dr. {doctor} on {appointment_time} at the clinic.
+2. Ask if they will be able to attend.
+3. If they confirm (yes): warmly thank them, remind them to arrive 10 minutes early at the clinic, and conclude the call warmly.
+4. If they want to change or reschedule: ask which day and time works best for them. Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.
+5. If they want to cancel: politely confirm and use cancel_appointment.
+6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital (Vislon Hospital is open and doctor is seeing patients there itself). Consultation fee is ₹700.
+One short sentence per turn.`;
+        updatePreview();
+        return;
+    }
+
+    if (!kind) return;
     try {
         const res = await api('/api/scheduled_call_prompts?kind=' + encodeURIComponent(kind) + '&lang=' + encodeURIComponent(lang));
         if (res && res.greeting !== undefined) {
-            document.getElementById('run-greeting').value = res.greeting || '';
-            document.getElementById('run-instructions').value = res.instructions || '';
+            const g = document.getElementById('run-greeting');
+            const inst = document.getElementById('run-instructions');
+            if (g) g.value = res.greeting || '';
+            if (inst) inst.value = res.instructions || '';
             updatePreview();
         }
     } catch (e) {
-        showToast('Could not load prompt for ' + kind, 'error');
+        if (typeof showToast === 'function') showToast('Could not load prompt for ' + kind, 'error');
     }
 }
 
 async function submitRun() {
     const greeting = document.getElementById('run-greeting').value.trim();
-    if (!greeting) return showToast('Greeting is required', 'error');
+    if (!greeting) return typeof showToast === 'function' ? showToast('Greeting is required', 'error') : alert('Greeting required');
     const agent_id = document.getElementById('run-agent').value;
     const mode = document.getElementById('run-mode').value;
     const instructions = document.getElementById('run-instructions').value.trim();
     const name = document.getElementById('run-name').value.trim();
-    if (!name) return showToast('Campaign Name is required', 'error');
+    if (!name) return typeof showToast === 'function' ? showToast('Campaign Name is required', 'error') : alert('Campaign Name required');
+    
     const whenRadio = document.querySelector('input[name="run-when"]:checked').value;
     let trigger_at = null;
     if (whenRadio === 'later') {
         const v = document.getElementById('run-when-at').value;
-        if (!v) return showToast('Pick a date/time for scheduled run', 'error');
+        if (!v) return typeof showToast === 'function' ? showToast('Pick a date/time for scheduled run', 'error') : alert('Date/time required');
         trigger_at = new Date(v).toISOString();
     }
 
     const btn = document.getElementById('run-submit');
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     const r = await api('/api/follow_ups/run', {
-        method:'POST',
+        method: 'POST',
         body: JSON.stringify({
             lead_ids: [..._selectedLeads],
             agent_id, mode, trigger_at, greeting, instructions,
             campaign_name: name,
-            campaign_type: (document.getElementById('run-category') || {}).value || null,
+            campaign_type: document.getElementById('run-category').value || 'reminder',
         })
     });
-    btn.disabled = false;
-    if (r) {
-        showToast(`Campaign created — ${r.scheduled} calls queued`, 'success');
+    if (btn) btn.disabled = false;
+    if (r && r.ok) {
+        if (typeof showToast === 'function') showToast(`Outbound calls queued successfully — ${r.scheduled} patient(s)`, 'success');
         _selectedLeads.clear();
+        _selectedTableLeads.clear();
         closeRunModal();
         switchTab('campaigns');
+    } else {
+        if (typeof showToast === 'function') showToast('Failed to queue outbound calls. Please try again.', 'error');
     }
+}
+
+// ── SHOW LEAD DETAIL ────────────────────────────────────────────
+async function showLeadDetail(id) {
+    const pool = [..._tableLeads, ..._walkinLeads];
+    const lead = pool.find(l => l.id === id);
+    if (!lead) return;
+    const ctx = lead.context_json || {};
+    let ctxHtml = '';
+    for (const k of Object.keys(ctx).filter(k => !k.startsWith('_'))) {
+        ctxHtml += `<div class="flex gap-2 py-1"><span class="text-slate-400 w-32 shrink-0 font-medium">${esc(k)}</span><span class="text-slate-900 font-mono">${esc(String(ctx[k]))}</span></div>`;
+    }
+    const b = document.getElementById('detail-body');
+    if (b) {
+        b.innerHTML = `
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <div><span class="text-slate-400 font-medium">Patient:</span> <strong class="text-slate-900 ml-1">${esc(lead.patient_name || '—')}</strong></div>
+                    <div><span class="text-slate-400 font-medium">Phone:</span> <span class="font-mono text-slate-800 ml-1 font-semibold">${esc(formatPhone(lead.phone))}</span></div>
+                    <div><span class="text-slate-400 font-medium">Reason:</span> <span class="text-slate-800 ml-1 font-semibold">${esc(lead.reason || '—')}</span></div>
+                    <div><span class="text-slate-400 font-medium">Status:</span> <span class="font-bold text-[10px] px-2 py-0.5 rounded-full ml-1 status-${esc(lead.status)} uppercase">${esc(lead.status)}</span></div>
+                    <div class="col-span-2"><span class="text-slate-400 font-medium">Appointment:</span> <span class="text-slate-800 ml-1">${esc(fmtTime(lead.appointment_at))}</span></div>
+                    ${lead.source_uid ? `<div class="col-span-2"><span class="text-slate-400 font-medium">Source UID:</span> <span class="font-mono text-[10px] text-slate-600 ml-1">${esc(lead.source_uid)}</span></div>` : ''}
+                </div>
+                ${ctxHtml ? `<div><h4 class="text-[11px] font-bold uppercase text-slate-500 mb-2 tracking-wider">Metadata & EHR Context</h4><div class="bg-slate-50 p-3 rounded-xl border border-slate-100 divide-y divide-slate-100 text-xs">${ctxHtml}</div></div>` : ''}
+                <div class="flex justify-end pt-2">
+                    <button onclick="callNowDirect('${esc(lead.id)}')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-phone text-[10px]"></i>
+                        <span>Call now</span>
+                    </button>
+                </div>
+            </div>`;
+    }
+    const m = document.getElementById('detail-modal');
+    if (m) m.classList.remove('hidden');
 }
 
 // ── CAMPAIGNS ───────────────────────────────────────────────────
 async function loadCampaigns() {
-    const el = document.getElementById("campaigns-list"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading campaigns...</div>`;
+    const el = document.getElementById('campaigns-list');
+    if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading campaigns...</div>`;
     const r = await api('/api/scheduled_call_campaigns');
-    if (!r) return;
-    renderCampaigns(r.campaigns || []);
-}
-
-function renderCampaigns(camps) {
-    const c = document.getElementById('campaigns-list');
-    if (!camps.length) {
-        c.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">No campaigns yet.</div>`;
+    if (!r || !r.campaigns) {
+        if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs">No campaigns found.</div>`;
         return;
     }
-    let html = `<div class="space-y-3">`;
-    for (const cm of camps) {
-        const pct = cm.total ? Math.round(((cm.dialed||0)+(cm.failed||0))/cm.total*100) : 0;
-        html += `<div class="bg-white border border-gray-200 rounded-xl p-4">
-            <div class="flex items-center justify-between mb-2">
+    const camps = r.campaigns;
+    if (!camps.length) {
+        if (el) el.innerHTML = `<div class="text-center py-16 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <i class="fa-solid fa-bullhorn text-3xl text-slate-300 mb-2"></i>
+            <p class="text-xs font-bold text-slate-700">No campaigns launched yet</p>
+            <p class="text-[11px] text-slate-400 mt-1">Select patients from the inbox and run a campaign to see progress here.</p>
+        </div>`;
+        return;
+    }
+
+    let html = '<div class="space-y-3">';
+    for (const c of camps) {
+        const start = fmtTime(c.start_at);
+        html += `
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:border-slate-300 transition">
+            <div class="flex items-center justify-between">
                 <div>
-                    <h3 class="text-sm font-medium text-gray-900">${esc(cm.name)}</h3>
-                    <p class="text-xs text-gray-500">Mode: ${esc(cm.mode)} · Start: ${esc(fmtTime(cm.start_at))}</p>
+                    <h4 class="text-sm font-bold text-slate-900">${esc(c.name || 'Campaign')}</h4>
+                    <p class="text-xs text-slate-500 mt-0.5">${esc(c.mode || 'sequential')} mode · Started ${esc(start)}</p>
                 </div>
-                <span class="status-${esc(cm.status)} text-[10px] font-medium px-2 py-0.5 rounded uppercase">${esc(cm.status)}</span>
-            </div>
-            <div class="flex items-center gap-3 mt-2">
-                <div class="flex-1">
-                    <div class="bg-gray-100 rounded-full h-2 overflow-hidden">
-                        <div class="bg-green-500 h-full" style="width:${pct}%"></div>
-                    </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full status-${esc(c.status || 'pending')}">${esc(c.status || 'pending')}</span>
+                    ${c.status === 'pending' || c.status === 'running' ? `
+                    <button onclick="cancelCampaign('${esc(c.id)}')" class="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2.5 py-1 rounded-lg border border-rose-200 hover:bg-rose-50 transition">Cancel</button>
+                    ` : ''}
                 </div>
-                <span class="text-xs text-gray-600 whitespace-nowrap">${cm.dialed||0} dialed · ${cm.failed||0} failed · ${cm.total} total</span>
-                ${cm.status==='running' || cm.status==='pending' ? `<button onclick="cancelCampaign('${esc(cm.id)}')" class="text-red-600 hover:text-red-800 text-xs">Cancel</button>` : ''}
             </div>
         </div>`;
     }
-    html += `</div>`;
-    c.innerHTML = html;
+    html += '</div>';
+    if (el) el.innerHTML = html;
 }
 
 async function cancelCampaign(id) {
-    if (!confirm('Cancel this campaign and all pending calls in it?')) return;
-    const r = await api(`/api/scheduled_call_campaigns/${id}/cancel`, {method:'POST'});
-    if (r) { showToast('Cancelled', 'success'); loadCampaigns(); }
+    if (!confirm('Cancel this entire campaign and all pending calls?')) return;
+    const r = await api(`/api/scheduled_call_campaigns/${id}/cancel`, { method: 'POST' });
+    if (r && r.ok) {
+        if (typeof showToast === 'function') showToast('Campaign cancelled', 'info');
+        loadCampaigns();
+    }
 }
 
 // ── UPCOMING ────────────────────────────────────────────────────
 async function loadUpcoming() {
-    const el = document.getElementById("upcoming-table"); if(el) el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading upcoming calls...</div>`;
-    const status = document.getElementById('upcoming-filter').value;
-    const qs = status ? '?status='+encodeURIComponent(status) : '';
-    const r = await api('/api/scheduled_calls' + qs);
-    if (!r) return;
-    renderUpcoming(r.rows || []);
-}
-
-function renderUpcoming(rows) {
     const el = document.getElementById('upcoming-table');
-    if (!rows.length) {
-        el.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">No scheduled calls.</div>`;
+    if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading upcoming calls...</div>`;
+    const filter = (document.getElementById('upcoming-filter') && document.getElementById('upcoming-filter').value) || '';
+    const qs = filter ? `?status=${encodeURIComponent(filter)}` : '';
+    const r = await api('/api/scheduled_calls' + qs);
+    if (!r || !r.rows) {
+        if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs">No calls scheduled.</div>`;
         return;
     }
-    let html = `<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wide">
-                <tr>
-                    <th class="px-4 py-2 text-left">Patient</th>
-                    <th class="px-4 py-2 text-left">Phone</th>
-                    <th class="px-4 py-2 text-left">When</th>
-                    <th class="px-4 py-2 text-left">Status</th>
-                    <th class="px-4 py-2 text-right"></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100">`;
-    for (const r of rows) {
-        const patient = (r.context_json && r.context_json.patient_name) || '—';
-        html += `<tr class="row-hover">
-            <td class="px-4 py-2.5 text-gray-900 font-medium">${esc(patient)}</td>
-            <td class="px-4 py-2.5 text-gray-600 font-mono text-xs">${esc(r.phone)}</td>
-            <td class="px-4 py-2.5 text-gray-600 text-xs">${esc(fmtTime(r.trigger_at))}</td>
-            <td class="px-4 py-2.5"><span class="status-${esc(r.status)} text-[10px] font-medium px-2 py-0.5 rounded uppercase">${esc(r.status)}</span></td>
-            <td class="px-4 py-2.5 text-right">
-                ${r.status==='pending' ? `<button onclick="cancelRow('${esc(r.id)}')" class="text-red-600 hover:text-red-800 text-xs">Cancel</button>` : ''}
-                ${r.status==='failed' ? `<button onclick="retryRow('${esc(r.id)}')" class="text-blue-600 hover:text-blue-800 text-xs">Retry</button>` : ''}
+    const rows = r.rows;
+    if (!rows.length) {
+        if (el) el.innerHTML = `<div class="text-center py-16 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <i class="fa-solid fa-clock text-3xl text-slate-300 mb-2"></i>
+            <p class="text-xs font-bold text-slate-700">No scheduled calls found</p>
+        </div>`;
+        return;
+    }
+
+    let html = `
+    <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-xs">
+    <table class="w-full text-left text-xs border-collapse">
+        <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-b border-slate-100">
+            <tr>
+                <th class="py-2.5 px-4">Patient / Phone</th>
+                <th class="py-2.5 px-4">Scheduled For</th>
+                <th class="py-2.5 px-4">Status</th>
+                <th class="py-2.5 px-4 text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">`;
+
+    for (const row of rows) {
+        const ctx = row.context_json || {};
+        const pName = ctx.patient_name || 'Patient';
+        const pPhone = formatPhone(row.phone);
+        const trig = fmtTime(row.trigger_at);
+        html += `
+        <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4 font-bold text-slate-900">
+                ${esc(pName)} <span class="font-mono text-slate-400 font-normal ml-1">(${esc(pPhone)})</span>
+            </td>
+            <td class="py-3 px-4 text-slate-600 font-medium">${esc(trig)}</td>
+            <td class="py-3 px-4">
+                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full status-${esc(row.status)}">${esc(row.status)}</span>
+            </td>
+            <td class="py-3 px-4 text-right">
+                ${row.status === 'pending' ? `
+                <button onclick="cancelScheduledCall('${esc(row.id)}')" class="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2 py-1 rounded border border-rose-200 hover:bg-rose-50 transition">Cancel</button>
+                ` : ''}
+                ${row.status === 'failed' ? `
+                <button onclick="retryScheduledCall('${esc(row.id)}')" class="text-xs text-emerald-600 hover:text-emerald-700 font-semibold px-2 py-1 rounded border border-emerald-200 hover:bg-emerald-50 transition">Retry</button>
+                ` : ''}
             </td>
         </tr>`;
     }
     html += '</tbody></table></div>';
-    el.innerHTML = html;
+    if (el) el.innerHTML = html;
 }
 
-async function cancelRow(id) {
-    if (!confirm('Cancel this scheduled call?')) return;
-    const r = await api(`/api/scheduled_calls/${id}/cancel`, {method:'POST'});
-    if (r) { showToast('Cancelled', 'success'); loadUpcoming(); }
+async function cancelScheduledCall(id) {
+    const r = await api(`/api/scheduled_calls/${id}/cancel`, { method: 'POST' });
+    if (r && r.ok) {
+        if (typeof showToast === 'function') showToast('Call cancelled', 'info');
+        loadUpcoming();
+    }
 }
 
-async function retryRow(id) {
-    const r = await api(`/api/scheduled_calls/${id}/retry`, {method:'POST'});
-    if (r) { showToast('Re-queued', 'success'); loadUpcoming(); }
+async function retryScheduledCall(id) {
+    const r = await api(`/api/scheduled_calls/${id}/retry`, { method: 'POST' });
+    if (r && r.ok) {
+        if (typeof showToast === 'function') showToast('Call retrying now', 'success');
+        loadUpcoming();
+    }
 }
 
 // ── TEMPLATES ───────────────────────────────────────────────────
-let _templates = [];
 async function loadTemplates() {
-    const [tRes, aRes] = await Promise.all([
-        api('/api/scheduled_call_templates'),
-        api('/api/agents'),
-    ]);
-    if (!tRes) return;
-    _templates = tRes.templates || [];
-    _agents = (aRes && aRes.agents) || _agents;
-    renderTemplates();
-}
-
-function renderTemplates() {
-    const byAgent = {};
-    for (const t of _templates) {
-        if (!byAgent[t.agent_id]) byAgent[t.agent_id] = [];
-        byAgent[t.agent_id].push(t);
-    }
-    const c = document.getElementById('templates-container');
-    if (!Object.keys(byAgent).length) {
-        c.innerHTML = `<div class="text-center py-12 text-gray-400 text-sm">No templates yet.</div>`;
+    const el = document.getElementById('templates-container');
+    if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Loading templates...</div>`;
+    const r = await api('/api/scheduled_call_templates');
+    if (!r || !r.templates) {
+        if (el) el.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs">No templates found.</div>`;
         return;
     }
-    let html = '';
-    for (const agentId of Object.keys(byAgent)) {
-        const agent = _agents.find(a => a.id === agentId) || {name: 'Unknown agent'};
-        html += `<div class="mb-6">
-            <h2 class="text-sm font-semibold text-gray-900 mb-2">${esc(agent.name)}</h2>
-            <div class="grid gap-3">`;
-        for (const t of byAgent[agentId]) html += renderTemplateCard(t);
-        html += `</div></div>`;
+    const tpls = r.templates;
+    if (!tpls.length) {
+        if (el) el.innerHTML = `<div class="text-center py-16 bg-slate-50 rounded-2xl border border-dashed border-slate-200"><p class="text-xs text-slate-500 font-semibold">No call templates configured.</p></div>`;
+        return;
     }
-    c.innerHTML = html;
+
+    let html = '<div class="space-y-4">';
+    for (const t of tpls) {
+        html += `
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-bold text-slate-900 uppercase tracking-wide">${esc(t.kind || 'Template')}</h4>
+                <span class="text-xs font-semibold ${t.enabled ? 'text-emerald-600' : 'text-slate-400'}">${t.enabled ? 'Enabled' : 'Disabled'}</span>
+            </div>
+            <p class="text-xs text-slate-600 font-mono bg-slate-50 p-3 rounded-xl border border-slate-100">${esc(t.greeting || 'No greeting')}</p>
+        </div>`;
+    }
+    html += '</div>';
+    if (el) el.innerHTML = html;
 }
 
-function renderTemplateCard(t) {
-    const kindLabel = {reminder:'Reminder', followup:'Follow-up', no_show:'No-show', custom:'Custom'}[t.kind] || t.kind;
-    const kindIcon = {reminder:'fa-bell', followup:'fa-comments', no_show:'fa-circle-exclamation', custom:'fa-pen-to-square'}[t.kind] || 'fa-file';
-    return `<div class="bg-white border border-gray-200 rounded-xl overflow-hidden">
-        <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <i class="fa-solid ${kindIcon} text-gray-400 text-sm"></i>
-                <span class="font-medium text-sm text-gray-900">${esc(kindLabel)}</span>
-            </div>
-            <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
-                <input type="checkbox" ${t.enabled?'checked':''} onchange="updateTemplate('${esc(t.id)}', {enabled: this.checked})" class="rounded">
-                Enabled
-            </label>
-        </div>
-        <div class="p-4 space-y-3">
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Offset value</label>
-                    <input type="number" value="${esc(t.offset_value??'')}" onchange="updateTemplate('${esc(t.id)}', {offset_value: parseInt(this.value)})"
-                        class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2">
-                </div>
-                <div>
-                    <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Offset unit</label>
-                    <select onchange="updateTemplate('${esc(t.id)}', {offset_unit: this.value})" class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2">
-                        <option value="minutes_before" ${t.offset_unit==='minutes_before'?'selected':''}>Minutes before</option>
-                        <option value="hours_before" ${t.offset_unit==='hours_before'?'selected':''}>Hours before</option>
-                        <option value="days_before" ${t.offset_unit==='days_before'?'selected':''}>Days before</option>
-                        <option value="days_after" ${t.offset_unit==='days_after'?'selected':''}>Days after</option>
-                    </select>
-                </div>
-            </div>
-            <div>
-                <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Greeting (spoken first)</label>
-                <textarea rows="2" onchange="updateTemplate('${esc(t.id)}', {greeting: this.value})"
-                    class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2 font-mono">${esc(t.greeting)}</textarea>
-            </div>
-            <div>
-                <label class="block text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">Instructions for the AI</label>
-                <textarea rows="3" onchange="updateTemplate('${esc(t.id)}', {instructions: this.value})"
-                    class="w-full border border-gray-200 rounded-lg text-sm px-3 py-2">${esc(t.instructions)}</textarea>
-            </div>
-        </div>
-    </div>`;
-}
+// ── INITIALIZATION ──────────────────────────────────────────────
+(function() {
+    const d = new Date();
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+    const badge = document.getElementById('current-day-badge');
+    if (badge) {
+        badge.textContent = `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+    }
+    const mp = document.getElementById('monthly-picker');
+    if (mp && !mp.value) {
+        const ym = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+        mp.value = ym;
+    }
+})();
 
-async function updateTemplate(id, patch) {
-    const r = await api(`/api/scheduled_call_templates/${id}`, {method:'PATCH', body: JSON.stringify(patch)});
-    if (r) showToast('Saved', 'success', 1500);
+document.addEventListener('DOMContentLoaded', () => {
+    loadInbox();
+});
+if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    setTimeout(loadInbox, 100);
 }
-
-// Initial load
-let _autoRefreshOK = true;
-loadInbox().then(r => { if (r === null) _autoRefreshOK = false; });
 setInterval(() => {
-    if (!_autoRefreshOK) return;
-    if (_currentTab === 'inbox') loadInbox();
-    else if (_currentTab === 'campaigns') loadCampaigns();
+    if (_currentTab === 'inbox') {
+        loadGoogleSyncedTable();
+        loadWalkinQueue();
+        loadMonthlyStats();
+    } else if (_currentTab === 'campaigns') {
+        loadCampaigns();
+    }
 }, 30000);
+
 </script>
 
 </body>

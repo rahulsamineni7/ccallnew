@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Zyphra Labs Voice Console - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'liberty-dark': '#1f655d',
+                        'liberty-accent': '#f4b942',
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @import url('https://rsms.me/inter/inter.css');
+        html { font-family: 'Inter', sans-serif; }
+        @supports (font-variation-settings: normal) {
+            html { font-family: 'Inter var', sans-serif; }
+        }
+        .sidebar-link:hover { transition: all 0.2s ease; }
+        .tab-pane { transition: opacity 0.2s ease; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .bg-liberty-dark { background-color: #1f655d; }
+        .text-liberty-accent { color: #f4b942; }
+        .border-liberty-accent { border-color: #f4b942; }
+        .bg-liberty-accent { background-color: #f4b942; }
+        .hover\\:bg-liberty-accent\\:hover { background-color: #f4b942; }
+        .ring-liberty-accent { --tw-ring-color: #f4b942; }
+        .group:hover .group-hover\\:block { display: block; }
+        .group:hover .group-hover\\:text-liberty-accent { color: #f4b942; }
+        .group:hover .group-hover\\:bg-liberty-dark { background-color: #1f655d; }
+        .group:hover .group-hover\\:border-liberty-accent { border-color: #f4b942; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white h-screen flex overflow-hidden">
+    <div class="flex flex-col w-64 bg-gray-800 border-r border-white/10 h-full flex-shrink-0">
+        <div class="p-4 border-b border-white/10">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-liberty-accent text-liberty-dark font-bold flex items-center justify-center">
+                    ZL
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg">Zyphra Labs</h1>
+                    <p class="text-xs text-gray-400">Voice Console</p>
+                </div>
+            </div>
+        </div>
+        <div class="flex-1 overflow-y-auto">
+            <nav class="mt-4 px-3 space-y-1">
+                <div class="px-3 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Console</div>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="/agents" id="nav-agents" onclick="if(window.location.pathname === '/agents') { showPanel('agents'); return false; }">
+                    <i class="fa-solid fa-robot w-5 text-center"></i> Dashboard
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-history" onclick="showPanel('history'); return false;">
+                    <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i> Call History
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-escalation" onclick="showPanel('escalation'); return false;">
+                    <i class="fa-solid fa-headset w-5 text-center"></i> Human Escalation
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-appointments" onclick="showPanel('appointments'); return false;">
+                    <i class="fa-solid fa-calendar-check w-5 text-center"></i> Appointments
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-concierge" onclick="showPanel('concierge'); return false;">
+                    <i class="fa-solid fa-concierge-bell w-5 text-center"></i> Concierge
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-analytics" onclick="showPanel('analytics'); return false;">
+                    <i class="fa-solid fa-chart-line w-5 text-center"></i> Analytics
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-numbers" onclick="showPanel('numbers'); return false;">
+                    <i class="fa-solid fa-phone w-5 text-center"></i> Phone Numbers
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-knowledge" onclick="showPanel('knowledge'); return false;">
+                    <i class="fa-solid fa-book w-5 text-center"></i> Knowledge Base
+                </a>
+                <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-billing" onclick="showPanel('billing'); return false;">
+                    <i class="fa-solid fa-wallet w-5 text-center"></i> Billing
+                </a>
+            </nav>
+        </div>
+        <div class="p-4 border-t border-white/10">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-liberty-accent text-liberty-dark font-bold flex items-center justify-center">
+                    AD
+                </div>
+                <div>
+                    <p class="font-medium text-sm">Admin User</p>
+                    <p class="text-xs text-gray-400">System Administrator</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="flex-1 flex flex-col overflow-hidden">
+        <main class="flex-1 overflow-y-auto bg-gray-900">
+            <div id="panel-agents" class="p-8">
+                <!-- Agents panel content -->
+            </div>
+            <div id="panel-history" class="hidden p-8">
+                <!-- Call History panel content -->
+            </div>
+            <div id="panel-escalation" class="hidden p-8">
+                <!-- Human Escalation panel content -->
+            </div>
+            <div id="panel-appointments" class="hidden p-8">
+                <!-- Appointments panel content -->
+            </div>
+            <div id="panel-concierge" class="hidden p-8">
+                <!-- Concierge panel content -->
+            </div>
+            <div id="panel-analytics" class="hidden p-8">
+                <!-- Analytics panel content -->
+            </div>
+            <div id="panel-numbers" class="hidden p-8">
+                <!-- Phone Numbers panel content -->
+            </div>
+            <div id="panel-knowledge" class="hidden p-8">
+                <!-- Knowledge Base panel content -->
+            </div>
+            <div id="panel-billing" class="hidden p-8">
+                <!-- Billing panel content -->
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Call on load
+        if (window.location.pathname === '/agents' && typeof loadAgents === 'function') {
+            setTimeout(() => { loadAgents(); window.showPanel('agents'); }, 100);
+        } else {
+            setTimeout(() => { window.showPanel('voice'); }, 100);
+        }
+
+        window.showPanel = function(name) {
+            // 1. Execute data loading logic if it exists (from old scripts)
+            try {
+                if (name === 'analytics' && typeof loadAnalytics === 'function') loadAnalytics();
+                if (name === 'numbers' && typeof loadAllPhones === 'function') { if(!window._panelCache) window._panelCache={}; if(!window._panelCache.numbers) { window._panelCache.numbers=true; loadAllPhones(); } }
+                if (name === 'knowledge' && typeof populateKbAgentSelect === 'function') populateKbAgentSelect();
+                if (name === 'history' && typeof loadHistory === 'function') { if(!window._panelCache) window._panelCache={}; if(!window._panelCache.history) { window._panelCache.history=true; loadHistory(); } }
+                if (name === 'billing' && typeof loadBilling === 'function') { if(!window._panelCache) window._panelCache={}; if(!window._panelCache.billing) { window._panelCache.billing=true; loadBilling(); } }
+                if (name === 'chat' && typeof initChat === 'function') initChat();
+                if (name === 'appointments' && typeof loadCurrentTab === 'function') { const d = document.getElementById('inbox-date'); if(!d.value && typeof todayISO === 'function') d.value = todayISO(); loadCurrentTab(); }
+            } catch(e) {
+                console.error("Error loading panel data:", e);
+            }
+
+            // 2. Toggle panels manually to cover all unified tabs
+            const allPanels = ['agents','analytics','numbers','knowledge','history','billing','chat','voice','escalation','appointments','settings','concierge'];
+            allPanels.forEach(p => {
+                const el = document.getElementById('panel-'+p);
+                if (el) {
+                    if (p === name) {
+                        el.classList.remove('hidden');
+                    } else {
+                        el.classList.add('hidden');
+                    }
+                }
+            });
+
+            // 3. Handle missing panels gracefully
+            const targetPanel = document.getElementById('panel-'+name);
+            if (!targetPanel) {
+                const main = document.querySelector('main > .flex-1') || document.querySelector('main');
+                if (main) {
+                    // Find placeholder or create it
+                    let placeholder = document.getElementById('panel-placeholder');
+                    if (!placeholder) {
+                        placeholder = document.createElement('div');
+                        placeholder.id = 'panel-placeholder';
+                        placeholder.className = 'p-8 flex items-center justify-center h-full text-gray-400';
+                        main.appendChild(placeholder);
+                    }
+                    if (name === 'voice' && window.location.pathname === '/agents') {
+                        placeholder.innerHTML = '<div class="text-center"><i class="fa-solid fa-microphone text-4xl mb-4 opacity-50"></i><p>Please select an agent from the Dashboard first to configure voice settings.</p></div>';
+                    } else {
+                        placeholder.innerHTML = '<div class="text-center"><i class="fa-solid fa-wrench text-4xl mb-4 opacity-50"></i><p>This section is under construction.</p></div>';
+                    }
+                    placeholder.classList.remove('hidden');
+                }
+            } else {
+                const placeholder = document.getElementById('panel-placeholder');
+                if (placeholder) placeholder.classList.add('hidden');
+            }
+
+            // 4. Update Sidebar visual states
+            document.querySelectorAll('.sidebar-link').forEach(el => {
+                el.classList.remove('bg-[#1f655d]', 'text-white');
+                el.classList.add('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
+            });
+            const activeNav = document.getElementById('nav-' + name);
+            if (activeNav) {
+                activeNav.classList.remove('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
+                activeNav.classList.add('bg-[#1f655d]', 'text-white');
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        window._silentEndpoints = ['/api/follow_ups','/api/scheduled_call_campaigns'];
+        window.api = async function(path, opts={}) {
+            const token = localStorage.getItem('supabase_token');
+            const headers = {'Content-Type':'application/json', 'Authorization': 'Bearer '+token, ...(opts.headers||{})};
+            let res;
+            try {
+                res = await fetch(path, {...opts, headers});
+                if (!res.ok) {
+                    const err = await res.text();
+                    if (!window._silentEndpoints.includes(path)) {
+                        if (window.showToast) showToast(`API Error: ${res.status} ${err}`, 'error');
+                    }
+                    return {status: res.status, error: err};
+                }
+                return await res.json();
+            } catch (e) {
+                if (!window._silentEndpoints.includes(path)) {
+                    if (window.showToast) showToast(`Network Error: ${e.message}`, 'error');
+                }
+                return {status: 0, error: e.message};
+            }
+        }
+    </script>
+    <script>
+        // Toast notifications
+        window.showToast = function(message, type='info', duration=3000) {
+            const toastContainer = document.getElementById('toast-container') || (() => {
+                const div = document.createElement('div');
+                div.id = 'toast-container';
+                div.className = 'fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full';
+                document.body.appendChild(div);
+                return div;
+            })();
+
+            const toast = document.createElement('div');
+            toast.className = `p-4 rounded-lg shadow-lg flex items-center gap-3 text-white ${type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-green-600' : 'bg-gray-800'}`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-exclamation-circle' : type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i><span>${message}</span>`;
+            toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+    </script>
+    <!-- Human Escalation tab: shared panel for /agents and the agent dashboard.
+         Both pages have the nav link + 'escalation' in allPanels but no markup, so this
+         injects the panel and wraps showPanel. See migrations/009_human_escalations.sql. -->
+    <script src="/static/escalation_panel.js"></script>
+    <script src="/static/prompt_flow_panel.js?v=3"></script>
+    <script src="/static/concierge_panel.js?v=5"></script>
+</body>
+</html>

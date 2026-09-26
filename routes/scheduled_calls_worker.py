@@ -39,7 +39,7 @@ MAX_PARALLEL_DIALS = 5  # don't overwhelm Vobiz
 # Conversational kinds that run with NO booking tools. post_surgery is a recovery
 # check-in (no booking); feedback/rating/reminder likewise. no_show / doctor_unavailable
 # / cancelled DO book, so they keep tools and are NOT here.
-NO_TOOL_KINDS = {"feedback", "rating", "reminder", "post_surgery"}
+NO_TOOL_KINDS = {"feedback", "rating", "post_surgery"}
 
 # The dashboard/creators use SHORT campaign-type names ('lab', 'prep', ...) while our
 # code keys on canonical kinds ('lab_results', 'pre_call'). Normalize aliases so the
@@ -146,30 +146,35 @@ _KIND_PROMPTS = {
             "गर्मजोशी से कहें, फिर संख्या पर लौटें। एक बार में एक छोटा वाक्य।")},
     "reminder": {
         "en": (
-            "You are an appointment-reminder caller from {clinic}. You called {patient} about their appointment with "
-            "Dr. {doctor} on {appointment_time}.\n"
-            "Do this:\n"
-            "1. Remind them of the appointment with Dr. {doctor} on {appointment_time}.\n"
-            "2. Ask if they will be able to come.\n"
-            "3. If yes, confirm warmly and end. If no or unsure, acknowledge kindly and ask them to call {clinic}'s main "
-            "line to change the time, then end.\n"
-            "If they ask why you called, say you are reminding them of their appointment for {clinic}. To change the time, "
-            "ask them to call {clinic}'s main line. One short sentence per turn."),
+            "You are an appointment-reminder caller from {clinic}. You called {patient} about their upcoming appointment "
+            "with Dr. {doctor} on {appointment_time} at {clinic}.\n"
+            "Do this step-by-step:\n"
+            "1. Remind them of their appointment with Dr. {doctor} on {appointment_time} at {clinic}.\n"
+            "2. Ask if they will be able to attend.\n"
+            "3. If they confirm (yes): warmly thank them, remind them to arrive 10 minutes early at {clinic}, and conclude the call warmly.\n"
+            "4. If they want to change or reschedule: ask which day and time works best for them. Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.\n"
+            "5. If they want to cancel: politely confirm and use cancel_appointment.\n"
+            "6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital (Vislon Hospital is open and doctor is seeing patients there itself). Consultation fee is ₹700.\n"
+            "One short sentence per turn."),
         "te": (
-            "నువ్వు {clinic} నుండి అపాయింట్‌మెంట్ గుర్తు చేసే వ్యక్తివి. {appointment_time}కి డాక్టర్ {doctor} గారితో వారి అపాయింట్‌మెంట్ గురించి {patient} గారికి ఫోన్ చేశావు.\n"
-            "ఇలా చెయ్యి:\n"
-            "1. {appointment_time}కి డాక్టర్ {doctor} గారితో వారి అపాయింట్‌మెంట్‌ను గుర్తు చేయి.\n"
+            "నువ్వు {clinic} నుండి అపాయింట్‌మెంట్ గుర్తు చేసే వ్యక్తివి. {clinic}లో డాక్టర్ {doctor} గారితో {appointment_time} ఉన్న అపాయింట్‌మెంట్ గురించి {patient} గారికి ఫోన్ చేశావు.\n"
+            "ఈ విధంగా చెయ్యి:\n"
+            "1. {clinic}లో డాక్టర్ {doctor} గారితో {appointment_time} ఉన్న అపాయింట్‌మెంట్‌ను గుర్తు చెయ్యి.\n"
             "2. రాగలరా అని అడుగు.\n"
-            "3. అవును అయితే సాదరంగా నిర్ధారించి ముగించు. కాదు/తెలియకపోతే ఆప్యాయంగా గమనించి, సమయం మార్చడానికి {clinic} మెయిన్ లైన్‌కి ఫోన్ చేయమని చెప్పి ముగించు.\n"
-            "ఎందుకు ఫోన్ చేశావని అడిగితే: {clinic} కోసం వారి అపాయింట్‌మెంట్‌ను గుర్తు చేస్తున్నానని చెప్పు. సమయం మార్చాలంటే {clinic} మెయిన్ లైన్‌కి ఫోన్ చేయమని చెప్పు. "
+            "3. అవును అంటే: సాదరంగా ధన్యవాదాలు చెప్పి, 10 నిమిషాలు ముందుగా {clinic}కి రమ్మని చెప్పి కాల్ ముగించు.\n"
+            "4. రీషెడ్యూల్ లేదా సమయం మార్చాలనుకుంటే: ఏ రోజు, ఏ సమయం అనుకూలమో అడిగి, check_availability_of_slots లేదా scan_day ఉపయోగించి స్లాట్లు చూసి reschedule_appointment ద్వారా మార్చు. ఆదివారం లేదా పనివేళలు కాకపోతే వద్దని చెప్పు.\n"
+            "5. రద్దు చేయాలనుకుంటే: నిర్ధారించుకుని cancel_appointment ఉపయోగించు.\n"
+            "6. హాస్పిటల్ లేదా డాక్టర్ గురించి అడిగితే: విస్లాన్ హాస్పిటల్ (Vislon Hospital) ఇప్పుడు తెరిచి ఉంది, డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే చూస్తున్నారు. కన్సల్టేషన్ ఫీజు ₹700.\n"
             "ఒక్క చిన్న వాక్యం మాత్రమే."),
         "hi": (
-            "आप {clinic} की ओर से अपॉइंटमेंट याद दिलाने वाली हैं। आपने {patient} को {appointment_time} पर डॉक्टर {doctor} के साथ उनके अपॉइंटमेंट के बारे में फ़ोन किया।\n"
+            "आप {clinic} की ओर से अपॉइंटमेंट याद दिलाने वाली हैं। आपने {patient} को {clinic} में डॉक्टर {doctor} के साथ {appointment_time} उनके अपॉइंटमेंट के बारे में फ़ोन किया।\n"
             "यह करें:\n"
-            "1. {appointment_time} पर डॉक्टर {doctor} के साथ उनके अपॉइंटमेंट की याद दिलाएँ।\n"
+            "1. {clinic} में डॉक्टर {doctor} के साथ {appointment_time} उनके अपॉइंटमेंट की याद दिलाएँ।\n"
             "2. पूछें कि क्या वे आ पाएँगे।\n"
-            "3. हाँ तो गर्मजोशी से पुष्टि करके समाप्त करें। नहीं/अनिश्चित तो सहानुभूति से स्वीकारें और समय बदलने के लिए {clinic} की मुख्य लाइन पर कॉल करने को कहकर समाप्त करें।\n"
-            "अगर पूछें कि क्यों फ़ोन किया: कहें कि {clinic} की ओर से उनका अपॉइंटमेंट याद दिला रही हैं। समय बदलने के लिए {clinic} की मुख्य लाइन पर कॉल करने को कहें। "
+            "3. हाँ तो: धन्यवाद कहें, {clinic} में 10 मिनट पहले पहुँचने को कहें और गर्मजोशी से कॉल समाप्त करें।\n"
+            "4. समय बदलना चाहें तो: पूछें कि कौन-सा दिन और समय ठीक रहेगा। check_availability_of_slots या scan_day से उपलब्धता जाँचें और reschedule_appointment से समय बदलें। रविवार या समय के बाहर मना करें।\n"
+            "5. रद्द करना चाहें तो: विनम्रता से पुष्टि करके cancel_appointment का उपयोग करें।\n"
+            "6. अस्पताल या डॉक्टर के बारे में पूछें तो: विस्लॉन अस्पताल (Vislon Hospital) अब खुला है और डॉक्टर लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं। कंसल्टेशन फ़ीस ₹700 है।\n"
             "एक बार में एक छोटा वाक्य।")},
     "lab_results": {
         "en": (
@@ -334,9 +339,170 @@ _KIND_PROMPTS = {
 }
 
 
-def _kind_prompt_block(kind: str, ctx: dict, clinic: str) -> str:
+def _doctor_phrase(ctx: dict) -> str:
+    """What to put after the literal "Dr. " in every template.
+
+    Two live defects this closes, both heard on real calls:
+      * ctx had no doctor at all, so the old `or "the doctor"` fallback rendered
+        **"Dr. the doctor"** — spoken aloud to a patient.
+      * ctx had `doctor_name = "Dr. Srinivas"` (the title already included), so the
+        template's own "Dr." doubled it: **"డాక్టర్ Dr. Srinivas"**.
+    So: strip any leading title the stored value already carries, and when there is no
+    name at all return "" — the caller drops the now-dangling "Dr." via _strip_dr_gap().
+    """
+    raw = str(ctx.get("doctor_name") or ctx.get("doctor") or "").strip()
+    # "Dr", "Dr.", "Doctor", "డాక్టర్", "डॉक्टर" — the title belongs to the template.
+    raw = re.sub(r'^(?:dr\.?|doctor|డాక్టర్|डॉक्टर)\s+', '', raw, flags=re.IGNORECASE).strip()
+    return raw
+
+
+# Every template hardcodes a title before the token: "Dr. {doctor}", "డాక్టర్ {doctor}",
+# "डॉक्टर {doctor}". Match the title AND the token as one unit so both can be replaced
+# together — the title is meaningless without a name behind it.
+_DR_TOKEN_RX = re.compile(r'(Dr\.?|Doctor|డాక్టర్|डॉक्टर)\s*\{\s*doctor(?:_name)?\s*\}',
+                          re.IGNORECASE)
+
+# What to say when we do NOT know the doctor. Substituting the title alone yields
+# "…visit with Dr. from 1 to 5?" and the old `or "the doctor"` fallback yielded the
+# literally-spoken "Dr. the doctor" — both were heard on live calls.
+_NO_DOCTOR_PHRASE = {"en": "your doctor", "te": "మీ డాక్టర్", "hi": "आपके डॉक्टर"}
+
+
+def _fill_doctor(text: str, ctx: dict, lang: str = "") -> str:
+    """Substitute "Dr. {doctor}" as a single unit, so a missing name can't leave a bare title.
+
+    Operates on the TEMPLATE (where the literal `{doctor}` token still marks the slot), never
+    on already-rendered prose — an earlier attempt regex-scrubbed the finished sentence and
+    turned "your visit with Dr. Srinivas" into "your visit. Srinivas", because `Dr\\.?` happily
+    matched the bare "Dr" and left the period behind.
+    """
+    if not text:
+        return text or ""
+    name = _doctor_phrase(ctx)
+    lang = (lang or ctx.get("language") or "en").lower()[:2]
+    if lang not in _NO_DOCTOR_PHRASE:
+        lang = "en"
+    if name:
+        # Keep whichever title the template used, so the language stays consistent.
+        return _DR_TOKEN_RX.sub(lambda m: f"{m.group(1)} {name}", text)
+    return _DR_TOKEN_RX.sub(_NO_DOCTOR_PHRASE[lang], text)
+
+
+def _format_appointment_time(ctx: dict, lang: str = "en") -> str:
+    """Format appointment time from context into a natural spoken phrase in en/te/hi."""
+    raw = (
+        ctx.get("appointment_time")
+        or ctx.get("appointment_at")
+        or ctx.get("time")
+        or ctx.get("wanted_time")
+        or ""
+    )
+    lang_clean = (lang or ctx.get("language") or "en").lower()[:2]
+    if lang_clean not in ("en", "te", "hi"):
+        lang_clean = "en"
+
+    if not raw:
+        fallbacks = {
+            "en": "your scheduled appointment time",
+            "te": "మీ షెడ్యూల్ చేసిన సమయానికి",
+            "hi": "आपके तय समय पर",
+        }
+        return fallbacks.get(lang_clean, fallbacks["en"])
+
+    raw_str = str(raw).strip()
+    dt_val = None
+    try:
+        clean_iso = raw_str.replace("Z", "+00:00")
+        dt_val = datetime.datetime.fromisoformat(clean_iso)
+    except Exception:
+        for fmt in (
+            "%Y-%m-%d %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+            "%Y-%m-%d",
+            "%d-%m-%Y %H:%M",
+            "%d/%m/%Y %H:%M",
+            "%I:%M %p",
+        ):
+            try:
+                dt_val = datetime.datetime.strptime(raw_str, fmt)
+                break
+            except Exception:
+                pass
+
+    if not dt_val:
+        return raw_str
+
+    ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    if dt_val.tzinfo is not None:
+        dt_ist = dt_val.astimezone(ist_tz)
+    else:
+        dt_ist = dt_val.replace(tzinfo=ist_tz)
+
+    now_ist = datetime.datetime.now(ist_tz)
+    day_diff = (dt_ist.date() - now_ist.date()).days
+    hour_24 = dt_ist.hour
+    minute = dt_ist.minute
+    hour_12 = hour_24 % 12 or 12
+    min_str = f":{minute:02d}" if minute != 0 else ":00"
+    am_pm = "AM" if hour_24 < 12 else "PM"
+
+    te_period = "ఉదయం" if hour_24 < 12 else "మధ్యాహ్నం" if hour_24 < 16 else "సాయంత్రం" if hour_24 < 20 else "రాత్రి"
+    te_time = f"{te_period} {hour_12}{min_str} గంటలకు"
+
+    hi_period = "सुबह" if hour_24 < 12 else "दोपहर" if hour_24 < 16 else "शाम" if hour_24 < 20 else "रात"
+    hi_time = f"{hi_period} {hour_12}{min_str} बजे"
+
+    en_time = f"{hour_12}{min_str} {am_pm}"
+
+    weekdays_en = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    weekdays_te = ["సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఆదివారం"]
+    weekdays_hi = ["सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार"]
+    w_idx = dt_ist.date().weekday()
+
+    months_en = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    months_te = ["", "జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"]
+    months_hi = ["", "जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"]
+    m_idx = dt_ist.date().month
+    d_num = dt_ist.date().day
+
+    if day_diff == 0:
+        if lang_clean == "te":
+            return f"ఈరోజు {te_time}"
+        elif lang_clean == "hi":
+            return f"आज {hi_time}"
+        else:
+            return f"today at {en_time}"
+    elif day_diff == 1:
+        if lang_clean == "te":
+            return f"రేపు {te_time}"
+        elif lang_clean == "hi":
+            return f"कल {hi_time}"
+        else:
+            return f"tomorrow at {en_time}"
+    elif 1 < day_diff < 7:
+        if lang_clean == "te":
+            return f"{weekdays_te[w_idx]} {te_time}"
+        elif lang_clean == "hi":
+            return f"{weekdays_hi[w_idx]} {hi_time}"
+        else:
+            return f"on {weekdays_en[w_idx]} at {en_time}"
+    else:
+        if lang_clean == "te":
+            return f"{months_te[m_idx]} {d_num}, {weekdays_te[w_idx]} {te_time}"
+        elif lang_clean == "hi":
+            return f"{d_num} {months_hi[m_idx]}, {weekdays_hi[w_idx]} {hi_time}"
+        else:
+            return f"on {months_en[m_idx]} {d_num} at {en_time}"
+
+
+def _kind_prompt_block(kind: str, ctx: dict, clinic: str, keep_tokens: bool = False) -> str:
     """Return the full self-contained per-kind prompt in the best language, filled with
-    context. Falls back to English; returns '' for unknown kinds."""
+    context. Falls back to English; returns '' for unknown kinds.
+
+    keep_tokens=True leaves the per-lead tokens literal — same reason as _kind_greeting:
+    this text is stored as `_override_instructions` and had baked in "You called there to
+    get a 1-to-5 rating of their recent visit with Dr. the doctor."
+    """
     spec = _KIND_PROMPTS.get(kind)
     if not spec:
         return ""
@@ -344,11 +510,17 @@ def _kind_prompt_block(kind: str, ctx: dict, clinic: str) -> str:
     if lang not in ("en", "te", "hi"):
         lang = "en"
     body = spec.get(lang) or spec.get("en")
+    if keep_tokens:
+        return body.format(clinic=clinic or "the clinic", doctor="{doctor}",
+                           patient="{patient}", patient_name="{patient_name}",
+                           appointment_time="{appointment_time}")
+    # Resolve "Dr. {doctor}" as a unit FIRST — see _fill_doctor.
+    body = _fill_doctor(body, ctx, lang)
     fill = {
         "clinic": clinic or "the clinic",
-        "doctor": ctx.get("doctor_name") or ctx.get("doctor") or "the doctor",
+        "doctor": _doctor_phrase(ctx),
         "patient": ctx.get("patient_name") or ctx.get("name") or "there",
-        "appointment_time": ctx.get("appointment_time") or ctx.get("wanted_time") or "your appointment time",
+        "appointment_time": _format_appointment_time(ctx, lang),
         "patient_name": ctx.get("patient_name") or ctx.get("name") or "",
     }
     try:
@@ -370,9 +542,9 @@ _KIND_GREETINGS = {
         "hi": "नमस्ते {patient} जी, {clinic} से। डॉक्टर {doctor} के साथ अपनी विज़िट को 1 से 5 तक रेट करेंगे?",
     },
     "reminder": {
-        "en": "Hi {patient}, this is {clinic} reminding you of your appointment with Dr. {doctor} on {appointment_time}. Will you be able to come?",
-        "te": "నమస్తే {patient} గారు, {clinic} నుండి. {appointment_time}కి డాక్టర్ {doctor} గారితో మీ అపాయింట్‌మెంట్ గుర్తు చేయడానికి కాల్ చేశాను. మీరు రాగలరా?",
-        "hi": "नमस्ते {patient} जी, {clinic} से। {appointment_time} पर डॉक्टर {doctor} के साथ आपके अपॉइंटमेंट की याद दिलाने के लिए कॉल किया। क्या आप आ पाएँगे?",
+        "en": "Hi {patient}, this is {clinic} reminding you of your appointment with Dr. {doctor} {appointment_time}. Will you be able to attend?",
+        "te": "నమస్తే {patient} గారు, {clinic} నుండి. డాక్టర్ {doctor} గారితో {appointment_time} ఉన్న మీ అపాయింట్‌మెంట్ గుర్తు చేయడానికి కాల్ చేశాను. మీరు రాగలరా?",
+        "hi": "नमस्ते {patient} जी, {clinic} से। डॉक्टर {doctor} के साथ {appointment_time} आपके अपॉइंटमेंट की याद दिलाने के लिए कॉल किया। क्या आप आ पाएँगे?",
     },
     "lab_results": {
         "en": "Hi {patient}, this is {clinic} calling about your lab results with Dr. {doctor}. Is this a good time?",
@@ -407,8 +579,17 @@ _KIND_GREETINGS = {
 }
 
 
-def _kind_greeting(kind: str, ctx: dict, clinic: str) -> str:
-    """Synthesized spoken opener for a code-prompt kind when no DB template greeting exists."""
+def _kind_greeting(kind: str, ctx: dict, clinic: str, keep_tokens: bool = False) -> str:
+    """Synthesized spoken opener for a code-prompt kind when no DB template greeting exists.
+
+    keep_tokens=True leaves `{patient}` / `{doctor}` / `{appointment_time}` UNSUBSTITUTED so
+    the caller can fill them per-lead later. The dashboard's "load premade prompt" endpoint
+    needs this: it has no lead in hand, so with keep_tokens=False the fallbacks below bake
+    themselves in permanently — the greeting was stored as `_override_greeting` reading
+    "Hi , this is the clinic — ... with Dr. the doctor from 1 to 5?" and the worker's
+    per-lead _render() had no tokens left to fill. Only `{clinic}` is always substituted;
+    it is not per-lead.
+    """
     spec = _KIND_GREETINGS.get(kind)
     if not spec:
         return ""
@@ -416,9 +597,15 @@ def _kind_greeting(kind: str, ctx: dict, clinic: str) -> str:
     if lang not in ("en", "te", "hi"):
         lang = "en"
     tmpl = spec.get(lang) or spec["en"]
+    if keep_tokens:
+        # Substitute ONLY clinic; re-emit every per-lead token as a literal placeholder.
+        return tmpl.format(clinic=clinic or "the clinic", doctor="{doctor}",
+                           patient="{patient}", appointment_time="{appointment_time}").strip()
+    # Resolve "Dr. {doctor}" as a unit FIRST — see _fill_doctor.
+    tmpl = _fill_doctor(tmpl, ctx, lang)
     fill = {
         "clinic": clinic or "the clinic",
-        "doctor": ctx.get("doctor_name") or ctx.get("doctor") or "the doctor",
+        "doctor": _doctor_phrase(ctx),
         "patient": ctx.get("patient_name") or ctx.get("name") or "",
         "appointment_time": ctx.get("appointment_time") or ctx.get("wanted_time") or "your appointment",
     }
@@ -508,14 +695,30 @@ def _render(text: str, ctx: dict) -> str:
     """Replace {key} placeholders with values from ctx (case-insensitive)."""
     if not text or not ctx:
         return text or ""
-    out = text
-    for k, v in (ctx or {}).items():
-        out = re.sub(r"\{" + re.escape(k) + r"\}", str(v), out, flags=re.IGNORECASE)
-        out = re.sub(r"\{\{\s*" + re.escape(k) + r"\s*\}\}", str(v), out, flags=re.IGNORECASE)
+    out = _fill_doctor(text, ctx or {})
+    lang = (ctx.get("language") or "en").lower()[:2]
+    formatted_appt = _format_appointment_time(ctx, lang)
+
+    # Clean up double suffixes if present in template before replacing token
+    out = re.sub(r"\{\s*appointment_time\s*\}\s*కి", "{appointment_time}", out)
+    out = re.sub(r"\{\s*appointment_time\s*\}\s*కు", "{appointment_time}", out)
+    out = re.sub(r"\{\s*appointment_time\s*\}\s*पर", "{appointment_time}", out)
+
+    _aliased = dict(ctx or {})
+    _aliased.setdefault("doctor", _doctor_phrase(ctx))
+    if _aliased.get("doctor_name"):
+        _aliased["doctor_name"] = _doctor_phrase(ctx)
+    _aliased.setdefault("patient", ctx.get("patient_name") or ctx.get("name") or "")
+    _aliased["appointment_time"] = formatted_appt
+    _aliased["appointment_at"] = formatted_appt
+
+    for k, v in _aliased.items():
+        out = re.sub(r"\{" + re.escape(k) + r"\}", str(v if v is not None else ""), out, flags=re.IGNORECASE)
+        out = re.sub(r"\{\{\s*" + re.escape(k) + r"\s*\}\}", str(v if v is not None else ""), out, flags=re.IGNORECASE)
     # Strip any unresolved placeholders
     out = re.sub(r"\{\{[^}]*\}\}", "", out)
     out = re.sub(r"\{[^}]*\}", "", out)
-    return out.strip()
+    return re.sub(r'[ \t]{2,}', ' ', out).strip()
 
 
 async def _dial_one(row: dict) -> None:
@@ -717,7 +920,7 @@ async def _dial_one(row: dict) -> None:
             user_settings=settings,
             automation_rules=settings.get("_rules", []),
             user_token=user_token,
-            output_sample_rate=24000,
+            output_sample_rate=8000,
             agent_metadata=agent_data.get("metadata"),
         )
         # For kinds with a code prompt, set it RAW except for booking kinds (lab_results, pre_call)
@@ -728,7 +931,7 @@ async def _dial_one(row: dict) -> None:
         # book_appointment instead of hallucinating availability. Only pure-conversational
         # no-tool kinds get the raw code prompt.
         _BOOKING_KINDS = ("lab_results", "pre_call", "pre_call_lab_results", "waitlist_offer",
-                          "no_show", "doctor_unavailable", "cancelled")
+                          "no_show", "doctor_unavailable", "cancelled", "reminder")
         _raw_prompt = bool(_has_code_prompt) and campaign_type not in _BOOKING_KINDS
         pre_agent.update_system_prompt(merged_prompt, raw=_raw_prompt)
         pre_agent._is_outbound_campaign = True
@@ -764,7 +967,7 @@ async def _dial_one(row: dict) -> None:
             "waitlist_offer":        {"book_appointment", "scan_day", "check_availability_of_slots", "call_transfer"},
             "feedback":              {"update_appointment", "call_transfer"},
             "rating":                {"call_transfer"},
-            "reminder":              {"call_transfer"},
+            "reminder":              {"scan_day", "check_availability_of_slots", "book_appointment", "find_appointment", "reschedule_appointment", "cancel_appointment", "update_appointment", "add_to_waitlist", "call_transfer"},
             "lab_results":           {"scan_day", "check_availability_of_slots", "book_appointment", "find_appointment", "reschedule_appointment", "cancel_appointment", "update_appointment", "add_to_waitlist", "call_transfer"},
             "pre_call":              {"scan_day", "check_availability_of_slots", "book_appointment", "find_appointment", "reschedule_appointment", "cancel_appointment", "update_appointment", "add_to_waitlist", "call_transfer"},
             "pre_call_lab_results":  {"scan_day", "check_availability_of_slots", "book_appointment", "find_appointment", "reschedule_appointment", "cancel_appointment", "update_appointment", "add_to_waitlist", "call_transfer"},
@@ -809,17 +1012,38 @@ async def _dial_one(row: dict) -> None:
             .eq("id", row_id).execute()
         return
 
-    # Pre-gen greeting audio (so the call opens with real bytes and NEVER hits a cold
-    # Cartesia WS mid-call — the silent-call bug). Shared, retried helper: Cartesia with
-    # retries → Sarvam fallback. Returns b"" only if ALL providers fail.
-    from agent_groq import pregenerate_greeting_audio
-    pre_audio = await pregenerate_greeting_audio(pre_agent, greeting)
-    if greeting and not pre_audio:
-        log.error(f"[WORKER] CRITICAL: pre_audio EMPTY row={row_id} — all TTS failed; skipping dial to avoid a SILENT call")
-        sb.table("scheduled_calls").update({"status": "failed", "last_error": "tts_pregen_empty"}) \
-            .eq("id", row_id).execute()
-        return
-    log.info(f"[WORKER] pre_audio ready row={row_id} bytes={len(pre_audio)}")
+    # Pre-gen greeting audio — OFF by default (see instant_greeting_enabled()).
+    # When on: the call opens with real bytes instead of a cold Cartesia WS.
+    # When off: no synth here at all; the WS handler speaks the greeting live.
+    from agent_groq import pregenerate_greeting_audio, instant_greeting_enabled
+    pre_audio = b""
+    if instant_greeting_enabled():
+        pre_audio = await pregenerate_greeting_audio(pre_agent, greeting)
+        if greeting and not pre_audio:
+            # DO NOT abandon the dial. This used to set status=failed and return, so a
+            # transient TTS failure (a Cartesia 402, a Sarvam timeout) silently converted
+            # a scheduled appointment call into a call that never happened — strictly
+            # worse than one that opens after a short pause. The WS greeting loop
+            # re-synthesises live and retries 3x, so proceed and let it do its job.
+            log.warning(f"[WORKER] pre_audio EMPTY row={row_id} — TTS pre-gen failed; "
+                        f"dialing anyway, greeting will be synthesised live")
+        else:
+            log.info(f"[WORKER] pre_audio ready row={row_id} bytes={len(pre_audio)}")
+    else:
+        log.info(f"[WORKER] INSTANT_GREETING off — skipping pre-gen row={row_id}; "
+                 f"greeting will be spoken live")
+
+    # Resolve provider and carrier virtual number from agent mapping or default
+    carrier_ctx = vsr.get_telephony_ctx()
+    try:
+        if agent_id:
+            m_res = sb.table("agent_phone_mappings").select("phone_number").eq("agent_id", agent_id).execute()
+            if m_res.data and m_res.data[0].get("phone_number"):
+                carrier_ctx = vsr.get_telephony_ctx(phone_number=m_res.data[0].get("phone_number"))
+    except Exception as _e:
+        log.warning(f"[WORKER] Failed to resolve carrier for agent {agent_id}: {_e}")
+    provider = carrier_ctx["provider"]
+    from_number = carrier_ctx["virtual_number"]
 
     # Stash session
     sessions = vsr._get_sessions()
@@ -840,6 +1064,7 @@ async def _dial_one(row: dict) -> None:
         # call_kind = the CANONICAL campaign type (feedback/lab_results/no_show/...), not the
         # raw row.kind ('custom'), so the call-end write-back records the right outcome.
         "call_kind":        campaign_type,
+        "provider":         provider,
     }
 
     # Build URLs
@@ -847,18 +1072,19 @@ async def _dial_one(row: dict) -> None:
     answer_url = base + "/answer?" + urllib.parse.urlencode({
         "call_type":  "outbound",
         "session_id": session_id,
+        "provider":   provider,
     })
     hangup_url   = f"{base}/hangup"
     fallback_url = f"{base}/fallback"
 
     # Dial
     try:
-        client = vsr._vobiz_client()
+        client = vsr._vobiz_client(provider=provider)
         if not client:
-            raise RuntimeError("Vobiz SDK not installed")
+            raise RuntimeError(f"Telephony client for {provider} not available")
         resp = await asyncio.to_thread(
             client.calls.create,
-            from_=vsr.VOBIZ_FROM_NUMBER, to_=phone,
+            from_=from_number, to_=phone,
             answer_url=answer_url, answer_method="POST",
             hangup_url=hangup_url, hangup_method="POST",
             fallback_url=fallback_url, fallback_method="POST",
@@ -894,12 +1120,33 @@ async def _dial_one(row: dict) -> None:
             log.warning(f"[WORKER] dial failed row={row_id} retry {retries}/{MAX_RETRIES}: {e}")
 
 
+_wake_event: Optional[asyncio.Event] = None
+
+
+def trigger_worker_now():
+    """Wake up the scheduled_calls_worker immediately without waiting for POLL_INTERVAL_SEC."""
+    global _wake_event
+    if _wake_event is not None:
+        try:
+            _wake_event.set()
+        except Exception:
+            pass
+
+
 async def _worker_loop():
+    global _wake_event
+    _wake_event = asyncio.Event()
+    print(f"[WORKER] scheduled_calls poller started (interval={POLL_INTERVAL_SEC}s)", flush=True)
     log.info(f"[WORKER] scheduled_calls poller started (interval={POLL_INTERVAL_SEC}s)")
+    tick = 0
     while True:
         try:
+            tick += 1
+            if tick % 5 == 1:
+                print(f"[WORKER] Polling scheduled_calls (tick={tick}) at {_now_utc_iso()}", flush=True)
             rows = _claim_due_rows()
             if rows:
+                print(f"[WORKER] claimed {len(rows)} due rows", flush=True)
                 log.info(f"[WORKER] claimed {len(rows)} due rows")
                 sem = asyncio.Semaphore(MAX_PARALLEL_DIALS)
 
@@ -908,8 +1155,13 @@ async def _worker_loop():
                         await _dial_one(row)
                 await asyncio.gather(*(_bounded(r) for r in rows), return_exceptions=True)
         except Exception as e:
+            print(f"[WORKER] poll loop error: {e}", flush=True)
             log.error(f"[WORKER] poll loop error: {e}")
-        await asyncio.sleep(POLL_INTERVAL_SEC)
+        try:
+            await asyncio.wait_for(_wake_event.wait(), timeout=POLL_INTERVAL_SEC)
+            _wake_event.clear()
+        except asyncio.TimeoutError:
+            pass
 
 
 _task: Optional[asyncio.Task] = None

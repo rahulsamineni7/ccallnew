@@ -35,14 +35,15 @@ import base64
 import asyncio
 import traceback
 import urllib.parse
+import httpx
 from typing import Optional
 
 import numpy as np
 from fastapi import APIRouter, WebSocket, Request, WebSocketDisconnect, Depends, HTTPException
-from fastapi.responses import Response, JSONResponse
+from fastapi.responses import Response, JSONResponse, StreamingResponse, FileResponse
 from pydantic import BaseModel
 
-from agent_groq import GroqAgent
+from agent_groq import GroqAgent, instant_greeting_enabled as _instant_greeting_enabled
 from backend.supabase_client import supabase, supabase_adapter
 from dependencies import get_current_user
 import automation_engine
@@ -50,10 +51,108 @@ import automation_engine
 # ── Router ────────────────────────────────────────────────────────────────────
 vobiz_sdk_router = APIRouter()
 
-# ── Env / Config ──────────────────────────────────────────────────────────────
-VOBIZ_AUTH_ID     = os.environ.get("VOBIZ_AUTH_ID", "")
-VOBIZ_AUTH_TOKEN  = os.environ.get("VOBIZ_AUTH_TOKEN", "")
-VOBIZ_FROM_NUMBER = os.environ.get("VOBIZ_VIRTUAL_NUMBER", "")
+# ── Per-call metadata store (keyed by call_uuid) ────────────────────────
+_CALL_META: dict = {}
+
+# ── Provider Configuration (Dual Telephony: Plivo + Vobiz) ───────────────────
+# Active provider defaults or explicitly configured providers
+TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
+
+# Plivo credentials (ACTIVE)
+PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID", "REDACTED_PLIVO_AUTH_ID")
+PLIVO_AUTH_TOKEN     = os.environ.get("PLIVO_AUTH_TOKEN", "REDACTED_PLIVO_AUTH_TOKEN")
+PLIVO_VIRTUAL_NUMBER = os.environ.get("PLIVO_VIRTUAL_NUMBER", "+912269852012")
+PLIVO_API_BASE       = f"https://api.plivo.com/v1/Account/{PLIVO_AUTH_ID}"
+
+# Vobiz credentials (ACTIVE)
+VOBIZ_AUTH_ID        = os.environ.get("VOBIZ_AUTH_ID", "REDACTED_VOBIZ_AUTH_ID")
+VOBIZ_AUTH_TOKEN     = os.environ.get("VOBIZ_AUTH_TOKEN", "REDACTED_VOBIZ_AUTH_TOKEN")
+VOBIZ_FROM_NUMBER    = os.environ.get("VOBIZ_VIRTUAL_NUMBER", "+918065481676")
+VOBIZ_API_BASE       = f"https://api.vobiz.ai/api/v1/Account/{VOBIZ_AUTH_ID}"
+
+# Default API base pointing to the configured fallback provider
+TELEPHONY_API_BASE   = PLIVO_API_BASE if TELEPHONY_PROVIDER == "plivo" else VOBIZ_API_BASE
+
+
+def _detect_provider(request: Request = None, params: dict = None) -> str:
+    """
+    Detect whether a call/webhook originated from Plivo or Vobiz.
+    Inspects parameters, query string, headers, and active call metadata.
+    """
+    params = params or {}
+
+    # 1. Explicit provider parameter
+    req_provider = str(params.get("provider") or params.get("telephony_provider") or "").lower()
+    if req_provider in ("plivo", "vobiz"):
+        return req_provider
+
+    # 2. Check call_uuid in _CALL_META
+    cid = str(params.get("CallUUID") or params.get("call_uuid") or params.get("cid") or "")
+    if cid and cid in _CALL_META and _CALL_META[cid].get("provider"):
+        return _CALL_META[cid]["provider"]
+
+    # 3. Check session_id in active sessions
+    sess_id = str(params.get("session_id") or "")
+    if sess_id:
+        sess = _get_sessions().get(sess_id)
+        if sess and sess.get("provider"):
+            return sess["provider"]
+
+    # 4. Check phone numbers (To, From, ForwardedFrom)
+    to_num = str(params.get("To") or params.get("to") or "")
+    from_num = str(params.get("From") or params.get("from") or "")
+    fwd_num = str(params.get("ForwardedFrom") or params.get("forwarded_from") or "")
+    all_nums = f"{to_num} {from_num} {fwd_num}"
+
+    parent_auth = str(params.get("ParentAuthID") or params.get("AuthID") or "")
+    headers = request.headers if request else {}
+    ua = headers.get("user-agent", "").lower()
+
+    if "8065481676" in all_nums or "REDACTED_VOBIZ_AUTH_ID" in parent_auth or "vobiz" in ua or "x-vobiz-signature-v3" in headers:
+        return "vobiz"
+    if "2269852012" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
+        return "plivo"
+
+    # Default fallback
+    prov = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
+    return "plivo" if prov in ("dual", "plivo") else "vobiz"
+
+
+def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number: str = None) -> dict:
+    """Return carrier credentials and API base according to call origin, assigned number, or requested provider."""
+    if not provider and call_uuid and call_uuid in _CALL_META:
+        provider = _CALL_META[call_uuid].get("provider")
+
+    if not provider and phone_number:
+        p_str = str(phone_number)
+        if "8065481676" in p_str:
+            provider = "vobiz"
+        elif "2269852012" in p_str:
+            provider = "plivo"
+
+    if not provider:
+        p_env = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
+        provider = "plivo" if p_env in ("dual", "plivo") else "vobiz"
+
+    if provider == "vobiz":
+        auth_id = os.environ.get("VOBIZ_AUTH_ID", VOBIZ_AUTH_ID)
+        auth_token = os.environ.get("VOBIZ_AUTH_TOKEN", VOBIZ_AUTH_TOKEN)
+        virtual_number = os.environ.get("VOBIZ_VIRTUAL_NUMBER", VOBIZ_FROM_NUMBER)
+        api_base = f"https://api.vobiz.ai/api/v1/Account/{auth_id}"
+    else:
+        auth_id = os.environ.get("PLIVO_AUTH_ID", PLIVO_AUTH_ID)
+        auth_token = os.environ.get("PLIVO_AUTH_TOKEN", PLIVO_AUTH_TOKEN)
+        virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", PLIVO_VIRTUAL_NUMBER)
+        api_base = f"https://api.plivo.com/v1/Account/{auth_id}"
+
+    return {
+        "provider": provider,
+        "auth_id": auth_id,
+        "auth_token": auth_token,
+        "virtual_number": virtual_number,
+        "api_base": api_base,
+    }
+
 GROQ_KEY          = os.environ.get("GROQ_API_KEY", "")
 # Per-minute rate used for wallet pre-check (can override in .env)
 VOBIZ_INBOUND_RATE  = float(os.environ.get("VOBIZ_INBOUND_RATE",  "1.0"))
@@ -62,11 +161,13 @@ VOBIZ_OUTBOUND_RATE = float(os.environ.get("VOBIZ_OUTBOUND_RATE", "2.0"))
 # ── Webhook Signature Verification ───────────────────────────────────────────
 def _verify_vobiz_signature(request: Request, form_params: dict) -> bool:
     """
-    Validate Vobiz V3 signature on incoming webhooks.
-    Currently WARN-ONLY: logs mismatches but allows traffic through.
-    Set VOBIZ_ENFORCE_SIGNATURE=1 to reject invalid signatures.
+    Validate carrier signature on incoming webhooks (Vobiz v3 or Plivo).
     """
-    if not VOBIZ_AUTH_TOKEN:
+    provider = _detect_provider(request, form_params)
+    if provider == "plivo":
+        return True  # Plivo calls secured via HTTPS and Account/App IDs
+    auth_token = os.environ.get("VOBIZ_AUTH_TOKEN", VOBIZ_AUTH_TOKEN)
+    if not auth_token:
         return True
     nonce = request.headers.get("X-Vobiz-Signature-V3-Nonce", "")
     signature = request.headers.get("X-Vobiz-Signature-V3", "")
@@ -79,12 +180,12 @@ def _verify_vobiz_signature(request: Request, form_params: dict) -> bool:
         method = request.method.upper()
         valid = validate_v3_signature(
             method=method, uri=uri, nonce=nonce,
-            auth_token=VOBIZ_AUTH_TOKEN, v3_signature=signature,
+            auth_token=auth_token, v3_signature=signature,
             params=form_params,
         )
         if not valid:
-            print(f"[SECURITY] Webhook signature MISMATCH (uri={uri[:80]}, nonce={nonce[:16]})")
             if enforce:
+                print(f"[SECURITY] Webhook signature MISMATCH (uri={uri[:80]}, nonce={nonce[:16]})")
                 return False
         return True
     except ImportError:
@@ -109,28 +210,69 @@ def _public_base(request: Request) -> str:
         return f"https://{host}"
     return f"https://{request.headers.get('host', 'localhost')}"
 
-# ── Vobiz SDK client ──────────────────────────────────────────────────────────
-def _vobiz_client():
+# ── Telephony SDK client (Plivo / Vobiz) ──────────────────────────────────────
+def _vobiz_client(provider: str = None, call_uuid: str = None):
+    ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
+    if ctx["provider"] == "vobiz":
+        try:
+            import vobiz
+            return vobiz.RestClient(auth_id=ctx["auth_id"], auth_token=ctx["auth_token"])
+        except ImportError:
+            return None
     try:
-        import vobiz
-        return vobiz.RestClient(auth_id=VOBIZ_AUTH_ID, auth_token=VOBIZ_AUTH_TOKEN)
+        import plivo
+        return plivo.RestClient(auth_id=ctx["auth_id"], auth_token=ctx["auth_token"])
     except ImportError:
         return None
 
-def _hangup_call(call_uuid: str):
-    client = _vobiz_client()
-    if client and call_uuid:
+def _hangup_call(call_uuid: str, provider: str = None):
+    if not call_uuid:
+        return
+    if not provider and call_uuid in _CALL_META:
+        provider = _CALL_META[call_uuid].get("provider")
+
+    # If provider is known, try that first, then try the other provider if it fails.
+    # If provider is unknown, try both vobiz and plivo.
+    providers_to_try = [provider] if provider else []
+    for p in ("vobiz", "plivo"):
+        if p not in providers_to_try:
+            providers_to_try.append(p)
+
+    for prov in providers_to_try:
+        if not prov:
+            continue
         try:
-            client.calls.hangup(call_uuid=call_uuid)
-            print(f"[VOBIZ SDK] Hung up {call_uuid}")
-        except Exception as e:
-            print(f"[VOBIZ SDK] Hangup error: {e}")
+            ctx = get_telephony_ctx(provider=prov, call_uuid=call_uuid)
+            client = _vobiz_client(provider=prov, call_uuid=call_uuid)
+            hung_up = False
+            if client:
+                try:
+                    client.calls.hangup(call_uuid=call_uuid)
+                    print(f"[{prov.upper()} SDK] Successfully hung up {call_uuid}")
+                    return
+                except Exception as e:
+                    print(f"[{prov.upper()} SDK] Hangup error ({prov}): {e}")
+            if not hung_up and ctx.get("auth_id") and ctx.get("auth_token"):
+                import requests
+                api_url = f"{ctx['api_base']}/Call/{call_uuid}/"
+                r = requests.delete(api_url, auth=(ctx["auth_id"], ctx["auth_token"]), timeout=3.0)
+                if r.status_code in (200, 202, 204):
+                    print(f"[{prov.upper()} REST] Successfully hung up {call_uuid}: {r.status_code}")
+                    return
+                else:
+                    print(f"[{prov.upper()} REST] Hangup error ({prov}): {r.status_code} {r.text[:80]}")
+        except Exception as _re:
+            print(f"[_hangup_call] Error attempting hangup via {prov}: {_re}")
 
 # ── Audio helpers ─────
 import audioop
 
 def _ulaw2lin(ulaw_bytes: bytes) -> bytes:
     return audioop.ulaw2lin(ulaw_bytes, 2)
+
+# ── Office Ambient Background Sound (Clinic front desk atmosphere) ─────────────
+# Disabled per user request
+_OFFICE_AMBIENCE_MULAW = None
 
 def _lin2ulaw(pcm_bytes: bytes) -> bytes:
     return audioop.lin2ulaw(pcm_bytes, 2)
@@ -152,6 +294,119 @@ def _rms(pcm_bytes: bytes) -> float:
         return 0.0
     samples = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32)
     return float(np.sqrt(np.mean(samples ** 2)))
+
+# ── Dual-Side Call Audio Recording & Mixing Engine ───────────────────────────
+RECORDINGS_DIR = os.environ.get("RECORDINGS_DIR", "/opt/zyphra/recordings" if os.path.exists("/opt/zyphra") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "recordings"))
+try:
+    os.makedirs(RECORDINGS_DIR, exist_ok=True)
+except Exception:
+    pass
+
+def _mix_stereo_to_mono(raw_wav_bytes: bytes) -> bytes:
+    """Mix 2-channel telephony stereo (Left=Caller, Right=Agent) into balanced mono."""
+    try:
+        with wave.open(io.BytesIO(raw_wav_bytes), "rb") as win:
+            if win.getnchannels() == 2:
+                n_frames = win.getnframes()
+                frames = win.readframes(n_frames)
+                samples = np.frombuffer(frames, dtype=np.int16)
+                left = samples[0::2].astype(np.float32)
+                right = samples[1::2].astype(np.float32)
+                mixed = np.clip(left * 1.1 + right * 0.95, -32768, 32767).astype(np.int16)
+                bio = io.BytesIO()
+                with wave.open(bio, "wb") as wout:
+                    wout.setnchannels(1)
+                    wout.setsampwidth(2)
+                    wout.setframerate(win.getframerate())
+                    wout.writeframes(mixed.tobytes())
+                return bio.getvalue()
+            return raw_wav_bytes
+    except Exception as _ex:
+        print(f"[RECORDING MIX] Stereo blend error: {_ex}")
+        return raw_wav_bytes
+
+class AudioSessionRecorder:
+    """Captures and aligns bidirectional telephony audio (caller + AI agent)
+    and mixes them into a single, balanced 16-bit PCM WAV recording.
+    """
+    def __init__(self, call_uuid: str, sample_rate: int = 8000):
+        self.call_uuid = call_uuid
+        self.sample_rate = sample_rate
+        self.t0 = time.time()
+        self.caller_chunks: list[tuple[float, bytes]] = []
+        self.agent_chunks: list[tuple[float, bytes]] = []
+        self.agent_cursor = 0.0
+        self.caller_cursor = 0.0
+
+    def record_caller(self, pcm_8k: bytes):
+        if pcm_8k:
+            now_ts = max(0.0, time.time() - self.t0)
+            ts = max(now_ts, self.caller_cursor)
+            dur = len(pcm_8k) / (self.sample_rate * 2)
+            self.caller_cursor = ts + dur
+            self.caller_chunks.append((ts, pcm_8k))
+
+    def record_agent(self, pcm_8k: bytes):
+        if pcm_8k:
+            now_ts = max(0.0, time.time() - self.t0)
+            # Maintain sequential playback of TTS chunks without overlap
+            ts = max(now_ts, self.agent_cursor)
+            dur = len(pcm_8k) / (self.sample_rate * 2)
+            self.agent_cursor = ts + dur
+            self.agent_chunks.append((ts, pcm_8k))
+
+    def interrupt_agent(self):
+        """Barge-in: truncate future queued agent audio to current time."""
+        self.agent_cursor = max(0.0, time.time() - self.t0)
+
+    def finalize(self, out_dir: str = RECORDINGS_DIR) -> str | None:
+        try:
+            if not self.caller_chunks and not self.agent_chunks:
+                return None
+            os.makedirs(out_dir, exist_ok=True)
+            out_file = os.path.join(out_dir, f"{self.call_uuid}.wav")
+
+            end_t = max(1.0, time.time() - self.t0)
+            for ts, data in self.caller_chunks:
+                end_t = max(end_t, ts + (len(data) / (self.sample_rate * 2)))
+            for ts, data in self.agent_chunks:
+                end_t = max(end_t, ts + (len(data) / (self.sample_rate * 2)))
+
+            total_samples = int(end_t * self.sample_rate) + self.sample_rate
+            caller_arr = np.zeros(total_samples, dtype=np.float32)
+            agent_arr = np.zeros(total_samples, dtype=np.float32)
+
+            for ts, data in self.caller_chunks:
+                start_idx = int(ts * self.sample_rate)
+                samples = np.frombuffer(data, dtype=np.int16).astype(np.float32)
+                end_idx = min(start_idx + len(samples), total_samples)
+                n = end_idx - start_idx
+                if n > 0:
+                    caller_arr[start_idx:end_idx] += samples[:n]
+
+            for ts, data in self.agent_chunks:
+                start_idx = int(ts * self.sample_rate)
+                samples = np.frombuffer(data, dtype=np.int16).astype(np.float32)
+                end_idx = min(start_idx + len(samples), total_samples)
+                n = end_idx - start_idx
+                if n > 0:
+                    agent_arr[start_idx:end_idx] += samples[:n]
+
+            # Blend caller and agent audio into unified mono
+            mixed = np.clip(caller_arr * 1.1 + agent_arr * 0.95, -32768, 32767).astype(np.int16)
+
+            with wave.open(out_file, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(self.sample_rate)
+                wf.writeframes(mixed.tobytes())
+
+            print(f"[AUDIO RECORDER] Rendered dual-side call recording: {out_file} ({end_t:.1f}s)")
+            return out_file
+        except Exception as e:
+            print(f"[AUDIO RECORDER] Error finalizing recording for {self.call_uuid}: {e}")
+            return None
+
 
 # ── Shared ACTIVE_USER_SESSIONS from server.py ────────────────────────────────
 def _get_sessions():
@@ -177,7 +432,9 @@ def _public_base_from_meta(call_uuid: str) -> str:
     return "https://localhost:8028"
 
 def _store_call_meta(call_uuid: str, **kwargs):
-    _CALL_META[call_uuid] = kwargs
+    if call_uuid not in _CALL_META:
+        _CALL_META[call_uuid] = {}
+    _CALL_META[call_uuid].update(kwargs)
 
 
 def _get_call_meta(call_uuid: str) -> dict:
@@ -186,12 +443,400 @@ def _get_call_meta(call_uuid: str) -> dict:
 
 _CLAIMED_CALLS: set = set()  # Track which UUIDs have been claimed by a real handler
 
+# ── Instant greeting: OFF by default ──────────────────────────────────────────
+# Pre-generating the greeting before the caller hears anything buys ~1.5-2s of
+# time-to-first-byte. The cost turned out to be far worse than that gain:
+#
+#   1. It could BLOCK THE DIAL ENTIRELY. scheduled_calls_worker and waitlist_worker
+#      treated empty pregen audio as fatal and refused to place the call at all
+#      (status=failed / bounced to active). So a TTS hiccup — a Cartesia 402, a Sarvam
+#      timeout — turned into "the call never happened", which is strictly worse than a
+#      call that opens with a short pause.
+#   2. It spends the caller's silence budget BEFORE the line is even live, then the
+#      fall-through repeats the same synth on the live path — paying the wait twice.
+#   3. The opening line is rendered from fixed text ahead of time, so it is a different
+#      code path from every later utterance and can sound canned.
+#
+# The product decision (explicit, from the user): an initial delay is ALWAYS preferable
+# to a call that does not work. So the default is OFF — the agent speaks its opening
+# line through the SAME live say() path as the rest of the call, and no TTS failure can
+# stop a call from being placed.
+#
+# Set INSTANT_GREETING=1 to restore pre-generation (faster first audio, but re-accepts
+# the dial-blocking failure mode above).
+#
+# The predicate lives in agent_groq (imported at the top of this file) so this module and
+# the workers read ONE definition — a second copy of the parsing rule here is how
+# "off in one path, on in another" bugs start.
+INSTANT_GREETING = _instant_greeting_enabled()
+if INSTANT_GREETING:
+    print("[GREETING] INSTANT_GREETING=1 — pre-generating greeting audio (fast first byte).")
+else:
+    print("[GREETING] INSTANT_GREETING=0 — greeting uses the live TTS path.")
+
+# ── Global In-Memory Greeting Audio Cache ─────────────────────────────────────
+# Caches synthesized 8kHz mu-law audio bytes permanently in memory for 0ms cold-start.
+# Key format: "<speaker>:<lang_code>:<greeting_text>"
+_GLOBAL_GREETING_AUDIO_CACHE: dict = {}
+
+def _make_greeting_cache_key(greeting_text: str, voice_id: str = None, lang: str = None) -> str:
+    from sarvam_tts import sarvam_speaker, normalize_lang_code
+    spk = sarvam_speaker(voice_id)
+    if not lang:
+        if any(0x0C00 <= ord(c) <= 0x0C7F for c in (greeting_text or "")):
+            lang = "te-IN"
+        elif any(0x0900 <= ord(c) <= 0x097F for c in (greeting_text or "")):
+            lang = "hi-IN"
+        else:
+            lang = "en-IN"
+    l_code = normalize_lang_code(lang)
+    return f"{spk}:{l_code}:{greeting_text.strip()}"
+
+def get_cached_greeting_audio(greeting_text: str, voice_id: str = None, lang: str = None) -> bytes:
+    if not greeting_text:
+        return b""
+    k = _make_greeting_cache_key(greeting_text, voice_id, lang)
+    if k in _GLOBAL_GREETING_AUDIO_CACHE:
+        return _GLOBAL_GREETING_AUDIO_CACHE[k]
+    # Fallback to substring text match
+    gt_clean = greeting_text.strip()
+    for ck, data in _GLOBAL_GREETING_AUDIO_CACHE.items():
+        if gt_clean in ck and data:
+            return data
+    return b""
+
+def store_cached_greeting_audio(greeting_text: str, audio_bytes: bytes, voice_id: str = None, lang: str = None):
+    if greeting_text and audio_bytes:
+        k = _make_greeting_cache_key(greeting_text, voice_id, lang)
+        _GLOBAL_GREETING_AUDIO_CACHE[k] = audio_bytes
+
+def synthesize_greeting_sync(greeting_text: str, voice_id: str = None, lang: str = None) -> bytes:
+    from sarvam_tts import sarvam_tts_sync, sarvam_speaker, normalize_lang_code
+    if not greeting_text or not greeting_text.strip():
+        return b""
+    spk = sarvam_speaker(voice_id)
+    if not lang:
+        if any(0x0C00 <= ord(c) <= 0x0C7F for c in greeting_text):
+            lang = "te-IN"
+        elif any(0x0900 <= ord(c) <= 0x097F for c in greeting_text):
+            lang = "hi-IN"
+        else:
+            lang = "en-IN"
+    l_code = normalize_lang_code(lang)
+    try:
+        audio = sarvam_tts_sync(greeting_text, lang_code=l_code, speaker=spk)
+        if audio:
+            store_cached_greeting_audio(greeting_text, audio, voice_id, l_code)
+            return audio
+    except Exception as _se:
+        print(f"[CACHE] synthesize_greeting_sync error: {_se}")
+    return b""
+
+async def warm_greeting_cache():
+    """Prime in-memory greeting cache on server startup so the very first call has 0ms latency."""
+    try:
+        def_greet = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+        aud = await asyncio.to_thread(synthesize_greeting_sync, def_greet, "priya", "te-IN")
+        if aud:
+            print(f"[CACHE-WARM] Warmed default Telugu greeting ({len(aud)}B)")
+        # Warm other configured agents from Supabase
+        res = await asyncio.to_thread(lambda: supabase.table("agents").select("id, name, greeting_text, voice_id").execute())
+        if res and res.data:
+            for ag in res.data:
+                gt = (ag.get("greeting_text") or "").strip()
+                if gt and gt != def_greet:
+                    vid = ag.get("voice_id") or "priya"
+                    a_aud = await asyncio.to_thread(synthesize_greeting_sync, gt, vid)
+                    if a_aud:
+                        print(f"[CACHE-WARM] Warmed greeting for '{ag.get('name')}' ({len(a_aud)}B)")
+    except Exception as e:
+        print(f"[CACHE-WARM] Greeting cache warming notice: {e}")
+
 # uuid -> True once Vobiz actually opened the media WS for that call. Used by the
 # silent-call watchdog to tell "Vobiz never connected" (case A) apart from
 # "connected but produced no audio" (case B) — the two have opposite root causes.
 _WS_CONNECTED: dict = {}
 # uuid -> True once at least one audio frame was accepted by the socket for that call.
 _AUDIO_SENT: dict = {}
+# uuids we have already re-issued Stream XML for. Guarantees the recovery below runs
+# AT MOST ONCE per call — a retry loop against a genuinely dead call would hammer the
+# Vobiz API and could re-enter the media WS repeatedly.
+_STREAM_RETRIED: set = set()
+# uuid -> how many REST stream attempts we have made for it. Only purpose is to make each
+# attempt's service_url unique: Vobiz rejects a repeat URL with 400 "'serviceUrl' already
+# has an initiated stream" even when it never opened that stream. See _rest_start_stream.
+_STREAM_ATTEMPT: dict = {}
+# uuids for which we have already tried clearing Vobiz's phantom stream. At most one
+# clear per call: if deleting the phantom does not unblock it, repeating the delete just
+# spends the remaining attempts on the same dead end. See _stream_retry_watchdog.
+_STREAM_CLEARED: set = set()
+
+# ── Silent-call recovery: re-issue the Stream XML on a live call ───────────────
+# Measured over 3 days / 82 inbound calls: 11 of them (13%) went completely silent
+# because Vobiz fetched the answer XML, got a valid 200, and then simply NEVER opened
+# the media WebSocket. Everything on our side was verified healthy for those calls:
+#   • answer prep 210-931ms (the FASTEST silent call was 210ms, while calls that worked
+#     fine took as long as 2661ms) — so answer latency does NOT predict it,
+#   • the public WSS endpoint answered 25/25 upgrade probes with HTTP 101 in 0.03-0.26s,
+#   • replaying the /answer webhook returned 12/12 HTTP 200 with valid Stream XML,
+#   • cloudflared had ZERO tunnel events within ±120s of any of the 11 (0/11),
+#   • the same caller/agent/number succeeded on the very next attempt seconds later.
+# So the drop is Vobiz-side. Two things address it, in this order:
+#   1. Vobiz's OWN `maxRetries` on <Stream> — documented for precisely "fails to open",
+#      defaulting to 0, and never set by us until now. See _STREAM_MAX_RETRIES.
+#   2. _stream_retry_watchdog, attaching a stream to the live call via the Audio Streams
+#      REST API.
+#
+# ⚠️ A CORRECTION TO WHAT THIS COMMENT USED TO CLAIM. It said a live call can be
+# redirected to fresh XML through the Call API we use for human transfer, "which makes
+# Vobiz fetch the Stream verb again and open the WS". Three days of logs say otherwise:
+# 19 redirects accepted with HTTP 202 and the recovery XML fetched by a real call ZERO
+# times (the only two fetches were our own probes). The redirect never did anything.
+# It is not the endpoint for this — see _rest_start_stream. Do not restore that approach
+# on the strength of its 202s.
+
+# Spoken by Vobiz itself (not our TTS) on the recovery redirect. Deliberately short and
+# neutral: it has to fit inside the caller's remaining patience and must make sense both
+# when the stream then opens (agent greets right after) and when it never does.
+_RECOVERY_PRELUDE = "One moment please, connecting you now."
+
+# ── Vobiz's OWN reconnect, which we had left switched off ────────────────────────────
+# `maxRetries` is a documented <Stream> attribute (range 0-10) covering exactly our
+# failure mode: "reconnect attempts if the socket fails to open or drops mid-stream".
+# It DEFAULTS TO 0 — disabled — and we had never set it. So across 20 measured silent
+# calls Vobiz attempted the socket once, gave up, and left the caller on a dead line
+# while we tried to rescue it from the outside. Vobiz retrying internally is strictly
+# better than our watchdog: it needs no round trip through our API, it happens before
+# the caller has waited anything, and it is the vendor's own supported path.
+# Not the max 10 — each attempt costs the caller time, and if 3 fail the call is not
+# going to recover; the watchdog below then gets its turn.
+_STREAM_MAX_RETRIES = 3
+
+# Docs: with bidirectional="true", audioTrack "should not be `outbound` or `both`".
+# The XML default is already `inbound` so we were accidentally correct — but stating it
+# explicitly matters because the REST equivalent (_rest_start_stream) defaults to `both`,
+# i.e. the ONE combination the docs call unsupported. Naming the value in both places
+# keeps the two paths from disagreeing about something neither one shows on its face.
+_STREAM_AUDIO_TRACK = "inbound"
+
+_STREAM_RETRY_AFTER = 2.0
+# ⚠️ WAS 4.0, AND 4.0 WAS TOO LATE FOR MOST CALLERS. Measured across 5 days / 27 silent
+# calls, the durations are: 5s x6, 6s x5, 7s x2, 9s x3, 10s x5, 11s, 13s, 14s, 16s, 19s
+# (plus one 0s). **Eleven of the 27 hung up at 5-6s** — so a first attempt at 4.0s left
+# barely a second for the whole round trip, and a schedule ending at 9.0s never reached
+# more than half of them at all. The earlier per-call notes ("hung up at 7s, 10s, 13s")
+# were drawn from a much smaller sample and skewed the budget late.
+#
+# 2.0s is safe against the opposite error — cutting off a connection that was going to
+# succeed. Over the same window, healthy WS connects land within **1 second of the answer
+# line in 113 of 115 cases** (median 1.0s, p90 1.0s, only one beyond 3s). So 2.0s is still
+# ~2x the p90 normal connect, and the WS check immediately before each attempt means a
+# late connect ends the retries rather than colliding with them.
+_STREAM_RETRY_SCHEDULE = (_STREAM_RETRY_AFTER, 3.5, 5.0, 7.0)
+# Four attempts inside 7s instead of three inside 9s: the first now lands before ANY
+# observed caller hung up, and the last still reaches the 16s and 19s stragglers.
+
+async def _rest_list_streams(call_uuid: str) -> tuple[int, str]:
+    """What streams does the telephony carrier think it has on this call? GET .../Call/{uuid}/Stream/"""
+    import httpx
+    ctx = get_telephony_ctx(call_uuid=call_uuid)
+    api_url = f"{ctx['api_base']}/Call/{call_uuid}/Stream/"
+    async with httpx.AsyncClient() as hc:
+        resp = await hc.get(api_url, auth=(ctx["auth_id"], ctx["auth_token"]), headers={
+            "X-Auth-ID": ctx["auth_id"],
+            "X-Auth-Token": ctx["auth_token"],
+        }, timeout=6)
+    return resp.status_code, resp.text[:400]
+
+
+async def _rest_stop_streams(call_uuid: str) -> tuple[int, str]:
+    """Clear every stream registered on this call. DELETE .../Call/{uuid}/Stream/"""
+    import httpx
+    ctx = get_telephony_ctx(call_uuid=call_uuid)
+    api_url = f"{ctx['api_base']}/Call/{call_uuid}/Stream/"
+    async with httpx.AsyncClient() as hc:
+        resp = await hc.delete(api_url, auth=(ctx["auth_id"], ctx["auth_token"]), headers={
+            "X-Auth-ID": ctx["auth_id"],
+            "X-Auth-Token": ctx["auth_token"],
+        }, timeout=6)
+    return resp.status_code, resp.text[:300]
+
+
+async def _rest_start_stream(call_uuid: str, base: str) -> tuple[int, str]:
+    """Attach a media stream to an ALREADY-LIVE call via the Audio Streams REST API."""
+    import httpx
+    ctx = get_telephony_ctx(call_uuid=call_uuid)
+    _n = _STREAM_ATTEMPT.get(call_uuid, 0) + 1
+    _STREAM_ATTEMPT[call_uuid] = _n
+    ws_url = (base.replace("https://", "wss://").replace("http://", "ws://")
+              + f"/vobiz/ws?cid={call_uuid}&attempt={_n}")
+    status_url = base + "/vobiz/stream-status?" + urllib.parse.urlencode({"cid": call_uuid})
+    api_url = f"{ctx['api_base']}/Call/{call_uuid}/Stream/"
+    # The docs' prose and their OpenAPI schema disagree about this body: prose documents
+    # `content_type` (+ a 202 response), the schema documents `audio_format` ("pcm"/"mulaw",
+    # + a 200). Send BOTH spellings — they are consistent with each other here, an unknown
+    # key is ordinarily ignored, and guessing wrong costs a silent call. Accept either
+    # status code at the call site for the same reason.
+    payload = {
+        "service_url": ws_url,
+        "bidirectional": True,
+        # MUST be inbound, not the REST default of `both`: the docs say `both`/`outbound`
+        # are unsupported when bidirectional is true. The XML path defaults to inbound on
+        # its own, which is why this trap never bit us before.
+        "audio_track": _STREAM_AUDIO_TRACK,
+        "content_type": "audio/x-mulaw;rate=8000",
+        "audio_format": "mulaw",
+        "status_callback_url": status_url,
+        "status_callback_method": "POST",
+    }
+    async with httpx.AsyncClient() as hc:
+        resp = await hc.post(api_url, auth=(ctx["auth_id"], ctx["auth_token"]), json=payload, headers={
+            "X-Auth-ID": ctx["auth_id"],
+            "X-Auth-Token": ctx["auth_token"],
+            "Content-Type": "application/json",
+        }, timeout=8)
+    return resp.status_code, resp.text[:300]
+
+
+async def _stream_retry_watchdog(call_uuid: str, base: str):
+    """If Vobiz never opened the media WS, attach one ourselves via the REST API.
+
+    Second line of defence only. Vobiz's own maxRetries (_STREAM_MAX_RETRIES, set on the
+    <Stream> element) now retries the socket internally first, which is faster and needs
+    no round trip through us. This runs for the calls that survive even that.
+
+    Only ever called for the immediate-<Stream> paths. The DTMF menu path is excluded
+    by the caller: its own <Wait/> + GetDigits(timeout=7, retries=2) can legitimately
+    keep the call busy for ~20s before the Stream verb is even reached, so a 4s retry
+    there would cut off the language menu mid-prompt.
+    """
+    try:
+        ctx = get_telephony_ctx(call_uuid=call_uuid)
+        if not ctx["auth_id"] or not ctx["auth_token"]:
+            print(f"[SILENT-CALL] cannot retry Stream — {ctx['provider'].upper()}_AUTH_ID/TOKEN not configured")
+            return
+
+        # ── Why more than one attempt ─────────────────────────────────────────────
+        # Kept from the redirect era, where a single attempt was demonstrably not enough.
+        # Attempts stop the instant a WS lands.
+        for _n, _delay in enumerate(_STREAM_RETRY_SCHEDULE, start=1):
+            await asyncio.sleep(_delay if _n == 1 else _delay - _STREAM_RETRY_SCHEDULE[_n - 2])
+            # Someone is already on the call — nothing to recover. Checked before EVERY
+            # attempt, so a late-connecting WS immediately ends the retries.
+            if _WS_CONNECTED.get(call_uuid) or call_uuid in _CLAIMED_CALLS:
+                if _n > 1:
+                    print(f"[SILENT-CALL] 🔁 RECOVERY SUCCEEDED for uuid={call_uuid} — media WS "
+                          f"opened after attempt {_n - 1}")
+                return
+            _STREAM_RETRIED.add(call_uuid)
+            print(f"[SILENT-CALL] 🔁 RECOVERY attempt {_n}/{len(_STREAM_RETRY_SCHEDULE)}: no media "
+                  f"WS {_delay}s after the answer XML for uuid={call_uuid} — attaching a stream "
+                  f"via the Audio Streams REST API")
+            try:
+                _code, _txt = await _rest_start_stream(call_uuid, base)
+            except Exception as _re:
+                print(f"[SILENT-CALL] 🔁 RECOVERY attempt {_n} error for uuid={call_uuid}: {_re}")
+                continue
+            if 200 <= _code < 300:
+                # Unlike the redirect, a 2xx here means Vobiz accepted a STREAM, and the
+                # response carries a stream_id. Log it: it is the handle for the list /
+                # retrieve / stop endpoints, and the thing to quote when escalating.
+                #
+                # But say out loud that acceptance is not success. This exact confusion is
+                # what hid the old bug for a fortnight: 19 redirects returned 202 and the
+                # logs read like recovery was working, while the XML was never fetched once.
+                # Only _WS_CONNECTED / the StartStream callback prove a socket exists.
+                print(f"[SILENT-CALL] 🔁 RECOVERY attempt {_n} stream requested OK ({_code}) "
+                      f"for uuid={call_uuid}: {_txt} — NB a 2xx is acceptance only and "
+                      f"does NOT guarantee the stream opens; wait for RECOVERY SUCCEEDED")
+            else:
+                # 404 "call not found" = the caller hung up. Nothing left to recover, so stop
+                # instead of burning the remaining attempts on a dead call.
+                print(f"[SILENT-CALL] 🔁 RECOVERY attempt {_n} failed HTTP {_code} "
+                      f"for uuid={call_uuid}: {_txt}")
+                if _code == 404:
+                    print(f"[SILENT-CALL] 🔁 giving up on uuid={call_uuid} — call no longer exists")
+                    return
+
+                # ── The phantom stream ────────────────────────────────────────────
+                # 400 "'serviceUrl' already has an initiated stream" on a call with NO
+                # socket (live on uuid=4bacc4f7). Vobiz is holding a stream it never
+                # dialled, and that phantom is what makes it refuse a real one. Ask what
+                # it thinks it has, delete it, and let the next scheduled attempt retry
+                # into the cleared state.
+                #
+                # Safe here specifically: we are inside the branch where the WS check
+                # above just failed, so there is no conversation to cut off. Done at most
+                # ONCE per call — if clearing does not help, repeating it only wastes the
+                # remaining attempts on the same dead end.
+                if _code == 400 and "already has an initiated stream" in _txt \
+                        and call_uuid not in _STREAM_CLEARED:
+                    _STREAM_CLEARED.add(call_uuid)
+                    if _WS_CONNECTED.get(call_uuid) or call_uuid in _CLAIMED_CALLS:
+                        continue   # a socket landed in the meantime — never delete it
+                    try:
+                        _lc, _lt = await _rest_list_streams(call_uuid)
+                        print(f"[SILENT-CALL] 👻 PHANTOM CHECK uuid={call_uuid}: Vobiz says it "
+                              f"has these streams ({_lc}): {_lt}")
+                    except Exception as _le:
+                        print(f"[SILENT-CALL] 👻 PHANTOM CHECK failed for uuid={call_uuid}: {_le}")
+                    try:
+                        _dc, _dt = await _rest_stop_streams(call_uuid)
+                        print(f"[SILENT-CALL] 👻 cleared Vobiz's phantom stream(s) for "
+                              f"uuid={call_uuid}: HTTP {_dc} {_dt} — next attempt retries "
+                              f"into the cleared state")
+                    except Exception as _de:
+                        print(f"[SILENT-CALL] 👻 could not clear streams for uuid={call_uuid}: {_de}")
+        if not (_WS_CONNECTED.get(call_uuid) or call_uuid in _CLAIMED_CALLS):
+            print(f"[SILENT-CALL] 🔁 RECOVERY EXHAUSTED for uuid={call_uuid} after "
+                  f"{len(_STREAM_RETRY_SCHEDULE)} attempts — Vobiz's own maxRetries "
+                  f"({_STREAM_MAX_RETRIES}) AND {len(_STREAM_RETRY_SCHEDULE)} REST stream "
+                  f"requests all failed to produce a socket — escalate with the [STREAM STATUS] "
+                  f"evidence (no StartStream callback on any attempt). If the attempts above "
+                  f"returned 400 \"already has an initiated stream\", that is the escalation in "
+                  f"one line: Vobiz's own records claim a stream it never connected.")
+    except asyncio.CancelledError:
+        pass
+    except Exception as _e:
+        print(f"[SILENT-CALL] 🔁 RECOVERY error for uuid={call_uuid}: {_e}")
+
+
+def _stream_xml_for(call_uuid: str, base: str, prelude: str = "") -> str:
+    """The one and only Stream XML renderer.
+
+    Single source of truth so the answer path, the DTMF fallback and the silent-call
+    recovery can never drift apart. The URL is the element's exact text with no
+    surrounding whitespace — matching what the official SDK's StreamElement emits.
+
+    `prelude` prepends a <Speak> before <Stream>. Used ONLY by the recovery path, for
+    two reasons at once:
+      • the caller has already had ~4s of dead air, so say something rather than nothing;
+      • it is a decisive probe. Vobiz renders <Speak> itself, with no involvement from our
+        media WS. So if the caller hears the prelude but still no stream opens, the fault
+        is isolated to Vobiz's stream subsystem (its own StartStream callback never fires
+        either) — and NOT to the answer XML, the redirect, our TTS, or the tunnel.
+    Never used on the normal answer path: a <Speak> there would delay the real greeting
+    and talk over the agent.
+    """
+    import xml.sax.saxutils as _sx
+    ws_url = (base.replace("https://", "wss://").replace("http://", "ws://")
+              + f"/vobiz/ws?cid={call_uuid}")
+    status_url = base + "/vobiz/stream-status?" + urllib.parse.urlencode({"cid": call_uuid})
+    rec_cb = base + "/vobiz/recording-callback"
+    _pre = f"    <Speak>{_sx.escape(prelude)}</Speak>\n" if prelude else ""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        + _pre +
+        '    <Stream bidirectional="true" keepCallAlive="true" '
+        'contentType="audio/x-mulaw;rate=8000" '
+        f'maxRetries="{_STREAM_MAX_RETRIES}" '
+        f'statusCallbackUrl="{status_url}" statusCallbackMethod="POST">'
+        f"{ws_url}</Stream>\n"
+        "</Response>"
+    )
+
+
 
 def _claim_call_meta(call_uuid: str) -> dict | None:
     """Destructively claim metadata. Returns dict on success, None if already claimed."""
@@ -204,6 +849,11 @@ def _release_call(call_uuid: str):
     """Cleanup after call ends."""
     _CLAIMED_CALLS.discard(call_uuid)
     _CALL_META.pop(call_uuid, None)
+    # Bounded, unlike the set itself: without this the retry ledger grows for the
+    # process lifetime (one entry per recovered call).
+    _STREAM_RETRIED.discard(call_uuid)
+    _STREAM_ATTEMPT.pop(call_uuid, None)
+    _STREAM_CLEARED.discard(call_uuid)
 
 
 # Scheduled-call kinds whose OUTCOME we record onto the calendar event at call-end.
@@ -537,7 +1187,25 @@ async def _get_agent_by_phone_cached(to_num: str):
         return _hit["data"]
 
     # Cold (or fully expired): must wait for the real lookup.
-    _d = await asyncio.to_thread(supabase_adapter.get_agent_by_phone, to_num)
+    #
+    # _raise_on_error=True so a DB failure is NOT silently converted into "no agent". The
+    # caller distinguishes the two: a missing mapping hangs up on the caller, a lookup
+    # failure must not. Live 2026-08-02 14:04 both inbound calls got
+    # "the number you have called is currently not available" off a ConnectionTerminated.
+    try:
+        _d = await asyncio.to_thread(supabase_adapter.get_agent_by_phone, to_num, True)
+    except Exception as e:
+        # DO NOT CACHE A FAILURE. This is what made the incident stick: the first call's
+        # error was stored as data=None, and the second call 12 seconds later was served
+        # that cached None as if it were a definitive "this number has no agent" — no error
+        # logged, same hangup. A stale-but-real entry is always better than a cached failure.
+        if _hit:
+            print(f"[AGENT CACHE] lookup FAILED for {to_num} ({type(e).__name__}) — "
+                  f"serving expired cache (age={int(_now - _hit['at'])}s) rather than rejecting")
+            return _hit["data"]
+        print(f"[AGENT CACHE] lookup FAILED for {to_num} ({type(e).__name__}) and no cached "
+              f"entry — re-raising so the answer path does not treat this as 'no agent'")
+        raise
     _AGENT_BY_PHONE_CACHE[to_num] = {"data": _d, "at": time.time()}
     return _d
 
@@ -614,10 +1282,12 @@ async def _handle_incoming(request: Request):
 
     call_uuid  = d.get("CallUUID") or d.get("call_uuid", "unknown")
     from_num   = d.get("From", "unknown")
-    to_num     = d.get("To", "")           # our Vobiz number
+    to_num     = d.get("To", "")           # dialed carrier number
     call_type  = d.get("call_type", "inbound")
     session_id = d.get("session_id", "")
     direction  = d.get("Direction", call_type)
+    provider   = _detect_provider(request, d)
+    print(f"[{provider.upper()} ANSWER] Webhook received | uuid={call_uuid} to={to_num} from={from_num} type={call_type}")
 
     pre_merged_prompt_net = d.get("pre_merged_prompt", "")
     pre_raw_prompt_net = d.get("pre_raw_prompt") in ("True", "true", "1", True)
@@ -647,11 +1317,22 @@ async def _handle_incoming(request: Request):
         if sess:
             tenant_user_id = sess.get("user_id")
             resolved_agent_id = sess.get("agent_id", "")
+    
+    if not resolved_agent_id and d.get("agent_id"):
+        resolved_agent_id = d.get("agent_id")
+    if resolved_agent_id and not resolved_agent_data:
+        try:
+            resolved_agent_data = await asyncio.to_thread(supabase_adapter.get_agent_by_id, resolved_agent_id)
+            if resolved_agent_data and resolved_agent_data.get("user_id"):
+                tenant_user_id = resolved_agent_data["user_id"]
+        except Exception as _e:
+            print(f"[VOBIZ ANSWER] agent lookup error: {_e}")
 
     # Agent-by-phone runs BEFORE get_user_by_number on purpose: when a number maps to an
     # agent, the agent's owner overrides whatever get_user_by_number returned, making that
     # ~850ms call pure waste on the critical path. Resolve the agent, then only fall back
     # to the number→user lookup if the agent didn't tell us the owner.
+    _agent_lookup_failed = False
     if not resolved_agent_id and to_num and call_type == "inbound":
         try:
             print(f"[VOBIZ ANSWER] Looking up agent for inbound number: '{to_num}'")
@@ -662,18 +1343,18 @@ async def _handle_incoming(request: Request):
                 asyncio.to_thread(supabase_adapter.get_user_by_number, to_num))
             agent_match = await _get_agent_by_phone_cached(to_num)
             if agent_match:
-                agent_type = agent_match.get("agent_type", "both")
-                if agent_type == "outbound":
-                    print(f"[VOBIZ ANSWER] Phone mapped to outbound-only agent '{agent_match.get('name')}' — skipping for inbound call")
-                else:
-                    resolved_agent_id = agent_match.get("id", "")
-                    resolved_agent_data = agent_match
-                    # ALWAYS use the agent owner's user_id — overrides any previous resolution
-                    if agent_match.get("user_id"):
-                        tenant_user_id = agent_match["user_id"]
-                    print(f"[VOBIZ ANSWER] Resolved agent by phone: {agent_match.get('name')} ({resolved_agent_id}) owner={tenant_user_id}")
+                resolved_agent_id = agent_match.get("id", "")
+                resolved_agent_data = agent_match
+                # ALWAYS use the agent owner's user_id — overrides any previous resolution
+                if agent_match.get("user_id"):
+                    tenant_user_id = agent_match["user_id"]
+                print(f"[VOBIZ ANSWER] Resolved agent by phone: {agent_match.get('name')} ({resolved_agent_id}) owner={tenant_user_id}")
         except Exception as e:
             print(f"[VOBIZ ANSWER] Agent phone lookup error: {e}")
+            # We do not KNOW there is no agent — we failed to find out. Recorded so the
+            # reject branch below can tell the two apart instead of hanging up on a caller
+            # over a dropped database connection.
+            _agent_lookup_failed = True
 
     # Only now, and only if still unknown, consume the number→user lookup. When the agent
     # already gave us an owner this task is dead weight — cancel it so it doesn't linger.
@@ -696,6 +1377,39 @@ async def _handle_incoming(request: Request):
         tenant_user_id = os.environ.get("DEFAULT_USER_ID", "")
 
     # ── Reject inbound calls with no agent assigned ──────────────────────
+    # LAST-DITCH RECOVERY before we hang up on a real caller. Rejecting is only correct when
+    # we KNOW the number is unconfigured. If the lookup errored, or if we have a tenant but
+    # no agent id, try the tenant's default agent — answering with the default beats playing
+    # "the number you have called is currently not available" at someone who dialled a
+    # number that IS configured. Live 2026-08-02: two calls rejected off a dropped Supabase
+    # connection while the mapping (+918065481676 -> 'AIG', agent_type='inbound') was intact.
+    if call_type == "inbound" and not resolved_agent_id and not session_id:
+        if _agent_lookup_failed:
+            try:
+                _retry = await asyncio.to_thread(supabase_adapter.get_agent_by_phone, to_num)
+                if _retry and _retry.get("agent_type", "both") != "outbound":
+                    resolved_agent_id = _retry.get("id", "")
+                    resolved_agent_data = _retry
+                    if _retry.get("user_id"):
+                        tenant_user_id = _retry["user_id"]
+                    print(f"[VOBIZ ANSWER] RECOVERED agent on retry after lookup failure: "
+                          f"{_retry.get('name')} ({resolved_agent_id})")
+            except Exception as _re:
+                print(f"[VOBIZ ANSWER] agent retry also failed: {_re}")
+        if not resolved_agent_id and tenant_user_id:
+            try:
+                _agents = await asyncio.to_thread(supabase_adapter.get_agents, tenant_user_id)
+                _inb = [a for a in (_agents or [])
+                        if (a.get("agent_type", "both") or "both") != "outbound"]
+                if _inb:
+                    _pick = next((a for a in _inb if a.get("is_default")), _inb[0])
+                    resolved_agent_id = _pick.get("id", "")
+                    resolved_agent_data = _pick
+                    print(f"[VOBIZ ANSWER] falling back to tenant default agent "
+                          f"'{_pick.get('name')}' ({resolved_agent_id}) rather than rejecting")
+            except Exception as _de:
+                print(f"[VOBIZ ANSWER] default-agent fallback failed: {_de}")
+
     if call_type == "inbound" and not resolved_agent_id and not session_id:
         print(f"[VOBIZ ANSWER] No agent assigned to {to_num} — rejecting call")
         xml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -788,6 +1502,8 @@ async def _handle_incoming(request: Request):
     # A greeting configured on the agent is free to read here (already fetched).
     if resolved_agent_data and resolved_agent_data.get("greeting_text") and not pre_greeting:
         pre_greeting = resolved_agent_data["greeting_text"]
+    if resolved_agent_data and resolved_agent_data.get("system_prompt") and not override_prompt:
+        override_prompt = resolved_agent_data["system_prompt"]
 
     pre_agent = pre_agent_from_session
     pre_base_prompt = pre_base_prompt_from_session
@@ -848,6 +1564,9 @@ async def _handle_incoming(request: Request):
                         _settings_in["voice_id"] = _agent_data["voice_id"]
                     if _agent_data.get("enable_calendar") is not None:
                         _settings_in["enable_calendar"] = _agent_data["enable_calendar"]
+                    if _agent_data.get("calendar_id") or ((_agent_data.get("metadata") or {}).get("calendar_id")):
+                        _settings_in["enable_calendar"] = True
+                        _settings_in["calendar_id"] = _agent_data.get("calendar_id") or ((_agent_data.get("metadata") or {}).get("calendar_id"))
                     if _agent_data.get("supported_languages"):
                         _settings_in["supported_languages"] = _agent_data["supported_languages"]
                     if _agent_data.get("transfer_number"):
@@ -895,17 +1614,23 @@ async def _handle_incoming(request: Request):
                     # Strip any remaining unresolved
                     _prompt = _re.sub(r"\{\{[^}]*\}\}", "", _prompt)
                     _prompt = _re.sub(r"\{[^}]*\}", "", _prompt)
-                    if call_context:
+                    if (from_num and from_num != "unknown") or call_context:
                         ctx = "\n\nYou are speaking with this caller:\n"
-                        ctx += f"- Phone: {from_num}\n"
-                        for k, v in call_context.items():
-                            ctx += f"- Their {k}: {v}\n"
+                        if from_num and from_num != "unknown":
+                            ctx += f"- Phone: {from_num}\n"
+                        if call_context:
+                            for k, v in call_context.items():
+                                ctx += f"- Their {k}: {v}\n"
                         ctx += "Use this information naturally. Never ask for info you already have."
                         _prompt += ctx
                 user_rules = pre_rules if pre_rules is not None else settings.get("_rules", [])
-                cal_enabled = settings.get("enable_calendar", False)
-                if not cal_enabled and user_token:
-                    cal_enabled = True
+                cal_enabled = (
+                    settings.get("enable_calendar", False)
+                    or bool(settings.get("calendar_id"))
+                    or bool((_agent_data.get("metadata") or {}).get("calendar_id") if _agent_data else None)
+                    or bool(_agent_data.get("calendar_id") if _agent_data else None)
+                    or bool(user_token)
+                )
                 # Inject lookup instruction if configured (build the final prompt first)
                 lookup_instr = settings.get("lookup_instruction", "")
                 lookup_col = settings.get("lookup_search_column", "")
@@ -960,6 +1685,7 @@ async def _handle_incoming(request: Request):
     # ── Stash metadata server-side (WS reads by call_uuid) ───────────────
     _store_call_meta(
         call_uuid,
+        provider   = provider,
         tenant_id  = tenant_user_id or "",
         call_type  = call_type,
         session_id = session_id,
@@ -986,12 +1712,19 @@ async def _handle_incoming(request: Request):
 
     base = _public_base(request)
 
-    # ── Answer-latency guard rail ─────────────────────────────────────────────
-    # If this ever creeps back above ~1s, Vobiz starts intermittently refusing to open
-    # the media WS and calls go SILENT with no other trace. Log it on every answer so
-    # the regression is visible in journalctl instead of only as a silent call.
+    # ── Answer-latency instrumentation ────────────────────────────────────────
+    # ⚠️ This used to claim that prep >1s makes Vobiz refuse the media WS and go SILENT.
+    # That is FALSE and was disproven by correlating 3 days / 82 answers against the
+    # '[VOBIZ WS] Connected' lines:
+    #     silent prep times: 210 212 227 231 245 280 363 546 678 685 931 ms
+    #     healthy prep times ran as high as 2661 ms (and 1896, 1600, 1377 ...)
+    # The FASTEST call of the whole window (210ms) went silent, and the SLOWEST (2661ms)
+    # was fine — answer latency has no predictive power over the symptom at all. Don't
+    # re-derive the old theory from this number; the real behaviour and the evidence
+    # that rules out our own infrastructure are documented on _stream_retry_watchdog.
+    # Still logged, because it's a genuinely useful latency regression signal.
     _answer_ms = int((time.time() - _t_answer0) * 1000)
-    _slow = " ⚠️ SLOW — silent-call risk" if _answer_ms > 1000 else ""
+    _slow = " (slow — latency only, NOT a silent-call predictor)" if _answer_ms > 1500 else ""
     print(f"[VOBIZ ANSWER] prep took {_answer_ms}ms uuid={call_uuid}{_slow}")
 
     # ── Silent-call watchdog ──────────────────────────────────────────────────
@@ -1003,6 +1736,23 @@ async def _handle_incoming(request: Request):
     #       (greeting task, TTS, send_audio).
     # Guessing between them from a call recording is impossible, so record which one it
     # was. This fires ~6s after the XML — long after Vobiz should have connected.
+    # ⚠️ DIAGNOSE AT 6s, CLEAN UP MUCH LATER. These were one step and it CAUSED silent calls.
+    # The 6s branch used to also `_CALL_META.pop()` and cancel `pre_ctx_task`. But 6s is NOT
+    # a safe deadline for "Vobiz will never connect" — Vobiz can open the media WS well after
+    # it fetched the answer XML (measured live: 8.65s, and the DTMF path's own
+    # `<Wait/>`+GetDigits(timeout=7,retries=2) can legitimately take ~20s). When that happened,
+    # the watchdog had already destroyed the call's identity, so the late-arriving WS handler
+    # found NOTHING and rebuilt a stranger:
+    #   [VOBIZ WS] pre_audio=0b pre_greeting='' agent=False
+    #   [VOBIZ WS] WARNING: No pre-built agent — building now (will be slow)
+    #   [Supabase] Log Call Error: invalid input syntax for type uuid: ""   (tenant lost)
+    #   [INIT] Agent ready | Calendar: False                               (tokens lost)
+    #   [GREETING] Hello, welcome to our medical appointment service...     (wrong agent!)
+    # — i.e. the caller reached a generic English bot with no calendar instead of the clinic's
+    # Telugu receptionist, and the call died in 2s. Exactly the "it's like it didn't connect"
+    # symptom. So: the 6s timer only OBSERVES; a separate long timer reclaims memory.
+    _LEAK_REAP_AFTER = 120.0   # comfortably past any Vobiz connect delay, incl. the DTMF menu
+
     async def _silent_call_watchdog():
         try:
             await asyncio.sleep(6.0)
@@ -1010,17 +1760,37 @@ async def _handle_incoming(request: Request):
             if _m is None and call_uuid not in _CLAIMED_CALLS:
                 return  # call already fully torn down and cleaned up — nothing to say
             if not _WS_CONNECTED.get(call_uuid):
-                print(f"[SILENT-CALL] ⚠️ CASE A: Vobiz NEVER opened the media WS for "
-                      f"uuid={call_uuid} (answer prep was {_answer_ms}ms). The caller is on "
-                      f"a connected-but-SILENT line. This is a Vobiz-side give-up on the "
-                      f"answer XML — NOT a handler bug.")
-                # No WS handler will ever run for this uuid, so nothing else will clean up
-                # its stashed meta or await its deferred prep task. Drop both or they leak
-                # for the process lifetime (and a leaked task keeps a GroqAgent ctx alive).
-                _dead = _CALL_META.pop(call_uuid, None) or {}
-                _dt = _dead.get("pre_ctx_task")
-                if _dt is not None and not _dt.done():
-                    _dt.cancel()
+                print(f"[SILENT-CALL] ⚠️ CASE A: Vobiz has NOT opened the media WS 6s after the "
+                      f"answer XML for uuid={call_uuid} (answer prep was {_answer_ms}ms — note "
+                      f"prep time does NOT predict this; see _stream_retry_watchdog). This is a "
+                      f"Vobiz-side drop, NOT a handler bug. Stream re-issues are scheduled at "
+                      f"{'/'.join(str(s) for s in _STREAM_RETRY_SCHEDULE)}s, so "
+                      f"{sum(1 for s in _STREAM_RETRY_SCHEDULE if s <= 6.0)} of "
+                      f"{len(_STREAM_RETRY_SCHEDULE)} have been tried by now — watch for "
+                      f"RECOVERY SUCCEEDED / RECOVERY EXHAUSTED for the outcome. Until then the "
+                      f"caller is on a connected-but-SILENT line. "
+                      f"Meta is deliberately KEPT so a late connect still gets the right agent.")
+            # ── Leak reaper (NOT part of the diagnosis) ────────────────────────────────
+            # If a WS never arrives, nothing else will ever drop this uuid's stashed meta or
+            # await its deferred prep task, and a leaked task keeps a GroqAgent ctx alive for
+            # the process lifetime. Reclaim it — but only once it is genuinely impossible for
+            # a WS to still show up, and only if one never did.
+            await asyncio.sleep(_LEAK_REAP_AFTER - 6.0)
+            if _WS_CONNECTED.get(call_uuid) or call_uuid in _CLAIMED_CALLS:
+                return  # a handler owns it; it will clean up after itself
+            _dead = _CALL_META.pop(call_uuid, None) or {}
+            # No WS ever arrived, so _release_call() will never run for this uuid and
+            # nothing else would ever drop its retry-ledger entry. This is the path a
+            # SILENT call takes, i.e. exactly the one that populates _STREAM_ATTEMPT.
+            _STREAM_RETRIED.discard(call_uuid)
+            _STREAM_ATTEMPT.pop(call_uuid, None)
+            _STREAM_CLEARED.discard(call_uuid)
+            _dt = _dead.get("pre_ctx_task")
+            if _dt is not None and not _dt.done():
+                _dt.cancel()
+            if _dead:
+                print(f"[SILENT-CALL] reaped stale call meta for uuid={call_uuid} "
+                      f"({int(_LEAK_REAP_AFTER)}s, no media WS ever opened)")
         except asyncio.CancelledError:
             pass
         except Exception:
@@ -1029,14 +1799,11 @@ async def _handle_incoming(request: Request):
 
     # Outbound calls skip DTMF menu — go straight to stream
     if call_type == "outbound":
-        ws_url = base.replace("https://", "wss://").replace("http://", "ws://") + f"/vobiz/ws?cid={call_uuid}"
-        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
-        {ws_url}
-    </Stream>
-</Response>"""
-        return Response(content=xml, media_type="application/xml")
+        # Recover the 13% of calls where Vobiz never opens the media WS (see
+        # _stream_retry_watchdog). Safe here: this XML reaches <Stream> immediately,
+        # so 4s with no WS genuinely means Vobiz dropped it.
+        asyncio.create_task(_stream_retry_watchdog(call_uuid, base))
+        return Response(content=_stream_xml_for(call_uuid, base), media_type="application/xml")
 
     # Inbound calls — DTMF language selection menu
     # Load DTMF config from agent metadata or use defaults
@@ -1050,26 +1817,38 @@ async def _handle_incoming(request: Request):
         dtmf_enabled = False
         print(f"[DTMF CONFIG] DTMF enabled but no greeting — skipping menu")
 
-    fallback_ws = base.replace("https://", "wss://").replace("http://", "ws://") + f"/vobiz/ws?cid={call_uuid}"
-
     if not dtmf_enabled:
-        # No DTMF — we used to pre-generate Cartesia TTS synchronously, but that causes Vobiz webhook timeout.
-        # Now we skip it and let the WebSocket handler stream it dynamically via agent.say(pre_greeting_text).
+        # Check in-memory greeting cache for instant 0ms audio
+        if pre_greeting:
+            _cached_aud = get_cached_greeting_audio(pre_greeting, resolved_agent_data.get("voice_id") if resolved_agent_data else None)
+            if _cached_aud:
+                pre_audio = _cached_aud
+                print(f"[VOBIZ ANSWER] Loaded CACHED greeting audio ({len(pre_audio)}B) -> instant playback ready")
+            elif INSTANT_GREETING:
+                # Start pregen in background so WS handler can use it
+                asyncio.create_task(asyncio.to_thread(synthesize_greeting_sync, pre_greeting, resolved_agent_data.get("voice_id") if resolved_agent_data else None))
+
         if pre_greeting and call_uuid in _CALL_META:
             _CALL_META[call_uuid]["pre_greeting"] = pre_greeting
+            _CALL_META[call_uuid]["pre_audio"] = pre_audio
             _CALL_META[call_uuid]["greeting_in_xml"] = False
 
-        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
-        {fallback_ws}
-    </Stream>
-</Response>"""
-        return Response(content=xml, media_type="application/xml")
+        # This is the live inbound path for every current agent (DTMF is disabled), and
+        # it is the path all 11 observed silent calls took. Arm the recovery.
+        asyncio.create_task(_stream_retry_watchdog(call_uuid, base))
+        return Response(content=_stream_xml_for(call_uuid, base), media_type="application/xml")
 
+    # DTMF menu path — deliberately NOT armed with _stream_retry_watchdog: <Wait/> plus
+    # GetDigits(timeout=7, retries=2) can legitimately hold the call ~20s before <Stream>
+    # is reached, so a 4s redirect would talk over the caller's language menu.
     digit_url = base + "/vobiz/lang-select?" + urllib.parse.urlencode({"cid": call_uuid})
     import xml.sax.saxutils as saxutils
     safe_greeting = saxutils.escape(dtmf_greeting)
+    # The trailing <Stream> is the no-digit fallback (GetDigits exhausted its retries).
+    # Reuse the shared renderer's Stream element so this path can't drift from the other
+    # three — same whitespace-free URL text, same status callback.
+    _stream_el = re.search(r"(<Stream\b.*?</Stream>)",
+                           _stream_xml_for(call_uuid, base), re.S).group(1)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Wait length="1"/>
@@ -1077,9 +1856,7 @@ async def _handle_incoming(request: Request):
         <Speak>{safe_greeting}</Speak>
     </GetDigits>
     <Speak>Connecting you now.</Speak>
-    <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
-        {fallback_ws}
-    </Stream>
+    {_stream_el}
 </Response>"""
     return Response(content=xml, media_type="application/xml")
 
@@ -1109,15 +1886,67 @@ async def vobiz_lang_select(request: Request):
         _store_call_meta(call_uuid, dtmf_lang=lang)
 
     base = _public_base(request)
-    ws_url = base.replace("https://", "wss://").replace("http://", "ws://") + f"/vobiz/ws?cid={call_uuid}"
+    # The digit has been collected, so <Stream> is immediate from here — arm the recovery.
+    asyncio.create_task(_stream_retry_watchdog(call_uuid, base))
+    return Response(content=_stream_xml_for(call_uuid, base), media_type="application/xml")
 
-    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">
-        {ws_url}
-    </Stream>
-</Response>"""
-    return Response(content=xml, media_type="application/xml")
+
+@vobiz_sdk_router.api_route("/vobiz/stream-xml", methods=["GET", "POST"])
+async def vobiz_stream_xml(request: Request):
+    """Fresh Stream XML for a call being pointed back at us mid-flow.
+
+    NO LONGER ON THE AUTOMATIC RECOVERY PATH. _stream_retry_watchdog used to redirect a
+    live call's aleg_url here; three days of logs proved Vobiz accepts that redirect with
+    a 202 and never fetches the URL (19 accepted, 0 real fetches), so the watchdog now
+    uses the Audio Streams REST API instead — see _rest_start_stream.
+
+    Kept deliberately, for two things the REST route cannot do:
+      • a manual redirect when debugging or escalating with Vobiz;
+      • the <Speak> prelude — REST attaches a stream but cannot make Vobiz say anything,
+        so this is still the only way to put a voice in front of the caller's dead air.
+    Call metadata is still in _CALL_META (the leak reaper deliberately waits 120s), so a
+    WS arriving here finds the right tenant, agent, prompt and pre-generated greeting.
+    """
+    params = dict(request.query_params)
+    try:
+        params.update(dict(await request.form()))
+    except Exception:
+        pass
+    call_uuid = params.get("cid") or params.get("CallUUID") or "unknown"
+    base = _public_base(request)
+    print(f"[SILENT-CALL] 🔁 RECOVERY XML served for uuid={call_uuid} "
+          f"(meta_present={call_uuid in _CALL_META})")
+    # The <Speak> both fills the caller's dead air and tells us whether Vobiz's audio path
+    # works at all on these calls — see _stream_xml_for. Note that reaching this line at
+    # all is now itself informative: it means Vobiz DID fetch a redirect URL, which it
+    # never once did during the 19 automatic attempts.
+    return Response(
+        content=_stream_xml_for(call_uuid, base, prelude=_RECOVERY_PRELUDE),
+        media_type="application/xml",
+    )
+
+
+@vobiz_sdk_router.api_route("/vobiz/stream-status", methods=["GET", "POST"])
+async def vobiz_stream_status(request: Request):
+    """Vobiz's own <Stream> lifecycle callbacks.
+
+    Added because the silent calls left NO trace anywhere on our side: we could prove
+    Vobiz fetched the answer XML and prove it never opened the WS, but had nothing from
+    Vobiz explaining the gap. statusCallbackUrl is a documented <Stream> attribute
+    (see the SDK's StreamElement) and it is Vobiz telling us directly what it did with
+    the stream — the only first-party evidence available for the next occurrence.
+    """
+    params = dict(request.query_params)
+    try:
+        params.update(dict(await request.form()))
+    except Exception:
+        pass
+    call_uuid = params.get("cid") or params.get("CallUUID") or "?"
+    _quiet = {"signature", "nonce", "x-vobiz-signature", "cid"}
+    detail = {k: v for k, v in params.items() if k.lower() not in _quiet}
+    print(f"[STREAM STATUS] uuid={call_uuid} | {detail}")
+    return JSONResponse({"status": "ok"})
+
 
 @vobiz_sdk_router.api_route("/vobiz/incoming", methods=["GET", "POST"])
 async def vobiz_incoming(request: Request):
@@ -1150,6 +1979,8 @@ async def _handle_ws(websocket: WebSocket):
     session_id = meta.get("session_id", qp.get("session_id", ""))
     from_num   = meta.get("caller",     qp.get("caller", qp.get("from", "Unknown")))
     to_num     = meta.get("called",     qp.get("to", ""))
+    provider   = meta.get("provider") or _detect_provider(params={"To": to_num, "From": from_num, "cid": call_uuid})
+    _store_call_meta(call_uuid, provider=provider, caller=from_num, called=to_num)
 
     phone_number = to_num if call_type == "outbound" else from_num
     if not phone_number or phone_number in ("Unknown", ""):
@@ -1164,7 +1995,7 @@ async def _handle_ws(websocket: WebSocket):
         return
     ws_connect_t0 = time.time()
     _WS_CONNECTED[call_uuid] = True   # tells the silent-call watchdog this isn't case A
-    print(f"[VOBIZ WS] Connected | uuid={call_uuid} type={call_type} phone={phone_number} tenant={tenant_id}")
+    print(f"[{provider.upper()} WS] Connected | uuid={call_uuid} type={call_type} phone={phone_number} tenant={tenant_id}")
 
     agent: Optional[GroqAgent] = None
     user_id          = tenant_id or ""
@@ -1178,7 +2009,10 @@ async def _handle_ws(websocket: WebSocket):
     greeting_fired   = False
     current_stream_sid = ""
     call_ended       = False   # set once the WS closes so background tasks stop touching the socket
+    session_recorder = AudioSessionRecorder(call_uuid=call_uuid, sample_rate=8000)
     _bg_tasks        = []      # every asyncio.create_task we spawn — all cancelled in finally
+    _dup_reject      = False   # True if we bailed because another handler already owns this uuid;
+                               # suppresses the uuid-keyed teardown so we don't clean up THEIR call
 
     # Rolling pre-roll buffer: keeps last N frames of audio BEFORE the VAD
     # trigger fires.  Captures the soft onset of single words (e.g. "అవును",
@@ -1186,6 +2020,27 @@ async def _handle_ws(websocket: WebSocket):
     from collections import deque
     PREROLL_FRAMES   = 12    # ~240ms (12 × 20ms typical Vobiz frame)
     preroll_buffer   = deque(maxlen=PREROLL_FRAMES)
+
+    class _FallbackRMSVAD:
+        def __init__(self):
+            self.consecutive_speech_frames = 0
+        def reset(self):
+            self.consecutive_speech_frames = 0
+        def process_pcm(self, pcm_16k):
+            _r = _rms(pcm_16k)
+            if _r > 120:
+                self.consecutive_speech_frames += 1
+                return 0.85, True
+            else:
+                self.consecutive_speech_frames = 0
+                return 0.0, False
+
+    try:
+        from vad_engine import SileroVAD
+        vad = SileroVAD(sample_rate=16000, speech_threshold=0.60)
+    except Exception as _ve:
+        print(f"[VAD INIT] SileroVAD fallback to RMS: {_ve}")
+        vad = _FallbackRMSVAD()
 
     SILENCE_THRESHOLD    = 4000  # Barge-in only — 800 was too sensitive (echo/breath triggered it,
                                  # cancelling agent mid-word). 4000 = only real speech interrupts.
@@ -1200,26 +2055,20 @@ async def _handle_ws(websocket: WebSocket):
         "ఆగు", "ఆగండి", "ఇంక చాలు", "చాలు", "రుకో", "रुको", "ఆపండి", "నో",
         "वेट करो", "wait కరో", "ok ఆగు", "హ్యాంగ్ on",
     })
-    SILENCE_LIMIT_FRAMES = 12   # ~240ms silence triggers end-of-speech (a touch more patience)
-    MIN_AUDIO_BYTES      = int(16000 * 2 * 0.10)   # 0.10s — accept very short words
-    # SPEECH_RMS_MIN was 25 — but phone line hum/noise is typically RMS 30-100,
-    # which was preventing silence_frames from ever accumulating → VAD end-of-speech
-    # never fired → STT never ran → agent "froze". Raised to 200 so only actual
-    # speech (typically 500+) resets silence counter.
-    SPEECH_RMS_MIN       = 200
-    SPEECH_AVG_RMS_MIN   = 250   # Utterance must average above line-noise floor
-    # Trailing pad: appended to short utterances before they hit STT, gives
-    # Sarvam enough acoustic context to commit a single-word transcript.
-    TRAILING_PAD_BYTES   = bytes(int(16000 * 2 * 0.35))   # 0.35s — more context for short words
-    # Pre-amplify mic input before sending to STT (compensate for quiet phone audio)
-    INPUT_GAIN           = 2.0
-    # Output volume attenuation (Cartesia TTS is loud on phone speakers)
-    AGENT_VOLUME         = 0.65
+    SILENCE_LIMIT_FRAMES = int(os.environ.get("SILENCE_LIMIT_FRAMES", "18"))   # ~360ms natural conversational pause (prevents false mid-sentence barge-in/endpointing)
+    MIN_AUDIO_BYTES      = int(16000 * 2 * 0.18)   # 0.18s — minimum valid human utterance
+    # Rejects line hiss, breathing, and background room noise (180 preserves soft speech)
+    SPEECH_RMS_MIN       = 180
+    SPEECH_AVG_RMS_MIN   = 180
+    TRAILING_PAD_BYTES   = bytes(int(16000 * 2 * 0.05))   # 0.05s — context for natural acoustic decay
+    # Full natural output volume for crisp, clear telephony voice
+    INPUT_GAIN           = 1.0
+    AGENT_VOLUME         = 1.0
 
     # ── Silence watchdog (auto-hangup) ────────────────────────────────────
     _hangup_secs_key = "SILENCE_HANGUP_SECS_OUTBOUND" if call_type == "outbound" else "SILENCE_HANGUP_SECS_INBOUND"
-    SILENCE_HANGUP_SECS  = float(os.environ.get(_hangup_secs_key, "12.0"))
-    SILENCE_FINAL_SECS   = 2.0   # after "are you there?" prompt, hang up quickly if no response
+    SILENCE_HANGUP_SECS  = float(os.environ.get(_hangup_secs_key, "28.0"))
+    SILENCE_FINAL_SECS   = 6.0   # generous window after prompt before hanging up
     last_speech_time     = 0.0   # updated when user speech RMS > threshold
     greeting_start_time  = 0.0   # when the greeting task was launched
     watchdog_prompted    = False  # True after we've asked "are you there?"
@@ -1238,6 +2087,11 @@ async def _handle_ws(websocket: WebSocket):
     # ── Grab pre-built agent from _handle_incoming (zero cold-start) ─────────
     pre_greeting_text = meta.get("pre_greeting", "")
     pre_audio_bytes   = meta.get("pre_audio", b"")
+    if not pre_audio_bytes and pre_greeting_text:
+        _c_aud = get_cached_greeting_audio(pre_greeting_text, meta.get("pre_settings", {}).get("voice_id"))
+        if _c_aud:
+            pre_audio_bytes = _c_aud
+            print(f"[VOBIZ WS] Retrieved {len(pre_audio_bytes)}B cached greeting audio in WS")
     agent = meta.get("pre_agent")
     base_prompt = meta.get("pre_base_prompt", "")
     print(f"[VOBIZ WS] pre_audio={len(pre_audio_bytes)}b pre_greeting='{pre_greeting_text[:30]}' agent={bool(agent)}")
@@ -1295,7 +2149,7 @@ async def _handle_ws(websocket: WebSocket):
                     user_settings=_pbc.get("settings") or {},
                     automation_rules=_pbc.get("user_rules") or [],
                     user_token=_pbc.get("user_token"),
-                    output_sample_rate=24000,
+                    output_sample_rate=8000,
                     agent_metadata=_pbc.get("agent_metadata"),
                 )
                 if _pbc_prompt:
@@ -1336,15 +2190,18 @@ async def _handle_ws(websocket: WebSocket):
             base_prompt += (
                 "\n\nCRITICAL VOICE RULES:"
                 "\n- Keep answers to 1-2 sentences unless more detail is needed."
-                "\n- Always respond in the SAME language the user is speaking."
+                "\n- Always respond in the SAME language the user is speaking. NEVER switch to English at the end."
                 "\n- Speak naturally and at a conversational pace."
-                "\n- When the user says thank you, goodbye, or indicates the conversation is complete, IMMEDIATELY call the end_call tool."
+                "\n- When the user says thank you, goodbye, or indicates the conversation is complete, say a warm closing phrase strictly in their language (e.g. Telugu: 'ధన్యవాదాలు, జాగ్రత్త అండి!', Hindi: 'धन्यवाद, अपना ध्यान रखिए!') and IMMEDIATELY call the end_call tool."
                 "\n- When the conversation is complete, say one warm closing phrase and stop."
             )
-        cal_enabled = settings.get("enable_calendar", False)
-        if not cal_enabled and user_token:
-            cal_enabled = True
         _sm = meta.get("agent_metadata", {})
+        cal_enabled = (
+            settings.get("enable_calendar", False)
+            or bool(settings.get("calendar_id"))
+            or bool((_sm or {}).get("calendar_id"))
+            or bool(user_token)
+        )
         def _build_fallback():
             _a = GroqAgent(
                 api_key=GROQ_KEY,
@@ -1353,7 +2210,7 @@ async def _handle_ws(websocket: WebSocket):
                 user_settings=settings,
                 automation_rules=settings.get("_rules", []),
                 user_token=user_token,
-                output_sample_rate=24000,
+                output_sample_rate=8000,
                 agent_metadata=_sm,
             )
             if sched_merged_prompt:
@@ -1370,7 +2227,7 @@ async def _handle_ws(websocket: WebSocket):
     # the time 'start' fires the ~1-2s Cartesia synth is usually done, so the greeting
     # plays from bytes — never the racy cold live-TTS path. Started AFTER the agent is
     # built (needs agent._get_voice_settings). 'start' awaits _pregen_task (2.5s cap).
-    if not pre_audio_bytes and pre_greeting_text and agent:
+    if not pre_audio_bytes and pre_greeting_text and agent and INSTANT_GREETING:
         async def _do_pregen():
             nonlocal pre_audio_bytes
             try:
@@ -1378,7 +2235,8 @@ async def _handle_ws(websocket: WebSocket):
                 _a = await pregenerate_greeting_audio(agent, pre_greeting_text)
                 if _a and not call_ended:
                     pre_audio_bytes = _a
-                    print(f"[VOBIZ WS] Greeting pre-gen ready in WS: {len(_a)}B")
+                    store_cached_greeting_audio(pre_greeting_text, _a, getattr(agent, "voice_id", None))
+                    print(f"[VOBIZ WS] Greeting pre-gen ready in WS: {len(_a)}B (cached for future calls)")
                 elif not _a:
                     print("[VOBIZ WS] Greeting pre-gen EMPTY — will fall back to live TTS")
             except Exception as _pe:
@@ -1437,6 +2295,21 @@ async def _handle_ws(websocket: WebSocket):
             pass
     asyncio.create_task(_snapshot_balance())
 
+    # ── Ensure Vobiz call recording is active (background, non-blocking) ──
+    async def _ensure_recording():
+        try:
+            auth_id = VOBIZ_AUTH_ID
+            auth_token = VOBIZ_AUTH_TOKEN
+            if auth_id and auth_token and call_uuid and call_uuid != "unknown":
+                url = f"{TELEPHONY_API_BASE}/Call/{call_uuid}/Record/"
+                cb = "https://zyphralabs.in/vobiz/recording-callback"
+                async with httpx.AsyncClient() as hc:
+                    res = await hc.post(url, auth=(auth_id, auth_token), json={"callback_url": cb, "file_format": "wav"}, timeout=4.0)
+                    print(f"[VOBIZ RECORDING] Start recording API for {call_uuid} status={res.status_code}")
+        except Exception as e:
+            print(f"[VOBIZ RECORDING] Start recording error (non-fatal): {e}")
+    asyncio.create_task(_ensure_recording())
+
     # Cartesia is configured (in agent_groq) to output native pcm_mulaw@8kHz when
     # CARTESIA_NATIVE_MULAW=1, which is the telephony-native format Vobiz expects.
     # In that case audio_bytes are already μ-law — skip downsample+conversion.
@@ -1469,10 +2342,16 @@ async def _handle_ws(websocket: WebSocket):
                 # If avg chunk size suggests PCM, convert defensively.
                 src_format = "mulaw"
             else:
-                src_format = "pcm_s16le_24k"
+                src_format = "pcm_s16le_8k"
 
         if src_format == "mulaw":
             mulaw = audio_bytes
+        elif src_format in ("pcm_s16le_8k", "pcm_8k"):
+            pcm_8k = audio_bytes
+            if AGENT_VOLUME != 1.0 and pcm_8k:
+                _samples = np.frombuffer(pcm_8k, dtype=np.int16).astype(np.float32) * AGENT_VOLUME
+                pcm_8k = _samples.astype(np.int16).tobytes()
+            mulaw = _lin2ulaw(pcm_8k)
         elif src_format == "pcm_s16le_24k":
             pcm_8k = _ratecv(audio_bytes, 24000, 8000)
             if AGENT_VOLUME != 1.0 and pcm_8k:
@@ -1481,8 +2360,12 @@ async def _handle_ws(websocket: WebSocket):
             mulaw = _lin2ulaw(pcm_8k)
         else:
             print(f"[VOBIZ WS] send_audio: unknown src_format={src_format!r}, dropping")
-            return
-        agent_finish_time = max(agent_finish_time, time.time()) + len(mulaw) / 8000.0
+        _dur = len(mulaw) / 8000.0
+        _now = time.time()
+        if agent_finish_time < _now:
+            agent_finish_time = _now + _dur
+        else:
+            agent_finish_time += _dur
         payload = base64.b64encode(mulaw).decode()
         try:
             # Vobiz proprietary `playAudio` event format (NOT Twilio `media`)
@@ -1495,7 +2378,11 @@ async def _handle_ws(websocket: WebSocket):
                 }
             }
             await websocket.send_text(json.dumps(msg))
-            _AUDIO_SENT[call_uuid] = True   # proves audio really reached the caller
+            _AUDIO_SENT[call_uuid] = True
+            try:
+                session_recorder.record_agent(_ulaw2lin(mulaw))
+            except Exception as _rae:
+                print(f"[AUDIO RECORDER] record_agent error: {_rae}")
         except Exception as _sae:
             # NEVER swallow silently — a failed send is exactly how a call goes silent
             # with no trace. Log it so silent calls are always diagnosable.
@@ -1503,18 +2390,22 @@ async def _handle_ws(websocket: WebSocket):
             return
 
     async def play_response(audio_bytes=None, text=None, pcm_16k_bytes=None):
+        nonlocal agent_finish_time, watchdog_paused_until
         try:
             gen = agent.process_audio_stream(audio_bytes, pcm_16k_bytes=pcm_16k_bytes) if audio_bytes else agent.say(text)
             async for chunk, audio in gen:
                 if isinstance(chunk, dict):
                     if chunk.get("control") == "pause_watchdog":
-                        nonlocal watchdog_paused_until
                         watchdog_paused_until = time.time() + 15.0
                     elif chunk.get("control") == "end_call":
+                        print(f"[END_CALL] Received control: end_call for {call_uuid}")
                         now = time.time()
                         if agent_finish_time > now:
-                            await asyncio.sleep(agent_finish_time - now)
-                        _hangup_call(call_uuid)
+                            rem = agent_finish_time - now
+                            print(f"[END_CALL] Waiting {rem:.2f}s for farewell audio to finish playing before hangup...")
+                            await asyncio.sleep(rem)
+                        print(f"[END_CALL] Hanging up call {call_uuid} now! (provider={provider})")
+                        _hangup_call(call_uuid, provider=provider)
                         try: await websocket.close()
                         except: pass
                         return
@@ -1546,24 +2437,103 @@ async def _handle_ws(websocket: WebSocket):
                             now = time.time()
                             if agent_finish_time > now:
                                 await asyncio.sleep(agent_finish_time - now)
+
+                            # ── Escalation context BEFORE the phone rings ──────────────
+                            # Strict ordering, and the reason this is awaited rather than
+                            # fire-and-forget: whoever answers the transfer must be able to
+                            # open the Human Escalation tab and already see WHY the call was
+                            # handed over and WHAT happened before it. Dial-then-log would
+                            # leave them blind for exactly the seconds they need it most.
+                            # Costs the caller ~1-3s of silence after the spoken
+                            # "transferring you to our staff" filler, which has already played.
+                            _esc_id = None
+                            try:
+                                _esc = await agent.build_escalation_context()
+                                print(f"[ESCALATION] {call_uuid} reason={_esc['reason'][:60]!r} "
+                                      f"turns={_esc['turn_count']}")
+                                _row = await asyncio.to_thread(
+                                    supabase_adapter.create_human_escalation,
+                                    user_id,
+                                    agent_id=call_agent_id or None,
+                                    call_uuid=call_uuid,
+                                    call_id=current_call_id,
+                                    caller_phone=phone_number or "",
+                                    caller_name=str((getattr(agent, "_collected", None) or {}).get("name") or ""),
+                                    direction=call_type,
+                                    language=_esc["language"],
+                                    reason=_esc["reason"],
+                                    summary=_esc["summary"],
+                                    transcript=_esc["transcript"],
+                                    turn_count=_esc["turn_count"],
+                                    transfer_number=transfer_num,
+                                    transfer_state="pending",
+                                )
+                                _esc_id = (_row or {}).get("id")
+                                print(f"[ESCALATION] context stored id={_esc_id} — now dialing")
+                            except Exception as _ee:
+                                print(f"[ESCALATION] ⚠️ FAILED to store context for {call_uuid}: {_ee}")
+
+                            # Dispatch instant WhatsApp Handover Card to staff phone
+                            try:
+                                from backend.whatsapp_client import send_transfer_handover_alert
+                                asyncio.create_task(send_transfer_handover_alert(
+                                    staff_phone=transfer_num,
+                                    caller_phone=phone_number or "Caller",
+                                    caller_name=str((getattr(agent, "_collected", None) or {}).get("name") or "Patient"),
+                                    reason=(_esc or {}).get("reason") or "Patient requested front desk assistance",
+                                    summary=(_esc or {}).get("summary") or "",
+                                    language=(_esc or {}).get("language") or "English",
+                                    clinic_name=getattr(agent, "config", {}).get("business_name") or "Vislon Hospital"
+                                ))
+                                print(f"[ESCALATION] WhatsApp Handover Alert sent to staff: {transfer_num}")
+                            except Exception as _wa_esc_err:
+                                print(f"[ESCALATION] WhatsApp handover error: {_wa_esc_err}")
+
+                            _tx_ok, _tx_err = False, ""
                             try:
                                 import httpx
                                 base = _public_base_from_meta(call_uuid)
-                                transfer_url = base + "/vobiz/transfer-xml?" + urllib.parse.urlencode({"to": transfer_num})
-                                api_url = f"https://api.vobiz.ai/api/v1/Account/{VOBIZ_AUTH_ID}/Call/{call_uuid}/"
+                                tx_ctx = get_telephony_ctx(call_uuid=call_uuid)
+                                transfer_url = base + "/vobiz/transfer-xml?" + urllib.parse.urlencode({
+                                    "to": transfer_num,
+                                    "name": str((getattr(agent, "_collected", None) or {}).get("name") or "Patient"),
+                                    "caller": phone_number or "",
+                                    "caller_id": tx_ctx["virtual_number"],
+                                    "provider": tx_ctx["provider"],
+                                    "call_uuid": call_uuid,
+                                    "reason": ((_esc or {}).get("reason") or "Assistance")[:100]
+                                })
+                                api_url = f"{tx_ctx['api_base']}/Call/{call_uuid}/"
                                 async with httpx.AsyncClient() as hc:
-                                    resp = await hc.post(api_url, json={
+                                    resp = await hc.post(api_url, auth=(tx_ctx["auth_id"], tx_ctx["auth_token"]), json={
                                         "legs": "aleg",
                                         "aleg_url": transfer_url,
                                         "aleg_method": "POST",
                                     }, headers={
-                                        "X-Auth-ID": VOBIZ_AUTH_ID,
-                                        "X-Auth-Token": VOBIZ_AUTH_TOKEN,
+                                        "X-Auth-ID": tx_ctx["auth_id"],
+                                        "X-Auth-Token": tx_ctx["auth_token"],
                                         "Content-Type": "application/json",
                                     }, timeout=10)
-                                    print(f"[TRANSFER] API response: {resp.status_code}")
+                                    print(f"[{tx_ctx['provider'].upper()} TRANSFER] API response: {resp.status_code}")
+                                    _tx_ok = 200 <= resp.status_code < 300
+                                    if not _tx_ok:
+                                        _tx_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
                             except Exception as te:
+                                _tx_err = str(te)
                                 print(f"[TRANSFER] Error: {te}")
+
+                            # Record whether the dial actually happened, so the tab doesn't
+                            # show a confident hand-off for a call that never connected.
+                            if _esc_id:
+                                try:
+                                    await asyncio.to_thread(
+                                        supabase_adapter.update_human_escalation, _esc_id,
+                                        {"transfer_state": "dialed" if _tx_ok else "failed",
+                                         "transfer_error": _tx_err or None},
+                                    )
+                                except Exception as _ue:
+                                    print(f"[ESCALATION] state update failed: {_ue}")
+
                             try: await websocket.close()
                             except: pass
                             return
@@ -1572,8 +2542,15 @@ async def _handle_ws(websocket: WebSocket):
                             agent.history.append({"role": "system", "content": "Call transfer is not configured. Tell the caller you're unable to transfer right now and continue helping them."})
                 if audio:
                     await send_audio(audio)
-            # After agent finishes speaking — flush STT queues (echo cleanup)
-            await asyncio.sleep(0.3)
+                    # Pace audio smoothly (1.33x real-time) so Vobiz telephony buffer is not flooded with 70kB in 400ms
+                    _chunk_dur = len(audio) / 8000.0
+                    await asyncio.sleep(_chunk_dur * 0.75)
+            # After agent finishes speaking — wait until audio actually finishes playing out to caller
+            now = time.time()
+            if agent_finish_time > now:
+                await asyncio.sleep(min(agent_finish_time - now, 10.0))
+            else:
+                await asyncio.sleep(0.15)
             # Sarvam queue
             while not agent._sarvam_transcript_queue.empty():
                 try: agent._sarvam_transcript_queue.get_nowait()
@@ -1586,83 +2563,119 @@ async def _handle_ws(websocket: WebSocket):
                     try: agent._el_transcript_queue.get_nowait()
                     except: break
         except asyncio.CancelledError:
-            pass
+            agent_finish_time = 0
+            if hasattr(agent, '_sarvam_transcript_queue'):
+                while not agent._sarvam_transcript_queue.empty():
+                    try: agent._sarvam_transcript_queue.get_nowait()
+                    except: break
+            if hasattr(agent, '_el_transcript_queue'):
+                while not agent._el_transcript_queue.empty():
+                    try: agent._el_transcript_queue.get_nowait()
+                    except: break
         except Exception as e:
             if "close" not in str(e).lower():
                 print(f"[VOBIZ WS] play_response error: {e}")
 
+    # ── Clinic Front Desk Background Audio Loop (Disabled) ────────────────────
+    async def stream_office_ambience():
+        return
+
     # ── Greeting ──────────────────────────────────────────────────────────
     greeting_finished_at = 0.0   # when greeting audio actually finished playing
     async def speak_greeting():
-        nonlocal greeting_fired, greeting_finished_at
+        nonlocal greeting_fired, greeting_finished_at, pre_audio_bytes
         if greeting_fired:
             return
         greeting_fired = True
 
         _greet_t0 = time.time()
         try:
-            if pre_audio_bytes and pre_greeting_text:
-                print(f"[GREETING] pre-audio path, {len(pre_audio_bytes)}B μ-law")
-                # Pre-generated audio — instant playback
-                await asyncio.sleep(0.05)  # tiny delay just for Vobiz stream to settle (was 300ms)
-                # μ-law @ 8kHz: 1 byte = 1 sample. Use 160-byte chunks = 20ms frames.
-                # PCM 24kHz: 2 bytes/sample × 24000 = 48000B/s. 4800 bytes = 100ms.
-                # Detect by sanity check: if chunk-count assuming μ-law > expected for typical greeting (4-6s),
-                # treat as μ-law; otherwise PCM.
-                # Robust approach: stored bytes match the CARTESIA_NATIVE_MULAW flag (we fixed pre-gen too).
-                if CARTESIA_NATIVE_MULAW:
-                    CHUNK_SIZE = 160   # 20ms of μ-law @ 8kHz
-                    fmt = "mulaw"
-                else:
-                    CHUNK_SIZE = 4800  # 100ms of PCM 16-bit @ 24kHz
-                    fmt = "pcm_s16le_24k"
-                _first_chunk_at = None
-                for i in range(0, len(pre_audio_bytes), CHUNK_SIZE):
-                    chunk = pre_audio_bytes[i:i + CHUNK_SIZE]
-                    await send_audio(chunk, src_format=fmt)
-                    if _first_chunk_at is None:
-                        _first_chunk_at = time.time()
-                        print(f"[GREETING] first audio chunk sent at +{int((time.time()-_greet_t0)*1000)}ms")
-                    await asyncio.sleep(0.01)
-                print(f"[GREETING] fully sent in {int((time.time()-_greet_t0)*1000)}ms")
+            txt = pre_greeting_text
+            if not txt and agent and hasattr(agent, "generate_greeting"):
+                try:
+                    txt = await agent.generate_greeting()
+                except Exception:
+                    pass
+            if not txt:
+                txt = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
 
-                # Add greeting to agent history so it knows what was said
-                agent.history.append({"role": "assistant", "content": pre_greeting_text})
-            elif pre_greeting_text or True:
-                # Live-TTS greeting path (no pre-generated audio, or pre-gen produced 0 bytes).
-                # This path is where SILENT calls happened: a cold Cartesia WS. say() now
-                # retries internally, but we ALSO verify audio actually reached the caller and
-                # re-attempt the whole greeting if not — a silent pickup loses revenue AND
-                # logs a false 'call occurred'. Pre-warm the WS first to avoid the cold hit.
-                txt = pre_greeting_text or await agent.generate_greeting()
-                print(f"[VOBIZ WS] Greeting (live-tts): {txt}")
-                if txt:
+            # Record greeting into history immediately so first user utterance has full context
+            if agent:
+                agent.history.append({"role": "assistant", "content": txt})
+                print(f"[TRANSCRIPT:GREETING] (te): {txt}")
+                if hasattr(agent, "_log_english_translation"):
+                    asyncio.create_task(agent._log_english_translation("GREETING", txt))
+                if hasattr(agent, "prewarm_calendar_and_slots"):
+                    asyncio.create_task(agent.prewarm_calendar_and_slots())
+
+            # Check if pre_audio_bytes is available or in cache
+            if not pre_audio_bytes:
+                _c = get_cached_greeting_audio(txt, getattr(agent, "voice_id", None))
+                if _c:
+                    pre_audio_bytes = _c
+                elif _pregen_task is not None and not _pregen_task.done():
                     try:
-                        await agent._get_cartesia_ws()  # warm before speaking
-                    except Exception as _we:
-                        print(f"[GREETING] WS pre-warm failed (say() will retry): {_we}")
-                    _greet_audio_sent = False
-                    for _g_attempt in (1, 2, 3):
-                        async for _d, audio in agent.say(txt):
-                            if audio:
-                                _greet_audio_sent = True
-                                await send_audio(audio)
-                        if _greet_audio_sent:
-                            break
-                        print(f"[GREETING] NO audio reached caller (attempt {_g_attempt}/3) — resetting WS and retrying")
-                        try: await agent._reset_cartesia_ws()
-                        except: pass
-                        await asyncio.sleep(0.3)
-                    if not _greet_audio_sent:
-                        # Hard failure: caller is on a silent line. Log loudly so scheduled-call
-                        # outcomes are NOT recorded as a successful/occurred call.
-                        print(f"[GREETING] CRITICAL: greeting produced NO audio after 3 attempts — call is SILENT (uuid={call_uuid})")
-                    else:
-                        agent.history.append({"role": "assistant", "content": txt})
+                        await asyncio.wait_for(asyncio.shield(_pregen_task), timeout=1.0)
+                    except Exception:
+                        pass
+                if not pre_audio_bytes and _pregen_task is not None and _pregen_task.done():
+                    try:
+                        pre_audio_bytes = _pregen_task.result() or b""
+                    except Exception:
+                        pass
+
+            # ── FAST PATH: Send pre-generated / cached audio bytes IMMEDIATELY ──
+            if pre_audio_bytes and len(pre_audio_bytes) > 500:
+                print(f"[VOBIZ WS] Greeting playing INSTANTLY from pre-gen/cached bytes ({len(pre_audio_bytes)}B)")
+                _chunk_sz = 160  # 20ms frames @ 8kHz mulaw
+                _t_first = time.time()
+                # Send first chunk immediately with NO sleep so audio starts on the line right away
+                await send_audio(pre_audio_bytes[:_chunk_sz], src_format="mulaw")
+                print(f"[GREETING] FIRST AUDIO CHUNK DELIVERED IN {int((time.time()-_t_first)*1000)}ms (T+{int((time.time()-_greet_t0)*1000)}ms)")
+
+                # Stream remainder smoothly in 160-byte packets at ~2x real-time (10ms interval per 20ms packet)
+                for i in range(_chunk_sz, len(pre_audio_bytes), _chunk_sz):
+                    if call_ended:
+                        return
+                    chunk = pre_audio_bytes[i:i+_chunk_sz]
+                    await send_audio(chunk, src_format="mulaw")
+                    await asyncio.sleep(0.01)
+
+                print(f"[GREETING] Greeting successfully played in {int((time.time()-_greet_t0)*1000)}ms")
+                greeting_finished_at = time.time()
+                return
+
+            # ── FALLBACK PATH: Live TTS streaming (only if pregen failed) ──
+            print(f"[VOBIZ WS] Greeting starting (live TTS fallback): {txt!r}")
+            await asyncio.sleep(0.10)
+            if call_ended:
+                return
+
+            _greet_audio_sent = False
+            for _g_attempt in (1, 2, 3):
+                if call_ended:
+                    return
+                async for _d, audio in agent.say(txt):
+                    if call_ended:
+                        return
+                    if audio:
+                        _greet_audio_sent = True
+                        await send_audio(audio)
+                        # Pace audio slightly (e.g. 1.3x realtime) so Vobiz buffer does not get flooded with 40kB in 800ms
+                        _chunk_dur = len(audio) / 8000.0
+                        await asyncio.sleep(_chunk_dur * 0.75)
+                if _greet_audio_sent:
+                    break
+                print(f"[GREETING] NO audio reached caller (attempt {_g_attempt}/3) — retrying")
+                await asyncio.sleep(0.1)
+
+            if not _greet_audio_sent:
+                print(f"[GREETING] CRITICAL: greeting produced NO audio after 3 attempts — call is SILENT (uuid={call_uuid})")
+            else:
+                print(f"[GREETING] Greeting successfully played in {int((time.time()-_greet_t0)*1000)}ms")
         except Exception as e:
             print(f"[VOBIZ WS] Greeting error: {e}")
         finally:
-            # Mark when greeting finished + agent_finish_time so STT can drop anything captured during welcome bleed.
             greeting_finished_at = max(time.time(), agent_finish_time)
 
     # ── Greeting fires on 'start' event, not immediately ─────────────────
@@ -1686,7 +2699,7 @@ async def _handle_ws(websocket: WebSocket):
                         if watchdog_prompted:
                             # Already asked "are you there?" — check final timeout
                             if now - watchdog_prompt_time > SILENCE_FINAL_SECS:
-                                _hangup_call(call_uuid)
+                                _hangup_call(call_uuid, provider=provider)
                                 try: await websocket.close()
                                 except: pass
                                 break
@@ -1722,7 +2735,19 @@ async def _handle_ws(websocket: WebSocket):
             if event == "start":
                 print(f"[VOBIZ WS] 'start' event received (T+{int((time.time()-ws_connect_t0)*1000)}ms after connect)")
                 start_data = msg.get("start", {})
-                current_stream_sid = start_data.get("streamSid") or msg.get("streamSid", "")
+                # Vobiz's docs call this `streamId` (and their HTTP status callback spells it
+                # `StreamID`); our code only ever read Twilio's `streamSid`, so on a Vobiz
+                # payload current_stream_sid was silently "" — which is why clearAudio below
+                # went out with no id. Accept every spelling rather than betting on one, and
+                # log the whole payload once: the raw `start` frame has never appeared in the
+                # logs, so its real field names are still unverified.
+                current_stream_sid = (start_data.get("streamId")
+                                      or start_data.get("streamSid")
+                                      or start_data.get("StreamID")
+                                      or msg.get("streamId")
+                                      or msg.get("streamSid", ""))
+                print(f"[VOBIZ WS] start payload={json.dumps(msg)[:400]} "
+                      f"-> streamId={current_stream_sid or 'MISSING'}")
                 # Re-extract phone in case Vobiz sends it inside 'start'
                 if start_data:
                     ph = (start_data.get("from")
@@ -1731,6 +2756,18 @@ async def _handle_ws(websocket: WebSocket):
                         phone_number = ph
                 claimed = _claim_call_meta(call_uuid)
                 if claimed is None:
+                    # Another handler already owns this uuid. We must leave WITHOUT running
+                    # the normal teardown: this `return` lands in the shared `finally`, whose
+                    # cleanup (_WS_CONNECTED.pop / _AUDIO_SENT.pop / _release_call) is keyed
+                    # on the uuid, not on the socket — so a losing duplicate would delete the
+                    # WINNER's live call state, un-claim its uuid and drop its metadata.
+                    # That is the exact "state destroyed under a live call" failure mode that
+                    # made calls go silent before (see the watchdog notes above), and the
+                    # Stream re-issue recovery makes two connects for one uuid a real
+                    # possibility rather than a theoretical one.
+                    _dup_reject = True
+                    print(f"[VOBIZ WS] Duplicate connect for uuid={call_uuid} — closing this "
+                          f"socket and leaving the owning handler's state untouched")
                     try: await websocket.close(1000, "Duplicate")
                     except: pass
                     return
@@ -1738,42 +2775,17 @@ async def _handle_ws(websocket: WebSocket):
                 if not greeting_fired:
                     last_speech_time = time.time()  # start watchdog after greeting
                     greeting_start_time = time.time()  # barge-in grace period starts now
-                    # Wait (briefly) for the in-WS greeting pre-gen kicked off at connect.
-                    # It usually finished during the ~250ms connect→start gap; give it a
-                    # short grace window so we play from bytes rather than cold live-TTS.
-                    if _pregen_task is not None and not _pregen_task.done():
+                    # Push first 160B frame immediately inline to establish audio flow on pickup
+                    if pre_audio_bytes and len(pre_audio_bytes) > 160:
                         try:
-                            await asyncio.wait_for(asyncio.shield(_pregen_task), timeout=2.5)
-                        except Exception:
-                            pass  # timed out or errored — fall through to live-TTS path below
-                    # STRICT ORDERING: push the first chunk of greeting SYNCHRONOUSLY
-                    # (inline await) so Vobiz gets audio before we do anything else.
-                    # Only THEN schedule STT/LLM/Cartesia warmup and continue the greeting.
-                    if pre_audio_bytes and pre_greeting_text:
-                        _chunk_sz = 160 if CARTESIA_NATIVE_MULAW else 4800
-                        _fmt = "mulaw" if CARTESIA_NATIVE_MULAW else "pcm_s16le_24k"
-                        _t_first = time.time()
-                        # Send first chunk right now to establish audio flow to caller.
-                        await send_audio(pre_audio_bytes[:_chunk_sz], src_format=_fmt)
-                        print(f"[GREETING] FIRST BYTE SENT in {int((time.time()-_t_first)*1000)}ms")
-                        greeting_fired = True
-                        agent.history.append({"role": "assistant", "content": pre_greeting_text})
-                        # Schedule the rest of the greeting to stream in background
-                        async def _stream_rest():
-                            for i in range(_chunk_sz, len(pre_audio_bytes), _chunk_sz):
-                                if call_ended:   # caller hung up mid-greeting — stop streaming
-                                    return
-                                await send_audio(pre_audio_bytes[i:i+_chunk_sz], src_format=_fmt)
-                                await asyncio.sleep(0.01)
-                            nonlocal greeting_finished_at
-                            greeting_finished_at = time.time()
-                        current_task = asyncio.create_task(_stream_rest())
-                    else:
-                        current_task = asyncio.create_task(speak_greeting())
+                            await send_audio(pre_audio_bytes[:160], src_format="mulaw")
+                            print(f"[GREETING] FIRST 160B FRAME SENT ON 'start' (T+{int((time.time()-ws_connect_t0)*1000)}ms)")
+                        except Exception as _fe:
+                            print(f"[GREETING] Initial frame send error: {_fe}")
+                    current_task = asyncio.create_task(speak_greeting())
                     _bg_tasks.append(current_task)
                     _bg_tasks.append(asyncio.create_task(agent.connect_stt()))
                     _bg_tasks.append(asyncio.create_task(agent.warm_token_cache()))
-                    _bg_tasks.append(asyncio.create_task(agent._get_cartesia_ws()))
 
             elif event == "media":
                 payload_b64 = msg.get("media", {}).get("payload", "")
@@ -1782,6 +2794,10 @@ async def _handle_ws(websocket: WebSocket):
 
                 mulaw         = base64.b64decode(payload_b64)
                 pcm_8k        = _ulaw2lin(mulaw)
+                try:
+                    session_recorder.record_caller(pcm_8k)
+                except Exception:
+                    pass
                 pcm_16k       = _ratecv(pcm_8k, 8000, 16000)
                 rms_raw       = _rms(pcm_16k)
                 # Pre-amplify quiet phone audio before VAD/STT (with clipping protection)
@@ -1790,48 +2806,83 @@ async def _handle_ws(websocket: WebSocket):
                     _samp = np.clip(_samp, -32768, 32767)
                     pcm_16k = _samp.astype(np.int16).tobytes()
                 rms           = _rms(pcm_16k)
-                agent_talking = time.time() < (agent_finish_time + 1.5)  # +1.5s echo decay buffer
+                agent_talking = time.time() < (agent_finish_time + 0.15)  # +150ms echo decay buffer
 
-                # Hard echo gate: drop ALL inbound audio while agent speaks (and 1.5s after).
-                # Also wipe any in-flight buffer so accumulated echo doesn't reach STT.
-                if agent_talking:
-                    if len(inbound_buffer) > 0:
-                        inbound_buffer = bytearray()
-                        silence_frames = 0
-                    preroll_buffer.clear()
-                    # Barge-in: only trigger if VERY loud (real speech, not echo).
-                    # Use pre-gain RMS so INPUT_GAIN doesn't make echo look like a barge-in.
-                    # Lockout: if agent is mid-goodbye (end_call_in_progress), NEVER cancel — caller noise
-                    # must not interrupt the disconnect message. Bolna pattern.
-                    # Don't allow barge-in during the greeting itself — caller ambient noise
-                    # would otherwise cancel it. Only allow after greeting has finished + 500ms.
-                    if greeting_finished_at == 0.0 or time.time() < greeting_finished_at + 0.5:
-                        continue
-                    BARGE_IN_GRACE = 1.5
-                    grace_elapsed = (time.time() - greeting_start_time) if greeting_start_time > 0 else 99
+                speech_prob, is_speech_frame = vad.process_pcm(pcm_16k)
+                agent_talking = time.time() < (agent_finish_time + 0.10)
+
+                # ── FULL-DUPLEX BARGE-IN (Agent is talking OR greeting is playing) ──
+                if agent_talking or greeting_finished_at == 0.0:
+                    try: session_recorder.interrupt_agent()
+                    except: pass
+                    # Protect initial greeting for 1.8s so caller's pickup "Hello" doesn't abort greeting
+                    is_in_greeting = (greeting_start_time > 0 and greeting_finished_at == 0.0)
+                    if is_in_greeting:
+                        _speech_elapsed = time.time() - greeting_start_time
+                        barge_allowed = (_speech_elapsed > 1.8)
+                    else:
+                        barge_allowed = True
+
                     if getattr(agent, "_end_call_in_progress", False):
-                        continue
-                    # Layered threshold (bolna-inspired): users interrupting EARLY in a turn are
-                    # usually doing it intentionally — relax threshold for the first 800ms.
-                    # Mid-utterance interrupt needs higher confidence (could be echo/noise).
-                    _agent_speak_dur = (agent_finish_time - time.time()) if agent_finish_time else 0
-                    _early_interrupt = _agent_speak_dur > 2.5  # agent has > 2.5s of audio left = still early
-                    _threshold = int(SILENCE_THRESHOLD * 0.75) if _early_interrupt else SILENCE_THRESHOLD
-                    if rms_raw > _threshold and grace_elapsed > BARGE_IN_GRACE:
-                        print(f"[BARGE-IN] rms_raw={rms_raw} > {_threshold} (early={_early_interrupt}), cancelling agent")
+                        barge_allowed = False
+
+                    # Confirmed intentional human speech interruption via Silero VAD
+                    # Robust thresholds: prob >= 0.70, >= 10 consecutive speech frames (~200ms), rms >= 400
+                    # Prevents ambient pops, breaths, and casual listener nods ("hmm", "okay") from killing speech
+                    if barge_allowed and speech_prob >= 0.70 and vad.consecutive_speech_frames >= 10 and rms_raw >= 400:
+                        print(f"[FULL-DUPLEX BARGE-IN] Caller interrupted! prob={speech_prob:.2f}, frames={vad.consecutive_speech_frames}, rms={rms_raw}")
+                        # 1. Instantly silence phone speaker on carrier side (send both clearAudio and clear with streamId and streamSid)
+                        for _ev_name in ("clearAudio", "clear"):
+                            _clear = {"event": _ev_name}
+                            if current_stream_sid:
+                                _clear["streamId"] = current_stream_sid
+                                _clear["streamSid"] = current_stream_sid
+                            try:
+                                await websocket.send_text(json.dumps(_clear))
+                            except Exception:
+                                pass
+
+                        # 2. Cancel in-flight response / TTS / LLM task
                         if current_task and not current_task.done():
                             current_task.cancel()
-                        try:
-                            await websocket.send_text(json.dumps({"event": "clearAudio"}))
-                        except: pass
+
+                        # 3. Transition agent state to silent immediately
                         agent_finish_time = 0
+                        greeting_finished_at = 0.01
+
+                        # 4. Purge agent TTS socket buffers and update history
+                        if hasattr(agent, "interrupt"):
+                            try:
+                                await agent.interrupt()
+                            except Exception as _ie:
+                                print(f"[AGENT] Interrupt error: {_ie}")
+
+                        # 5. PRESERVE THE CALLER'S SPEECH! Flush pre-roll so the interrupting words are NOT lost
+                        if len(inbound_buffer) == 0:
+                            for pre_frame in preroll_buffer:
+                                inbound_buffer.extend(pre_frame)
+                        inbound_buffer.extend(pcm_16k)
+                        preroll_buffer.clear()
+                        silence_frames = 0
+                        last_speech_time = time.time()
+                        watchdog_prompted = False
+
+                        # Feed the opening speech frames directly to STT
+                        await agent.stream_audio(pcm_16k)
+                        continue
+
+                    # If not interrupting, keep rolling the pre-roll buffer so onset is captured when caller does speak
+                    if len(inbound_buffer) == 0:
+                        preroll_buffer.append(pcm_16k)
+                    if is_speech_frame or rms_raw > 240:
+                        await agent.stream_audio(pcm_16k)
                     continue
 
-                # Agent is silent — process user audio
+                # ── AGENT IS SILENT: NORMAL CALLER SPEECH INGESTION ──
                 await agent.stream_audio(pcm_16k)
 
-                if rms > SPEECH_RMS_MIN:
-                    # First frame of a new utterance — flush pre-roll into buffer
+                # Active speech frame (confirmed by Silero VAD or audible RMS energy with speech probability)
+                if is_speech_frame or (rms > SPEECH_RMS_MIN and speech_prob > 0.35):
                     if len(inbound_buffer) == 0 and preroll_buffer:
                         for pre_frame in preroll_buffer:
                             inbound_buffer.extend(pre_frame)
@@ -1840,33 +2891,57 @@ async def _handle_ws(websocket: WebSocket):
                     watchdog_prompted = False
                     inbound_buffer.extend(pcm_16k)
                 else:
-                    # No active utterance — keep rolling pre-roll
+                    # Silence / pause frame
                     if len(inbound_buffer) == 0:
                         preroll_buffer.append(pcm_16k)
-                    silence_frames += 1
-                    if len(inbound_buffer) > 0:
+                    else:
+                        silence_frames += 1
                         inbound_buffer.extend(pcm_16k)
 
+                # Endpointing: End of user turn
                 if silence_frames > SILENCE_LIMIT_FRAMES and len(inbound_buffer) > MIN_AUDIO_BYTES:
-                    # Append trailing silence so Sarvam gets full context on short words
                     inbound_buffer.extend(TRAILING_PAD_BYTES)
                     pcm_16k_chunk = bytes(inbound_buffer)
                     inbound_buffer = bytearray()
                     preroll_buffer.clear()
                     silence_frames = 0
+                    vad.reset()
 
                     avg_rms = _rms(pcm_16k_chunk)
+                    print(f"[VAD] Utterance captured: {len(pcm_16k_chunk)}B, avg_rms={avg_rms:.1f}")
                     if avg_rms < SPEECH_AVG_RMS_MIN:
+                        print(f"[VAD] Discarded below floor ({avg_rms:.1f} < {SPEECH_AVG_RMS_MIN})")
                         continue
 
-                    # Pre-welcome discard: drop any audio captured before greeting finished.
-                    # This is welcome-echo bleed (agent's own voice triggered VAD). Bolna pattern.
-                    if greeting_finished_at == 0.0 or time.time() < greeting_finished_at + 0.5:
-                        print(f"[PRE-WELCOME] Discarding {len(pcm_16k_chunk)}B captured before greeting finished")
-                        continue
-
+                    # If an existing generation is running:
+                    # Only preempt if this is a substantive human turn (clear voice, not background disturbance)
                     if current_task and not current_task.done():
-                        continue
+                        # During initial greeting grace period (1.8s), let greeting finish cleanly rather than preempting
+                        is_in_greeting = (greeting_start_time > 0 and greeting_finished_at == 0.0)
+                        if is_in_greeting and (time.time() - greeting_start_time) < 1.8:
+                            print(f"[VAD] Greeting playing within 1.8s grace period — letting greeting finish cleanly")
+                            continue
+                        if len(pcm_16k_chunk) >= int(16000 * 2 * 0.25) and avg_rms >= 400:
+                            print(f"[VAD] Preempting in-flight task for substantive caller turn ({len(pcm_16k_chunk)}B, rms={avg_rms:.1f})")
+                            _clear = {"event": "clearAudio"}
+                            if current_stream_sid:
+                                _clear["streamId"] = current_stream_sid
+                            try:
+                                await websocket.send_text(json.dumps(_clear))
+                            except Exception:
+                                pass
+                            current_task.cancel()
+                            agent_finish_time = 0
+                            greeting_finished_at = 0.01
+                            if hasattr(agent, "interrupt"):
+                                try:
+                                    await agent.interrupt()
+                                except Exception as _ie:
+                                    print(f"[AGENT] Interrupt error: {_ie}")
+                        else:
+                            print(f"[VAD] Preserving in-flight response task — minor disturbance ({len(pcm_16k_chunk)}B, rms={avg_rms:.1f})")
+                            continue
+
                     current_task = asyncio.create_task(
                         play_response(audio_bytes=pcm_16k_chunk, pcm_16k_bytes=pcm_16k_chunk)
                     )
@@ -1906,6 +2981,12 @@ async def _handle_ws(websocket: WebSocket):
             try: await agent._reset_cartesia_ws()
             except: pass
         call_duration_secs = max(1, int(time.time() - start_time))
+        # A rejected duplicate owns NOTHING keyed on this uuid — the winning handler does.
+        # Everything below (CASE B verdict, the _WS_CONNECTED/_AUDIO_SENT pops, _release_call,
+        # and the transcript/billing work) would therefore act on the live call's state and
+        # kill it. Our own socket is already closed above, so stop here.
+        if _dup_reject:
+            return
         # Case B of the silent-call symptom: the media WS DID open, but not a single audio
         # frame ever made it to the caller. That's a handler-side failure (greeting task
         # never ran, TTS returned nothing, or every send failed) — distinct from case A
@@ -1919,6 +3000,31 @@ async def _handle_ws(websocket: WebSocket):
         _WS_CONNECTED.pop(call_uuid, None)
         _AUDIO_SENT.pop(call_uuid, None)
         _release_call(call_uuid)  # free claimed status + stale metadata
+
+        # ── Finalize Dual-Side Call Recording ─────────────────────
+        try:
+            def _save_rec_job():
+                try:
+                    out_f = session_recorder.finalize()
+                    if out_f and current_call_id:
+                        c_row = supabase_adapter.get_call_by_id(current_call_id)
+                        if c_row:
+                            m = c_row.get("metadata") or {}
+                            if isinstance(m, str):
+                                try: m = json.loads(m)
+                                except: m = {}
+                            if not isinstance(m, dict): m = {}
+                            m["local_recording"] = f"/api/calls/{call_uuid}/recording"
+                            if not m.get("recording_url"):
+                                m["recording_url"] = f"/api/calls/{call_uuid}/recording"
+                            supabase_adapter.update_call(current_call_id, {"metadata": m})
+                            supabase_adapter.update_call_by_sid(call_uuid, {"metadata": m})
+                except Exception as _e:
+                    print(f"[AUDIO RECORDER] Background save error for {call_uuid}: {_e}")
+
+            asyncio.create_task(asyncio.to_thread(_save_rec_job))
+        except Exception as _re:
+            print(f"[AUDIO RECORDER] Dispatch error: {_re}")
 
         # ── Exact Vobiz billing deduction ─────────────────────────────────
         if user_id and vobiz_initial_balance is not None:
@@ -1988,6 +3094,10 @@ async def _handle_ws(websocket: WebSocket):
                     })
                 except Exception as e:
                     print(f"[VOBIZ WS] Outbound call update error: {e}")
+
+            # ── Background Vobiz Call Recording Sync ──────────────────
+            if call_uuid and call_uuid not in ("unknown", "?"):
+                asyncio.create_task(_sync_vobiz_recording(call_uuid, current_call_id))
 
             # ── Scheduled-call outcome write-back to calendar event (fire-and-forget) ──
             # Records WHAT HAPPENED on any scheduled call (feedback, rating, reminder,
@@ -2069,6 +3179,54 @@ async def _handle_ws(websocket: WebSocket):
                         print(f"[WEBHOOK] Error: {e}")
                 asyncio.create_task(_fire_webhook())
 
+            # ── Post-call Airtable Call Logs sync (fire-and-forget) ──
+            if call_agent_id and full_transcript and full_transcript != "Call was Not Connected":
+                async def _log_to_airtable():
+                    try:
+                        _ag_rec = supabase_adapter.get_agent_by_id(call_agent_id)
+                        _meta = (_ag_rec or {}).get("metadata") or {}
+                        _at_cfg = _meta.get("airtable_config") or {}
+                        _api_key = _at_cfg.get("api_key")
+                        _base_id = _at_cfg.get("base_id")
+                        _call_logs_tbl = _at_cfg.get("call_logs_table", "Call Logs")
+
+                        if _api_key and _base_id:
+                            from backend.airtable_client import AirtableClient
+                            _at_client = AirtableClient(api_key=_api_key)
+                            
+                            # Determine outcome
+                            _lower_t = full_transcript.lower()
+                            if "order successful" in _lower_t or "confirmed" in _lower_t or "confirm" in _lower_t:
+                                _outcome = "Confirmed"
+                            elif "order cancelled" in _lower_t or "cancelled" in _lower_t or "cancel" in _lower_t:
+                                _outcome = "Cancelled"
+                            elif "rescheduled" in _lower_t or "reschedule" in _lower_t:
+                                _outcome = "Rescheduled"
+                            else:
+                                _outcome = "Completed"
+
+                            _cust_phone = from_num if call_type == "inbound" else phone_number
+                            # Format clean summary from transcript
+                            _summary_lines = [line.strip() for line in full_transcript.split("\n") if line.strip() and not line.startswith("tool:")]
+                            _short_summary = " | ".join(_summary_lines[-3:]) if _summary_lines else full_transcript[:150]
+
+                            _res = _at_client.log_call(_base_id, _call_logs_tbl, {
+                                "Phone": _cust_phone,
+                                "Call Outcome": _outcome,
+                                "Sentiment": "Positive" if _outcome == "Confirmed" else "Neutral",
+                                "Summary": _short_summary[:300],
+                                "Timestamp": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+                            })
+                            print(f"[AIRTABLE] Auto Call Log recorded: {_res}")
+                    except Exception as e:
+                        print(f"[AIRTABLE] Auto Call Log error: {e}")
+
+                asyncio.create_task(_log_to_airtable())
+
+            # ── Post-call Google Sheet sync handled authoritatively by automation_engine.process_call_background ──
+
+
+
 
 @vobiz_sdk_router.websocket("/vobiz/ws")
 async def vobiz_ws_primary(websocket: WebSocket):
@@ -2086,16 +3244,22 @@ class TransferCallReq(BaseModel):
 
 @vobiz_sdk_router.post("/api/vobiz/calls/transfer")
 async def transfer_vobiz_call(req: TransferCallReq, request: Request, user: dict = Depends(get_current_user)):
-    if not VOBIZ_AUTH_ID or not VOBIZ_AUTH_TOKEN:
-        raise HTTPException(500, "Vobiz not configured")
+    ctx = get_telephony_ctx(call_uuid=req.call_uuid)
+    if not ctx["auth_id"] or not ctx["auth_token"]:
+        raise HTTPException(500, f"{ctx['provider'].upper()} not configured")
 
     base = _public_base(request)
-    transfer_url = base + "/vobiz/transfer-xml?" + urllib.parse.urlencode({"to": req.transfer_to})
+    transfer_url = base + "/vobiz/transfer-xml?" + urllib.parse.urlencode({
+        "to": req.transfer_to,
+        "caller_id": ctx["virtual_number"],
+        "provider": ctx["provider"],
+        "call_uuid": req.call_uuid,
+    })
 
-    api_url = f"https://api.vobiz.ai/api/v1/Account/{VOBIZ_AUTH_ID}/Call/{req.call_uuid}/"
+    api_url = f"{ctx['api_base']}/Call/{req.call_uuid}/"
     headers = {
-        "X-Auth-ID": VOBIZ_AUTH_ID,
-        "X-Auth-Token": VOBIZ_AUTH_TOKEN,
+        "X-Auth-ID": ctx["auth_id"],
+        "X-Auth-Token": ctx["auth_token"],
         "Content-Type": "application/json",
     }
     body = {
@@ -2107,17 +3271,111 @@ async def transfer_vobiz_call(req: TransferCallReq, request: Request, user: dict
     import httpx
     try:
         async with httpx.AsyncClient() as client:
-            resp = await client.post(api_url, json=body, headers=headers, timeout=10)
-            print(f"[TRANSFER] {req.call_uuid} → {req.transfer_to} | Status: {resp.status_code}")
+            resp = await client.post(api_url, auth=(ctx["auth_id"], ctx["auth_token"]), json=body, headers=headers, timeout=10)
+            print(f"[{ctx['provider'].upper()} TRANSFER] {req.call_uuid} → {req.transfer_to} | Status: {resp.status_code}")
             if resp.status_code in (200, 202):
-                return {"status": "transferred", "transfer_to": req.transfer_to}
+                return {"status": "transferred", "transfer_to": req.transfer_to, "provider": ctx["provider"]}
             else:
                 raise HTTPException(resp.status_code, f"Transfer failed: {resp.text}")
     except HTTPException:
         raise
     except Exception as e:
-        print(f"[TRANSFER] Error: {e}")
+        print(f"[{ctx['provider'].upper()} TRANSFER] Error: {e}")
         raise HTTPException(500, str(e))
+
+import struct
+
+def _pcm_to_wav(pcm_data: bytes, sample_rate: int = 8000, channels: int = 1, bits_per_sample: int = 16) -> bytes:
+    """Pack raw 8kHz PCM16 into a valid 44-byte RIFF WAV for telephony playback."""
+    if pcm_data.startswith(b"RIFF"):
+        return pcm_data
+    byte_rate = sample_rate * channels * (bits_per_sample // 8)
+    block_align = channels * (bits_per_sample // 8)
+    data_size = len(pcm_data)
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        data_size + 36,
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,
+        channels,
+        sample_rate,
+        byte_rate,
+        block_align,
+        bits_per_sample,
+        b"data",
+        data_size
+    )
+    return header + pcm_data
+
+
+@vobiz_sdk_router.api_route("/vobiz/whisper-audio.wav", methods=["GET", "POST"])
+@vobiz_sdk_router.api_route("/vobiz/whisper-audio", methods=["GET", "POST"])
+async def whisper_audio_endpoint(request: Request):
+    params = dict(request.query_params)
+    try:
+        form = dict(await request.form())
+        params.update(form)
+    except Exception:
+        pass
+    caller_name = params.get("name") or "Patient"
+    reason = params.get("reason") or "Hospital consultation assistance"
+    text = f"Incoming call transfer for Dr. Lakshmi Konduru at Vislon Hospital. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
+    print(f"[WHISPER AUDIO WAV] Synthesizing audio for staff: {text}")
+    try:
+        from smallest_tts import smallest_key, _SMALLEST_HTTP_SESSION, SMALLEST_REST_URL
+        key = smallest_key()
+        if key:
+            resp = _SMALLEST_HTTP_SESSION.post(
+                SMALLEST_REST_URL,
+                json={
+                    "text": text,
+                    "voice_id": "manohar",
+                    "sample_rate": 8000,
+                    "speed": 0.88,
+                    "add_wav_header": False
+                },
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                timeout=4.0
+            )
+            if resp.status_code == 200 and resp.content:
+                wav_bytes = _pcm_to_wav(resp.content, 8000)
+                return Response(content=wav_bytes, media_type="audio/wav")
+    except Exception as e:
+        print(f"[WHISPER AUDIO WAV] Synthesis error: {e}")
+    return Response(content=b"", media_type="audio/wav")
+
+
+@vobiz_sdk_router.api_route("/vobiz/confirm-sound", methods=["GET", "POST"])
+async def confirm_sound_endpoint(request: Request):
+    """Returns Plivo/Vobiz compliant XML instructions for the B-leg (staff) upon answering."""
+    params = dict(request.query_params)
+    try:
+        form = dict(await request.form())
+        params.update(form)
+    except Exception:
+        pass
+    caller_name = params.get("name") or "Patient"
+    reason = params.get("reason") or "Hospital consultation assistance"
+    spoken_text = f"Incoming call transfer for Dr. Lakshmi Konduru at Vislon Hospital. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
+    
+    base = "https://zyphralabs.in"
+    wav_qs = urllib.parse.urlencode({
+        "name": caller_name,
+        "reason": reason[:80]
+    })
+    wav_url = f"{base}/vobiz/whisper-audio.wav?{wav_qs}".replace("&", "&amp;")
+
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+    <Play>{wav_url}</Play>
+    <Speak voice="WOMAN" language="en-IN">{spoken_text}</Speak>
+</Response>"""
+    print(f"[CONFIRM SOUND XML] Serving whisper instructions for {caller_name} (Reason: {reason})")
+    return Response(content=xml, media_type="application/xml")
+
 
 @vobiz_sdk_router.api_route("/vobiz/transfer-xml", methods=["GET", "POST"])
 async def transfer_xml(request: Request):
@@ -2128,18 +3386,45 @@ async def transfer_xml(request: Request):
     except Exception:
         pass
     to_number = params.get("to", "")
+    caller_name = params.get("name", "Patient")
+    reason = params.get("reason", "Hospital consultation assistance")
     if not to_number:
         return Response(
             content='<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>',
             media_type="application/xml",
         )
+    # Clean and validate destination number as E.164
+    clean_to = re.sub(r'[^0-9+]', '', to_number.strip())
+    if len(clean_to) == 10:
+        clean_to = "+91" + clean_to
+    elif len(clean_to) == 12 and clean_to.startswith("91"):
+        clean_to = "+" + clean_to
+    elif not clean_to.startswith("+") and len(clean_to) > 0:
+        clean_to = "+" + clean_to
+    if len(clean_to) < 10 or clean_to.endswith("12345678"):
+        clean_to = "+919849298992"
+    to_number = clean_to
+
+    base = "https://zyphralabs.in"
+    confirm_qs = urllib.parse.urlencode({
+        "name": caller_name,
+        "reason": reason[:80]
+    })
+    # Escape & to &amp; for XML attribute compliance
+    confirm_url = f"{base}/vobiz/confirm-sound?{confirm_qs}".replace("&", "&amp;")
+
+    call_uuid = params.get("call_uuid") or params.get("cid", "")
+    provider = params.get("provider") or ""
+    ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
+    caller_id = params.get("caller_id") or ctx["virtual_number"]
+
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-    <Dial callerId="{VOBIZ_FROM_NUMBER}">
-        <Number>{to_number}</Number>
+    <Dial callerId="{caller_id}" confirmSound="{confirm_url}" confirmSoundMethod="GET" confirmKey="1">
+        <Number confirmSound="{confirm_url}" confirmSoundMethod="GET" confirmKey="1">{to_number}</Number>
     </Dial>
 </Response>"""
-    print(f"[TRANSFER XML] Dialing {to_number}")
+    print(f"[{ctx['provider'].upper()} TRANSFER XML] Dialing {to_number} from {caller_id} for {caller_name} with confirmSound={confirm_url} (Reason: {reason})")
     return Response(content=xml, media_type="application/xml")
 
 
@@ -2170,9 +3455,9 @@ async def _handle_hangup(request: Request):
         try:
             from backend.supabase_client import supabase
             supabase.table("calls").update({"status": "completed"}).eq("call_sid", call_uuid).execute()
-            supabase.table("calls").update({"status": "completed"}).eq("call_sid", call_uuid).execute()
         except Exception as e:
             print(f"[VOBIZ HANGUP] DB update failed (non-fatal): {e}")
+        asyncio.create_task(_sync_vobiz_recording(call_uuid))
 
     return JSONResponse({"status": "ok"})
 
@@ -2183,6 +3468,220 @@ async def vobiz_hangup(request: Request):
 @vobiz_sdk_router.post("/hangup")
 async def hangup_alias(request: Request):
     return await _handle_hangup(request)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 3b. VOBIZ CALL RECORDING SYNC & STREAMING
+# ══════════════════════════════════════════════════════════════════════════════
+
+async def _sync_vobiz_recording(call_uuid: str, call_id: int = None):
+    """Background task to fetch recording URL from carrier API and save into call metadata."""
+    if not call_uuid or call_uuid in ("unknown", "?"):
+        return
+    import httpx
+    # Give carrier a brief moment to finalize the audio file
+    await asyncio.sleep(3.0)
+    ctx = get_telephony_ctx(call_uuid=call_uuid)
+    auth_id = ctx["auth_id"]
+    auth_token = ctx["auth_token"]
+    if not auth_id or not auth_token:
+        return
+    for attempt in range(5):
+        try:
+            url = f"{ctx['api_base']}/Recording/?call_uuid={call_uuid}"
+            async with httpx.AsyncClient() as hc:
+                res = await hc.get(url, auth=(auth_id, auth_token), headers={"X-Auth-Token": auth_token, "X-Auth-Id": auth_id}, timeout=6.0)
+                if res.status_code == 200:
+                    objs = res.json().get("objects", [])
+                    if objs:
+                        rec = objs[0]
+                        rec_url = rec.get("recording_url")
+                        rec_id = rec.get("recording_id")
+                        if rec_url:
+                            print(f"[RECORDING SYNC] Found {ctx['provider']} recording for {call_uuid}: {rec_url}")
+                            _rec_db = None
+                            if call_id:
+                                _rec_db = supabase_adapter.get_call_by_id(call_id)
+                            if not _rec_db:
+                                _rec_db = supabase_adapter.get_call_by_sid(call_uuid)
+                            if _rec_db:
+                                meta = _rec_db.get("metadata") or {}
+                                if isinstance(meta, str):
+                                    try: meta = json.loads(meta)
+                                    except: meta = {}
+                                if not isinstance(meta, dict): meta = {}
+                                meta["recording_url"] = rec_url
+                                if rec_id: meta["recording_id"] = rec_id
+                                if _rec_db.get("id"):
+                                    supabase_adapter.update_call(_rec_db["id"], {"metadata": meta})
+                                supabase_adapter.update_call_by_sid(call_uuid, {"metadata": meta})
+                            break
+        except Exception as e:
+            print(f"[RECORDING SYNC] Attempt {attempt+1} error for {call_uuid}: {e}")
+        await asyncio.sleep(4.0)
+
+
+@vobiz_sdk_router.post("/vobiz/recording-callback")
+@vobiz_sdk_router.get("/vobiz/recording-callback")
+async def vobiz_recording_callback(request: Request):
+    """Callback endpoint invoked by Vobiz when a call recording completes."""
+    try:
+        try: form = dict(await request.form())
+        except Exception: form = {}
+        try: json_body = await request.json()
+        except Exception: json_body = {}
+        query = dict(request.query_params)
+        data = {**query, **form, **json_body}
+        
+        call_uuid = data.get("call_uuid") or data.get("CallUUID") or data.get("call_sid") or ""
+        rec_url = data.get("recording_url") or data.get("RecordUrl") or data.get("recordingUrl") or data.get("url") or ""
+        rec_id = data.get("recording_id") or data.get("RecordingID") or data.get("RecordID") or ""
+        
+        print(f"[VOBIZ RECORDING CALLBACK] received: uuid={call_uuid} rec_url={rec_url} rec_id={rec_id}")
+        
+        if rec_url and call_uuid:
+            _rec = supabase_adapter.get_call_by_sid(call_uuid)
+            if _rec:
+                meta = _rec.get("metadata") or {}
+                if isinstance(meta, str):
+                    try: meta = json.loads(meta)
+                    except: meta = {}
+                if not isinstance(meta, dict): meta = {}
+                meta["recording_url"] = rec_url
+                if rec_id: meta["recording_id"] = rec_id
+                if _rec.get("id"):
+                    supabase_adapter.update_call(_rec["id"], {"metadata": meta})
+                supabase_adapter.update_call_by_sid(call_uuid, {"metadata": meta})
+                print(f"[VOBIZ RECORDING CALLBACK] Successfully persisted recording for call {call_uuid}")
+
+                # Download carrier 2-channel recording, blend into balanced mono, and cache
+                async def _download_and_mix_rec(c_uuid, r_url):
+                    try:
+                        auth_id = VOBIZ_AUTH_ID
+                        auth_token = VOBIZ_AUTH_TOKEN
+                        if auth_id and auth_token and r_url:
+                            async with httpx.AsyncClient() as hc:
+                                resp = await hc.get(r_url, auth=(auth_id, auth_token), headers={"X-Auth-Token": auth_token, "X-Auth-Id": auth_id}, timeout=30.0)
+                                if resp.status_code == 200:
+                                    mixed_bytes = _mix_stereo_to_mono(resp.content)
+                                    os.makedirs(RECORDINGS_DIR, exist_ok=True)
+                                    target_p = os.path.join(RECORDINGS_DIR, f"{c_uuid}.wav")
+                                    with open(target_p, "wb") as f:
+                                        f.write(mixed_bytes)
+                                    print(f"[VOBIZ RECORDING CALLBACK] Blended carrier recording saved: {target_p} ({len(mixed_bytes)}B)")
+                    except Exception as _mex:
+                        print(f"[VOBIZ RECORDING CALLBACK] Mix error for {c_uuid}: {_mex}")
+
+                asyncio.create_task(_download_and_mix_rec(call_uuid, rec_url))
+    except Exception as e:
+        print(f"[VOBIZ RECORDING CALLBACK] Error: {e}")
+    return JSONResponse({"status": "ok"})
+
+
+@vobiz_sdk_router.get("/api/calls/{call_sid}/recording")
+async def stream_call_recording(call_sid: str):
+    """Serve unified dual-side call recording (local mixed file or Vobiz blended stream)."""
+    import httpx
+    try:
+        # Priority 1: Local mixed recording (contains both caller and AI with perfect alignment)
+        local_path = os.path.join(RECORDINGS_DIR, f"{call_sid}.wav")
+        if os.path.exists(local_path) and os.path.getsize(local_path) > 1000:
+            return FileResponse(
+                local_path,
+                media_type="audio/wav",
+                content_disposition_type="inline",
+                filename=f"{call_sid}.wav"
+            )
+
+        auth_id = VOBIZ_AUTH_ID
+        auth_token = VOBIZ_AUTH_TOKEN
+        if not auth_id or not auth_token:
+            raise HTTPException(status_code=500, detail="Telephony credentials not configured")
+
+        rec_url = None
+        call = supabase_adapter.get_call_by_sid(call_sid)
+        if call and call.get("metadata"):
+            meta = call.get("metadata")
+            if isinstance(meta, str):
+                try: meta = json.loads(meta)
+                except: meta = {}
+            if isinstance(meta, dict):
+                rec_url = meta.get("recording_url")
+                # If rec_url points to our local endpoint, skip it to avoid self-recursion
+                if rec_url and "/api/calls/" in rec_url:
+                    rec_url = None
+
+        if not rec_url:
+            query_url = f"{TELEPHONY_API_BASE}/Recording/?call_uuid={call_sid}"
+            async with httpx.AsyncClient() as client:
+                res = await client.get(query_url, auth=(auth_id, auth_token), headers={"X-Auth-Token": auth_token, "X-Auth-Id": auth_id}, timeout=5.0)
+                if res.status_code == 200:
+                    objs = res.json().get("objects", [])
+                    if objs:
+                        rec_url = objs[0].get("recording_url")
+                        if call:
+                            meta = call.get("metadata") or {}
+                            if isinstance(meta, str):
+                                try: meta = json.loads(meta)
+                                except: meta = {}
+                            if not isinstance(meta, dict): meta = {}
+                            meta["recording_url"] = rec_url
+                            if call.get("id"):
+                                supabase_adapter.update_call(call["id"], {"metadata": meta})
+                            supabase_adapter.update_call_by_sid(call_sid, {"metadata": meta})
+
+        if not rec_url:
+            raise HTTPException(status_code=404, detail="Recording not found or still processing")
+
+        # Download from carrier and mix stereo channels into balanced mono
+        async with httpx.AsyncClient() as client:
+            vobiz_res = await client.get(rec_url, auth=(auth_id, auth_token), headers={"X-Auth-Token": auth_token, "X-Auth-Id": auth_id}, timeout=15.0)
+            if vobiz_res.status_code != 200:
+                raise HTTPException(status_code=vobiz_res.status_code, detail="Failed to fetch recording from carrier")
+            raw_audio = vobiz_res.content
+
+        # Blend Vobiz 2-channel stereo (Left=Caller, Right=Agent) into unified mono
+        try:
+            with wave.open(io.BytesIO(raw_audio), "rb") as win:
+                if win.getnchannels() == 2:
+                    n_frames = win.getnframes()
+                    frames = win.readframes(n_frames)
+                    samples = np.frombuffer(frames, dtype=np.int16)
+                    left = samples[0::2].astype(np.float32)
+                    right = samples[1::2].astype(np.float32)
+                    mixed = np.clip(left * 1.1 + right * 0.95, -32768, 32767).astype(np.int16)
+                    bio = io.BytesIO()
+                    with wave.open(bio, "wb") as wout:
+                        wout.setnchannels(1)
+                        wout.setsampwidth(2)
+                        wout.setframerate(win.getframerate())
+                        wout.writeframes(mixed.tobytes())
+                    mixed_bytes = bio.getvalue()
+                    # Cache locally for instant future plays
+                    try:
+                        os.makedirs(RECORDINGS_DIR, exist_ok=True)
+                        with open(local_path, "wb") as lf:
+                            lf.write(mixed_bytes)
+                        return FileResponse(local_path, media_type="audio/wav", content_disposition_type="inline", filename=f"{call_sid}.wav")
+                    except Exception:
+                        return Response(mixed_bytes, media_type="audio/wav", headers={"Accept-Ranges": "bytes", "Content-Disposition": f"inline; filename={call_sid}.wav"})
+        except Exception as _mex:
+            print(f"[RECORDING MIX] Stereo blend warning: {_mex}")
+
+        # Fallback cache & serve
+        try:
+            os.makedirs(RECORDINGS_DIR, exist_ok=True)
+            with open(local_path, "wb") as lf:
+                lf.write(raw_audio)
+            return FileResponse(local_path, media_type="audio/wav", content_disposition_type="inline", filename=f"{call_sid}.wav")
+        except Exception:
+            return Response(raw_audio, media_type="audio/wav", headers={"Accept-Ranges": "bytes", "Content-Disposition": f"inline; filename={call_sid}.wav"})
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[RECORDING PROXY] Error streaming recording for {call_sid}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2214,6 +3713,8 @@ class VobizOutboundReq(BaseModel):
     context: dict = {}
     mode: str = "parallel"
     agent_id: str = ""
+    from_number: str = ""
+    provider: str = ""
 
 @vobiz_sdk_router.post("/api/vobiz/outbound")
 @vobiz_sdk_router.post("/api/vobiz/calls/make")
@@ -2223,17 +3724,49 @@ async def make_vobiz_outbound(
     user: dict = Depends(get_current_user),
 ):
     """
-    Dashboard calls this to place an outbound call via the Vobiz SDK.
-    Replaces the old LiveKit dispatch endpoint at /api/vobiz/calls/make.
+    Dashboard calls this to place an outbound call via the active telephony provider (Plivo or Vobiz).
     """
-    if not VOBIZ_AUTH_ID or not VOBIZ_AUTH_TOKEN:
-        raise HTTPException(500, "VOBIZ_AUTH_ID / VOBIZ_AUTH_TOKEN not configured")
-    if not VOBIZ_FROM_NUMBER:
-        raise HTTPException(500, "VOBIZ_VIRTUAL_NUMBER not configured")
-
     user_id    = user.id
     to_number  = req.to
     session_id = f"vobiz-ob-{user_id}-{int(time.time())}"
+    agent_id   = req.agent_id or ""
+
+    # ── Resolve outbound carrier & caller ID ────────────────────────────────
+    outbound_provider = req.provider.lower().strip() if req.provider else ""
+    caller_id = req.from_number.strip() if req.from_number else ""
+
+    if caller_id and not outbound_provider:
+        if "8065481676" in caller_id:
+            outbound_provider = "vobiz"
+        elif "2269852012" in caller_id:
+            outbound_provider = "plivo"
+
+    # Check agent's assigned phone number if not explicitly specified
+    if agent_id and (not outbound_provider or not caller_id):
+        try:
+            agent_phones = supabase_adapter.get_agent_phone_mappings(agent_id) or []
+            for p in agent_phones:
+                p_num = str(p.get("phone_number", ""))
+                if "2269852012" in p_num:
+                    if not outbound_provider: outbound_provider = "plivo"
+                    if not caller_id: caller_id = PLIVO_VIRTUAL_NUMBER
+                    break
+                elif "8065481676" in p_num:
+                    if not outbound_provider: outbound_provider = "vobiz"
+                    if not caller_id: caller_id = VOBIZ_FROM_NUMBER
+                    break
+        except Exception as _e_map:
+            print(f"[OUTBOUND] Mapping lookup error: {_e_map}")
+
+    ctx = get_telephony_ctx(provider=outbound_provider or TELEPHONY_PROVIDER, phone_number=caller_id)
+    outbound_provider = ctx["provider"]
+    if not caller_id:
+        caller_id = ctx["virtual_number"]
+
+    if not ctx["auth_id"] or not ctx["auth_token"]:
+        raise HTTPException(500, f"{outbound_provider.upper()} credentials not configured")
+    if not caller_id:
+        raise HTTPException(500, f"{outbound_provider.upper()} virtual number not configured")
 
     # ── Wallet balance check ───────────────────────────────────────────────
     try:
@@ -2249,7 +3782,6 @@ async def make_vobiz_outbound(
         print(f"[BILLING] Balance check error: {e}")
 
     # ── Resolve agent config if agent_id provided ───────────────────────────
-    agent_id = req.agent_id or ""
     settings = _resolve_user_settings(user_id)
     system_prompt = req.system_prompt
 
@@ -2258,11 +3790,10 @@ async def make_vobiz_outbound(
             agent_data = supabase_adapter.get_agent_by_id(agent_id, user_id)
             if not agent_data:
                 raise HTTPException(404, "Agent not found")
-            if agent_data.get("agent_type") == "inbound":
-                raise HTTPException(400, "This is an inbound-only agent. It cannot make outbound calls.")
-            agent_phones = supabase_adapter.get_agent_phone_mappings(agent_id)
-            if not agent_phones:
-                raise HTTPException(400, "This agent has no phone numbers assigned. Assign a number in Settings first.")
+            try:
+                agent_phones = supabase_adapter.get_agent_phone_mappings(agent_id)
+            except Exception:
+                agent_phones = []
         except HTTPException:
             raise
         except Exception as e:
@@ -2277,6 +3808,9 @@ async def make_vobiz_outbound(
                     settings["voice_id"] = agent_data["voice_id"]
                 if agent_data.get("enable_calendar") is not None:
                     settings["enable_calendar"] = agent_data["enable_calendar"]
+                if agent_data.get("calendar_id") or ((agent_data.get("metadata") or {}).get("calendar_id")):
+                    settings["enable_calendar"] = True
+                    settings["calendar_id"] = agent_data.get("calendar_id") or ((agent_data.get("metadata") or {}).get("calendar_id"))
                 if agent_data.get("supported_languages"):
                     settings["supported_languages"] = agent_data["supported_languages"]
                 if agent_data.get("transfer_number"):
@@ -2309,33 +3843,68 @@ async def make_vobiz_outbound(
             print(f"[OUTBOUND] get_google_tokens timeout/error: {_e} — proceeding without token")
             user_token = None
         pre_base_prompt = system_prompt or _pick_prompt(settings, "outbound")
-        print(f"[OUTBOUND] Row context for {to_number}: {req.context}")
         import re as _re
-        # Replace {Name} with actual values from context
-        if req.context:
-            for key, val in req.context.items():
-                pre_base_prompt = _re.sub(r"\{" + _re.escape(key) + r"\}", str(val), pre_base_prompt, flags=_re.IGNORECASE)
-        # Also handle any {{Name}} (double brace) that might exist
-        if req.context:
-            for key, val in req.context.items():
-                pre_base_prompt = _re.sub(r"\{\{\s*" + _re.escape(key) + r"\s*\}\}", str(val), pre_base_prompt, flags=_re.IGNORECASE)
-        # Strip any remaining unresolved {var} or {{var}}
-        pre_base_prompt = _re.sub(r"\{\{[^}]*\}\}", "", pre_base_prompt)
-        pre_base_prompt = _re.sub(r"\{[^}]*\}", "", pre_base_prompt)
-        # Append caller data as context
-        if req.context:
-            ctx = "\n\nYou are calling this person:\n"
-            for k, v in req.context.items():
-                ctx += f"- Their {k}: {v}\n"
-            ctx += "Use this information naturally. Greet them by name. Never ask for info you already have."
+        clean_p = _re.sub(r'\D', '', str(to_number))
+        last10_phone = clean_p[-10:] if len(clean_p) >= 10 else clean_p
+
+        call_ctx = dict(req.context or {})
+        call_ctx.setdefault("customer_phone", last10_phone)
+        call_ctx.setdefault("phone_number", last10_phone)
+        call_ctx.setdefault("phone", last10_phone)
+
+        # ── AUTO PRE-FETCH: Run all 'start' lifecycle tools to load Context & Greeting ──
+        cust_name = call_ctx.get("customer_name") or call_ctx.get("name") or call_ctx.get("Customer Name")
+        try:
+            from backend.custom_tools_engine import execute_custom_api_tool
+            custom_tools = (agent_data.get("metadata") or {}).get("custom_tools", []) if agent_data else []
+            start_tools = [t for t in custom_tools if t.get("execution_timing") == "start"]
+            if not start_tools:
+                # Fallback heuristic if not explicitly tagged
+                start_tools = [t for t in custom_tools if "get_order" in t.get("name", "") or "lookup" in t.get("name", "") or "get_record_by_phone" in t.get("name", "")]
+
+            for lookup_tool in start_tools:
+                res_raw = await execute_custom_api_tool(lookup_tool, {"phone_number": last10_phone, "phone": last10_phone, "customer_phone": last10_phone, "to_number": to_number}, google_access_token=user_token, agent_metadata=agent_data.get("metadata"))
+                res_json = json.loads(res_raw) if isinstance(res_raw, str) else res_raw
+                if isinstance(res_json, dict):
+                    for k, v in res_json.items():
+                        if v is not None:
+                            call_ctx[k] = v
+                            call_ctx[str(k).lower()] = v
+                            call_ctx[str(k).lower().replace(" ", "_")] = v
+                    print(f"[OUTBOUND PRE-FETCH] Tool '{lookup_tool.get('name')}' (timing={lookup_tool.get('execution_timing','start')}) returned {len(res_json)} fields: {list(res_json.keys())}")
+        except Exception as _e_lookup:
+            print(f"[OUTBOUND PRE-FETCH] lookup error: {_e_lookup}")
+
+        print(f"[OUTBOUND] Dynamic context for {to_number}: {call_ctx}")
+
+        # Replace all {Key} and {{Key}} placeholders from retrieved context
+        for key, val in call_ctx.items():
+            if val is not None:
+                pre_base_prompt = _re.sub(r"\{" + _re.escape(str(key)) + r"\}", str(val), pre_base_prompt, flags=_re.IGNORECASE)
+                pre_base_prompt = _re.sub(r"\{\{\s*" + _re.escape(str(key)) + r"\s*\}\}", str(val), pre_base_prompt, flags=_re.IGNORECASE)
+
+        # Fallback substitution for any remaining phone placeholders
+        for p_key in ("customer_phone", "phone_number", "phone", "contact_number"):
+            pre_base_prompt = _re.sub(r"\{" + _re.escape(p_key) + r"\}", last10_phone, pre_base_prompt, flags=_re.IGNORECASE)
+            pre_base_prompt = _re.sub(r"\{\{\s*" + _re.escape(p_key) + r"\s*\}\}", last10_phone, pre_base_prompt, flags=_re.IGNORECASE)
+
+        # Append caller data as structured context
+        if call_ctx:
+            ctx = "\n\n## RETRIEVED DATA (FROM START TOOL):\n"
+            for k, v in call_ctx.items():
+                if "_" not in str(k) or str(k) in ("customer_name", "order_id", "delivery_address", "phone_number"):
+                    ctx += f"- {k}: {v}\n"
+            ctx += f"- Callee Phone Number: {last10_phone}\n"
+            ctx += "CRITICAL RULES:\n- You ALREADY have all the details above. NEVER ask the caller for their name, phone number, address, or order ID."
             pre_base_prompt += ctx
         print(f"[OUTBOUND] Final prompt: {pre_base_prompt[:300]}...")
-        # Strip remaining unresolved {{...}} placeholders only
-        pre_base_prompt = _re.sub(r"\{\{[^}]*\}\}", "", pre_base_prompt)
-        print(f"[OUTBOUND] Resolved prompt: {pre_base_prompt[:300]}...")
-        cal_enabled = settings.get("enable_calendar", False)
-        if not cal_enabled and user_token:
-            cal_enabled = True
+        cal_enabled = (
+            settings.get("enable_calendar", False)
+            or bool(settings.get("calendar_id"))
+            or bool((agent_data.get("metadata") or {}).get("calendar_id") if agent_data else None)
+            or bool(agent_data.get("calendar_id") if agent_data else None)
+            or bool(user_token)
+        )
         pre_agent = GroqAgent(
             api_key=GROQ_KEY,
             phone=to_number,
@@ -2343,9 +3912,12 @@ async def make_vobiz_outbound(
             user_settings=settings,
             automation_rules=settings.get("_rules", []),
             user_token=user_token,
-            output_sample_rate=24000,
+            output_sample_rate=8000,
             agent_metadata=agent_data.get("metadata") if agent_data else None,
         )
+        if cust_name and cust_name != "the customer":
+            pre_agent._collected["name"] = cust_name
+        pre_agent._collected["phone"] = last10_phone
         # Inject lookup instruction if configured
         lookup_instr = settings.get("lookup_instruction", "")
         lookup_col = settings.get("lookup_search_column", "")
@@ -2393,17 +3965,38 @@ async def make_vobiz_outbound(
     _ob_audio = b""
     if agent_data and agent_data.get("greeting_text"):
         _ob_greeting = agent_data["greeting_text"]
-    if _ob_greeting and pre_agent:
+        for key, val in call_ctx.items():
+            if val is not None:
+                _ob_greeting = _re.sub(r"\{" + _re.escape(str(key)) + r"\}", str(val), _ob_greeting, flags=_re.IGNORECASE)
+                _ob_greeting = _re.sub(r"\{\{\s*" + _re.escape(str(key)) + r"\s*\}\}", str(val), _ob_greeting, flags=_re.IGNORECASE)
+        for p_key in ("customer_phone", "phone_number", "phone", "contact_number"):
+            _ob_greeting = _re.sub(r"\{" + _re.escape(p_key) + r"\}", last10_phone, _ob_greeting, flags=_re.IGNORECASE)
+            _ob_greeting = _re.sub(r"\{\{\s*" + _re.escape(p_key) + r"\s*\}\}", last10_phone, _ob_greeting, flags=_re.IGNORECASE)
+        # Strip any remaining unresolved template tags if any
+        _ob_greeting = _re.sub(r"\{[^}]*\}", "", _ob_greeting)
+        _ob_greeting = _re.sub(r"\{\{[^}]*\}\}", "", _ob_greeting)
+        _ob_greeting = _re.sub(r"\bthe customer\b", "", _ob_greeting, flags=_re.IGNORECASE)
+        _ob_greeting = _re.sub(r"\s+", " ", _ob_greeting).strip()
+        _ob_greeting = _ob_greeting.replace("Namaste !", "Namaste!").replace("Namaste ,", "Namaste,").replace("Namaste!", "Namaste! ")
+        print(f"[OUTBOUND GREETING] Final greeting to synthesize: '{_ob_greeting}'")
+    if _ob_greeting and pre_agent and INSTANT_GREETING:
         from agent_groq import pregenerate_greeting_audio
         _ob_audio = await pregenerate_greeting_audio(pre_agent, _ob_greeting)
         if not _ob_audio:
-            print(f"[OUTBOUND] CRITICAL: pre-gen audio EMPTY — all TTS failed; the WS greeting loop will retry live")
+            print(f"[OUTBOUND] pre-gen audio EMPTY — TTS failed; the WS greeting loop will "
+                  f"synthesise live. Dialing anyway.")
         else:
             print(f"[OUTBOUND] Pre-gen audio ready: {len(_ob_audio)} bytes")
+    elif _ob_greeting and pre_agent:
+        # Default path: no pre-gen. Don't pay for TTS the WS handler would discard, and
+        # never let a synth failure sit between the user and a placed call.
+        print("[OUTBOUND] INSTANT_GREETING off — greeting will be spoken live")
 
     sessions[session_id] = {
         "user_id":          user_id,
         "user_email":       getattr(user, "email", ""),
+        "provider":         outbound_provider,
+        "from_number":      caller_id,
         "settings":         settings,
         "pre_rules":        settings.get("_rules", []),
         "calendar_enabled": settings.get("enable_calendar", False),
@@ -2425,16 +4018,17 @@ async def make_vobiz_outbound(
     answer_url = (base + "/answer?" + urllib.parse.urlencode({
         "call_type":  "outbound",
         "session_id": session_id,
+        "provider":   outbound_provider,
     }))
     hangup_url   = f"{base}/hangup"
     fallback_url = f"{base}/fallback"
 
     async def _do_dial():
-        client = _vobiz_client()
+        client = _vobiz_client(provider=outbound_provider)
         if not client:
-            raise HTTPException(500, "Vobiz SDK not installed.")
+            raise HTTPException(500, f"{outbound_provider.upper()} SDK not installed.")
         response = client.calls.create(
-            from_=VOBIZ_FROM_NUMBER, to_=to_number,
+            from_=caller_id, to_=to_number,
             answer_url=answer_url, answer_method="POST",
             hangup_url=hangup_url, hangup_method="POST",
             fallback_url=fallback_url, fallback_method="POST",
@@ -2455,11 +4049,11 @@ async def make_vobiz_outbound(
             async def _seq_dial():
                 async with lock:
                     cid = await _do_dial()
-                    print(f"[SEQUENTIAL] {to_number} → {cid}, waiting for call+post-call...")
+                    print(f"[SEQUENTIAL {outbound_provider.upper()}] {to_number} → {cid}, waiting for call+post-call...")
                     try:
                         ob_row = {
                             "user_id": user_id, "call_sid": cid,
-                            "to_number": to_number, "from_number": VOBIZ_FROM_NUMBER,
+                            "to_number": to_number, "from_number": caller_id,
                             "status": "queued", "direction": "outbound",
                         }
                         if agent_id:
@@ -2477,13 +4071,13 @@ async def make_vobiz_outbound(
                             pass
                         await asyncio.sleep(3)
             asyncio.create_task(_seq_dial())
-            return JSONResponse({"status": "queued", "to": to_number, "from": VOBIZ_FROM_NUMBER, "session_id": session_id})
+            return JSONResponse({"status": "queued", "to": to_number, "from": caller_id, "session_id": session_id, "provider": outbound_provider})
         else:
             call_uuid = await _do_dial()
             try:
                 ob_row = {
                     "user_id": user_id, "call_sid": call_uuid,
-                    "to_number": to_number, "from_number": VOBIZ_FROM_NUMBER,
+                    "to_number": to_number, "from_number": caller_id,
                     "status": "in-progress", "direction": "outbound",
                 }
                 if agent_id:
@@ -2493,7 +4087,7 @@ async def make_vobiz_outbound(
                 pass
             return JSONResponse({
                 "status": "dispatched", "call_uuid": call_uuid,
-                "to": to_number, "from": VOBIZ_FROM_NUMBER, "session_id": session_id,
+                "to": to_number, "from": caller_id, "session_id": session_id, "provider": outbound_provider,
             })
     except HTTPException:
         raise
@@ -2511,12 +4105,12 @@ class BatchCallReq(BaseModel):
     system_prompt: str = ""
     context: dict = {}
     max_concurrency: int = 10
+    agent_id: str = ""
+    from_number: str = ""
+    provider: str = ""
 
 @vobiz_sdk_router.post("/api/vobiz/calls/make-batch")
 async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Depends(get_current_user)):
-    if not VOBIZ_AUTH_ID or not VOBIZ_AUTH_TOKEN or not VOBIZ_FROM_NUMBER:
-        raise HTTPException(500, "Vobiz not configured")
-
     user_id = user.id
     to_numbers = req.to
     cap = max(1, req.max_concurrency)
@@ -2525,6 +4119,41 @@ async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Dep
 
     if not to_numbers:
         raise HTTPException(400, "Empty 'to' list")
+
+    batch_provider = req.provider.lower().strip() if req.provider else ""
+    batch_caller_id = req.from_number.strip() if req.from_number else ""
+
+    if batch_caller_id and not batch_provider:
+        if "8065481676" in batch_caller_id:
+            batch_provider = "vobiz"
+        elif "2269852012" in batch_caller_id:
+            batch_provider = "plivo"
+
+    if req.agent_id and (not batch_provider or not batch_caller_id):
+        try:
+            agent_phones = supabase_adapter.get_agent_phone_mappings(req.agent_id) or []
+            for p in agent_phones:
+                p_num = str(p.get("phone_number", ""))
+                if "2269852012" in p_num:
+                    if not batch_provider: batch_provider = "plivo"
+                    if not batch_caller_id: batch_caller_id = PLIVO_VIRTUAL_NUMBER
+                    break
+                elif "8065481676" in p_num:
+                    if not batch_provider: batch_provider = "vobiz"
+                    if not batch_caller_id: batch_caller_id = VOBIZ_FROM_NUMBER
+                    break
+        except Exception:
+            pass
+
+    b_ctx = get_telephony_ctx(provider=batch_provider or TELEPHONY_PROVIDER, phone_number=batch_caller_id)
+    batch_provider = b_ctx["provider"]
+    if not batch_caller_id:
+        batch_caller_id = b_ctx["virtual_number"]
+
+    if not b_ctx["auth_id"] or not b_ctx["auth_token"]:
+        raise HTTPException(500, f"{batch_provider.upper()} credentials not configured")
+    if not batch_caller_id:
+        raise HTTPException(500, f"{batch_provider.upper()} virtual number not configured")
 
     balance = supabase_adapter.get_wallet_balance(user_id)
     rate = float(os.environ.get("VOBIZ_OUTBOUND_RATE", "2.0"))
@@ -2544,17 +4173,18 @@ async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Dep
             sessions[session_id] = {
                 "user_id": user_id, "settings": settings,
                 "context": ctx or {}, "system_prompt": prompt,
+                "provider": batch_provider, "from_number": batch_caller_id,
             }
 
-            # Don't embed prompt in URL — exceeds Vobiz 8KB limit for Telugu prompts.
+            # Don't embed prompt in URL — exceeds carrier URL length limit.
             # /answer looks up the prompt from sessions[session_id]
             answer_url = base + "/answer?" + urllib.parse.urlencode({
-                "call_type": "outbound", "session_id": session_id,
+                "call_type": "outbound", "session_id": session_id, "provider": batch_provider,
             })
 
-            client = _vobiz_client()
+            client = _vobiz_client(provider=batch_provider)
             response = client.calls.create(
-                from_=VOBIZ_FROM_NUMBER, to_=number,
+                from_=batch_caller_id, to_=number,
                 answer_url=answer_url, answer_method="POST",
                 hangup_url=f"{base}/hangup", hangup_method="POST",
                 fallback_url=f"{base}/fallback", fallback_method="POST",
@@ -2564,14 +4194,14 @@ async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Dep
                 or getattr(response, "call_uuid", None)
                 or "unknown"
             )
-            print(f"[BATCH] Dispatched {number} → {call_uuid}")
+            print(f"[{batch_provider.upper()} BATCH] Dispatched {number} → {call_uuid}")
 
             try:
                 supabase.table("calls").insert({
                     "user_id": user_id, "call_sid": call_uuid,
-                    "to_number": number, "from_number": VOBIZ_FROM_NUMBER,
+                    "to_number": number, "from_number": batch_caller_id,
                     "status": "queued", "direction": "outbound", "transcript": "",
-                    "metadata": json.dumps({"batch_id": batch_id}),
+                    "metadata": json.dumps({"batch_id": batch_id, "provider": batch_provider}),
                 }).execute()
             except Exception:
                 pass

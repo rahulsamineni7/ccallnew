@@ -103,8 +103,18 @@
                 if (event.origin !== window.location.origin) return;
                 if (event.data && event.data.type === 'google-connected') {
                     popup.close();
-                    const { email: userEmail, user_id: userId, id_token: idToken } = event.data;
+                    const { email: userEmail, user_id: userId, token: sessionToken, id_token: idToken } = event.data;
 
+                    // 1. Prefer Zyphra 6-month session token if provided by backend
+                    if (sessionToken) {
+                        localStorage.setItem('supabase_token', sessionToken);
+                        if (userEmail) localStorage.setItem('user_email', userEmail);
+                        if (userId) localStorage.setItem('user_id', userId);
+                        window.location.href = '/agents';
+                        return;
+                    }
+
+                    // 2. Fallback: Supabase signInWithIdToken and upgrade to 6-month session
                     if (idToken) {
                         try {
                             const { data, error } = await _supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
@@ -120,13 +130,21 @@
                                 localStorage.setItem('supabase_token', data.session.access_token);
                                 localStorage.setItem('user_email', data.session.user.email);
                                 localStorage.setItem('user_id', data.session.user.id);
+                                // Upgrade to 6-month token
+                                try {
+                                    const up = await fetch('/api/auth/session', { headers: { 'Authorization': `Bearer ${data.session.access_token}` } });
+                                    if (up.ok) {
+                                        const upData = await up.json();
+                                        if (upData.token) localStorage.setItem('supabase_token', upData.token);
+                                    }
+                                } catch(e) {}
                                 window.location.href = '/agents';
                                 return;
                             }
                         } catch (err) { console.error(err); }
                     }
-                    localStorage.setItem('user_email', userEmail);
-                    localStorage.setItem('user_id', userId);
+                    if (userEmail) localStorage.setItem('user_email', userEmail);
+                    if (userId) localStorage.setItem('user_id', userId);
                     window.location.href = '/agents';
                 }
             });
@@ -134,7 +152,16 @@
 
         window.onload = async function () {
             const token = localStorage.getItem('supabase_token');
-            if (token && token !== 'oauth_success_token') window.location.href = '/agents';
+            if (token && token !== 'oauth_success_token') {
+                try {
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    if (payload.exp && payload.exp * 1000 < Date.now()) {
+                        localStorage.removeItem('supabase_token');
+                        return;
+                    }
+                } catch(e) {}
+                window.location.href = '/agents';
+            }
             else if (token === 'oauth_success_token') localStorage.removeItem('supabase_token');
         };
     </script>

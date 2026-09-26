@@ -67,6 +67,7 @@ async def load_user_automation_data(user_id: str):
         rule = {
             "service": "workflow_engine",
             "id": wf.get("id"),
+            "agent_id": wf.get("agent_id"),
             "steps": wf.get("steps", []),
             "trigger_type": wf.get("trigger_type"),
             "trigger_config": wf.get("trigger_config", {}),
@@ -144,21 +145,56 @@ async def process_call_background(call_id, user_id: str, target_table: str = "ca
         else:
             transcript = "[SYSTEM: Call ended without meaningful conversation. Duration: " + str(duration) + "s]"
         print(f"[AUTO] No transcript — using status message (duration={duration}s)")
-    # --- METADATA EXTRACTION ---
+    # --- METADATA & CALL DETAILS EXTRACTION ---
     call_type = 'inbound'
     call_sid = None
     phone_number = None
+    call_agent_id = call_data.get('agent_id')
     
+    meta = {}
     if call_data.get('metadata'):
-        meta = call_data.get('metadata')
-        if isinstance(meta, str):
+        raw_meta = call_data.get('metadata')
+        if isinstance(raw_meta, str):
             try:
-                meta = json_lib.loads(meta)
-            except: meta = {}
-        if isinstance(meta, dict):
-            call_type = meta.get('call_type', 'inbound')
-            call_sid = meta.get('call_sid')
-            phone_number = meta.get('phone_number')
+                meta = json_lib.loads(raw_meta)
+            except:
+                meta = {}
+        elif isinstance(raw_meta, dict):
+            meta = raw_meta
+            
+    call_type = meta.get('call_type') or call_data.get('direction') or 'inbound'
+    call_sid = meta.get('call_sid') or call_data.get('call_sid')
+    
+    # 1. Resolve phone number from metadata or call record columns
+    phone_number = (
+        meta.get('phone_number') or 
+        meta.get('caller_phone') or 
+        meta.get('from_number') or 
+        meta.get('customer_phone')
+    )
+    if not phone_number:
+        if call_type == 'outbound':
+            phone_number = call_data.get('to_number') or call_data.get('from_number')
+        else:
+            phone_number = call_data.get('from_number') or call_data.get('to_number')
+            
+    if not phone_number:
+        phone_number = call_data.get('caller_phone') or call_data.get('phone_number')
+
+    # 2. Regex fallback if phone is embedded in system prompt or transcript
+    import re
+    if not phone_number and call_data.get('system_prompt'):
+        m = re.search(r'Phone:\s*(\+?\d{10,15})', call_data['system_prompt'])
+        if m:
+            phone_number = m.group(1)
+    if not phone_number and transcript:
+        m = re.search(r'Phone:\s*(\+?\d{10,15})', transcript)
+        if m:
+            phone_number = m.group(1)
+
+    if phone_number:
+        phone_number = str(phone_number).strip().strip("'\"")
+    print(f"[AUTO] Resolved Call Info -> Type: {call_type} | Phone: {phone_number} | Agent: {call_agent_id} | SID: {call_sid}")
             
     # --- OUTBOUND VERIFICATION ---
     if call_type == 'inbound' and call_sid:
@@ -240,8 +276,13 @@ async def process_call_background(call_id, user_id: str, target_table: str = "ca
                     print(f"[AUTO] ⏭️ Skipping workflow '{rule.get('id')}' - Configured for {run_on} but this is {call_type}")
                     continue
 
-                print("[AUTO] Workflow Engine Rule Detected - Executing Workflow Logic")
-                await execute_workflow(transcript, rule, automation_data, phone_number, call_id)
+                # Filter by agent_id to prevent duplicate executions from different agents
+                rule_agent_id = rule.get('agent_id')
+                if rule_agent_id and call_agent_id and str(rule_agent_id).strip() != str(call_agent_id).strip():
+                    print(f"[AUTO] ⏭️ Skipping workflow '{rule.get('id')}' - For agent {rule_agent_id}, but call was on agent {call_agent_id}")
+                    continue
+
+                await execute_workflow(transcript, rule, automation_data, phone_number, call_id, call_data)
                 continue
             else:
                 print(f"[AUTO] Skipping legacy service: {rule['service']}")
@@ -254,8 +295,139 @@ async def process_call_background(call_id, user_id: str, target_table: str = "ca
             traceback.print_exc()
             results.append({"error": str(e), "rule": rule})
     
+    # 4. Post-Call EHR Sync (Patient Registration + Appointment Creation without in-call latency)
+    try:
+        await sync_ehr_patient_and_booking_post_call(transcript, phone_number, user_id)
+    except Exception as e:
+        print(f"[AUTO] EHR post-call sync error: {e}")
+
     print(f"[AUTO] ===== RULE PROCESSING COMPLETE =====")
     print(f"[AUTO] Total results: {len(results)}")
+
+async def sync_ehr_patient_and_booking_post_call(transcript: str, phone_number: str, user_id: str):
+    """
+    Post-call background worker to register patient and record EHR appointment
+    without introducing latency during live call audio streaming.
+    """
+    if not transcript or len(transcript) < 30:
+        return
+    try:
+        from backend.bahmni_openmrs_client import bahmni_client, is_bahmni_enabled
+        if not is_bahmni_enabled():
+            return
+
+        import datetime
+        extraction_prompt = f"""Analyze the conversation transcript between hospital voice receptionist and caller.
+Extract patient and appointment details if an appointment was booked, requested, or confirmed.
+CRITICAL: The patient_name MUST be written in English / Latin characters (e.g. 'Sunil Kumar', 'Rahul Verma' - transliterate any Telugu/Hindi/Devanagari scripts like 'సునీల్' or 'सुनील' to English 'Sunil').
+Return ONLY valid JSON with exact keys:
+{{
+  "booked": true,
+  "patient_name": "Full Name in English (e.g. Sunil)",
+  "doctor_name": "Doctor Name",
+  "date": "YYYY-MM-DD",
+  "time": "HH:MM",
+  "reason": "Consultation",
+  "gender": "U",
+  "age": 30
+}}
+
+TRANSCRIPT:
+{transcript}"""
+
+        try:
+            resp = await client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[{"role": "user", "content": extraction_prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.0
+            )
+        except Exception:
+            resp = await client.chat.completions.create(
+                model="openai/gpt-oss-120b",
+                messages=[{"role": "user", "content": extraction_prompt}],
+                response_format={"type": "json_object"},
+                temperature=0.0
+            )
+        data = json_lib.loads(resp.choices[0].message.content)
+        if data.get("booked") and data.get("patient_name"):
+            p_name = data.get("patient_name")
+            p_phone = phone_number or "9999999999"
+            p_gender = data.get("gender", "U")
+            p_age = data.get("age", 30)
+            doc_name = data.get("doctor_name", "Dr. Srinivas Kishore")
+            appt_date = data.get("date") or datetime.date.today().isoformat()
+            appt_time = data.get("time") or "10:00"
+            reason = data.get("reason") or "Consultation"
+
+            # Check if patient already registered
+            existing_pat = await asyncio.to_thread(bahmni_client.lookup_patient, p_phone)
+            if not existing_pat and p_name:
+                existing_pat = await asyncio.to_thread(bahmni_client.lookup_patient, p_name)
+
+            if existing_pat and existing_pat.get("identifier"):
+                uhid = existing_pat.get("identifier")
+                print(f"[AUTO-EHR] Found existing returning patient in Bahmni EHR: {existing_pat.get('name')} (UHID: {uhid})")
+            else:
+                print(f"[AUTO-EHR] Registering new patient in Bahmni EHR: {p_name} ({p_phone})")
+                reg_res = await asyncio.to_thread(bahmni_client.register_patient, p_name, p_phone, p_gender, p_age)
+                uhid = reg_res.get("identifier", "")
+                print(f"[AUTO-EHR] [SUCCESS] Patient registered with UHID: {uhid}")
+
+            # Bi-directional patch to Google Calendar event
+            gcal_ev_id = ""
+            try:
+                from backend.supabase_client import supabase_adapter
+                from google_calendar_integration import gcal_client
+                u_id = user_id or "655b1b48-66b6-4455-9a92-3fcac8c377eb"
+                gtokens = supabase_adapter.get_google_tokens(u_id)
+                if gtokens:
+                    g_tok = await get_google_access_token(gtokens)
+                    if g_tok:
+                        t_min = f"{appt_date}T00:00:00+05:30"
+                        t_max = f"{appt_date}T23:59:59+05:30"
+                        events = await gcal_client.list_events(g_tok, t_min, t_max)
+                        for ev in events:
+                            ev_desc = ev.get("description", "")
+                            ev_priv = (ev.get("extendedProperties") or {}).get("private", {})
+                            if p_phone in ev_desc or p_phone in str(ev_priv) or p_name.lower() in ev.get("summary", "").lower():
+                                gcal_ev_id = ev.get("id", "")
+                                new_desc = (
+                                    f"🏥 AIG Hospitals - ENT Department Booking\n"
+                                    f"----------------------------------------\n"
+                                    f"Patient Name: {p_name}\n"
+                                    f"Hospital UHID: {uhid}\n"
+                                    f"Contact Number: {p_phone}\n"
+                                    f"Doctor: {doc_name}\n"
+                                    f"Symptoms / Reason: {reason}\n"
+                                    f"Status: Linked to Bahmni EHR\n"
+                                    f"Booked via: Zyphra Voice AI\n"
+                                )
+                                ev_priv["uhid"] = uhid
+                                ev_priv["ehr_status"] = "linked"
+                                ev_priv["reason"] = reason
+                                await gcal_client.patch_event(g_tok, gcal_ev_id, description=new_desc, extended_private=ev_priv)
+                                print(f"[AUTO-EHR] [SUCCESS] Patched GCal event {gcal_ev_id} with UHID: {uhid}")
+                                break
+            except Exception as _g_err:
+                print(f"[AUTO-EHR] GCal event patch warning: {_g_err}")
+
+            if uhid:
+                print(f"[AUTO-EHR] Booking appointment in Bahmni EHR for {uhid} with {doc_name} on {appt_date} at {appt_time} (Symptoms: {reason})")
+                appt_res = await asyncio.to_thread(
+                    bahmni_client.book_appointment,
+                    patient_query=uhid,
+                    doctor_name=doc_name,
+                    date_str=appt_date,
+                    time_str=appt_time,
+                    reason=reason,
+                    service_type="ENT OPD Consultation",
+                    phone=p_phone,
+                    gcal_event_id=gcal_ev_id
+                )
+                print(f"[AUTO-EHR] [SUCCESS] EHR Booking result: {appt_res}")
+    except Exception as e:
+        print(f"[AUTO-EHR] Error during post-call EHR sync: {e}")
 
 def evaluate_single_condition(actual_val, operator, target_val):
     """Evaluates a single condition against a value, supporting multiple types."""
@@ -421,7 +593,7 @@ Return ONLY valid JSON with this structure:
         # Fail safe
         return {"action": "append", "reasoning": "Error fallback"}
 
-async def execute_workflow(transcript: str, rule: dict, automation_data: dict, phone_number: str = None, call_id: int = None):
+async def execute_workflow(transcript: str, rule: dict, automation_data: dict, phone_number: str = None, call_id: int = None, call_data: dict = None):
     """
     Execute a multi-step workflow defined in the 'workflow_engine' rule.
     """
@@ -485,7 +657,6 @@ async def execute_workflow(transcript: str, rule: dict, automation_data: dict, p
                     # Check if user explicitly set write_mode (skip LLM decision)
                     user_write_mode = step.get("write_mode", "")
                     user_update_column = step.get("update_column", "")
-
                     if user_write_mode == "append":
                         print(f"[WORKFLOW] User-configured: APPEND mode")
                         update_mode = "append"
@@ -609,56 +780,77 @@ async def execute_workflow(transcript: str, rule: dict, automation_data: dict, p
                         else:
                             print(f"[WORKFLOW] ⚠️ Warning: Requested update_columns {update_columns} not found in sheet. Using all headers.")
 
-                    if mapping_mode == "auto":
-                        print(f"[WORKFLOW] Mode: Auto-Mapping. Fetching headers from {current_tab}...")
-                        # Headers already fetched, just use target_headers
+                    # Sanitize transcript to prevent system prompt injections from polluting extracted data
+                    clean_lines = []
+                    for line in (transcript or "").split('\n'):
+                        l_s = line.strip()
+                        if l_s.startswith("system:") or l_s.startswith("CRITICAL:") or "[caller interrupted here]" in l_s:
+                            cleaned_line = l_s.replace("[caller interrupted here]", "").strip()
+                            if cleaned_line.startswith("system:"):
+                                continue
+                            if cleaned_line:
+                                clean_lines.append(cleaned_line)
+                        else:
+                            clean_lines.append(line)
+                    clean_transcript = "\n".join(clean_lines).strip()
+                    if not clean_transcript:
+                        clean_transcript = transcript or ""
+
+                    extracted_data = {}
+                    if mapping_mode == "auto" or column_mapping:
+                        print(f"[WORKFLOW] Mode: Extraction for {len(target_headers)} columns from {current_tab}...")
                         
-                        if target_headers:
-                            prompt = f"TRANSCRIPT:\n{transcript}\n"
-                            prompt += existing_data_context
-                            prompt += execution_logic_context
-                            # Inject workflow instruction so LLM knows HOW to extract
-                            if smart_instruction:
-                                prompt += f"\nWORKFLOW INSTRUCTION (FOLLOW THIS):\n{smart_instruction}\n"
-                            sys_prompt = automation_data.get('system_prompt', '')
-                            if sys_prompt:
-                                prompt += f"\nAGENT SYSTEM PROMPT (for context):\n{sys_prompt[:500]}\n"
-                            prompt += "\nAVAILABLE COLUMNS IN SHEET:\n"
-                            for h in target_headers:
+                        prompt = f"TRANSCRIPT:\n{clean_transcript}\n"
+                        if phone_number and str(phone_number).strip().lower() not in ("none", "unknown", "null", ""):
+                            prompt += f"\nCALLER PHONE NUMBER: {phone_number}\n"
+                        if existing_data_context:
+                            prompt += existing_data_context + "\n"
+                        if execution_logic_context:
+                            prompt += execution_logic_context + "\n"
+                        if smart_instruction:
+                            prompt += f"\nWORKFLOW INSTRUCTION:\n{smart_instruction}\n"
+                        
+                        sys_prompt = automation_data.get('system_prompt', '')
+                        if sys_prompt:
+                            prompt += f"\nAGENT CONTEXT:\n{sys_prompt[:300]}\n"
+                        
+                        prompt += "\nCOLUMNS TO EXTRACT:\n"
+                        for h in target_headers:
+                            desc = column_mapping.get(h) or column_mapping.get(h.lower()) or ""
+                            if desc:
+                                prompt += f"- {h}: {desc}\n"
+                            else:
                                 prompt += f"- {h}\n"
-                            prompt += "\nReturn ONLY valid JSON. Key=Column Name, Value=Extracted Data."
-                            prompt += "\nCRITICAL: ONLY extract columns that are EXPLICITLY mentioned in the WORKFLOW INSTRUCTION above. If a column is NOT mentioned in the instruction, do NOT include it in your JSON output — leave it out entirely."
-                            prompt += "\nFor columns mentioned in the instruction: extract the data as described. If the transcript doesn't contain that info, set value to null."
-                            if update_mode == "update":
-                                prompt += "\nUPDATE MODE: This is updating an existing row. Only return columns with NEW data from this call. Never overwrite with guesses."
-                            
-                            print(f"[DEBUG] Full LLM Prompt Context (Auto-Mapping):\n{prompt}\n")
-                            completion = await client.chat.completions.create(extra_body={"reasoning_format": "hidden", "reasoning_effort": "low"}, 
-                                messages=[
-                                    {"role": "system", "content": "You are a data extraction assistant. Output ONLY JSON."},
-                                    {"role": "user", "content": prompt}
-                                ],
-                                model="openai/gpt-oss-120b", reasoning_effort="low",
-                                temperature=0.1,
-                                response_format={"type": "json_object"}
-                            )
-                            raw_json = completion.choices[0].message.content
-                            print(f"[DEBUG] Raw extraction JSON: {raw_json}")
-                            extracted_data = json_lib.loads(raw_json)
-                    elif column_mapping:
-                        prompt = f"TRANSCRIPT:\n{transcript}\n"
-                        prompt += existing_data_context
-                        prompt += execution_logic_context
-                        prompt += "\nEXTRACT COLUMNS:\n"
-                        for col, instr in column_mapping.items():
-                            prompt += f"- {col}: {instr}\n"
-                        prompt += "\nReturn ONLY valid JSON. Key=Column Name, Value=Extracted Data."
-                        prompt += "\nNOTE: Be aware of the existing data and conditions. Ensure updates are consistent with the conversation."
                         
-                        print(f"[DEBUG] Full LLM Prompt Context (Column Mapping):\n{prompt}\n")
-                        completion = await client.chat.completions.create(extra_body={"reasoning_format": "hidden", "reasoning_effort": "low"}, 
+                        clean_p_str = phone_number or "provided caller ID"
+                        prompt += f"""
+CRITICAL EXTRACTION RULES:
+1. Return ONLY valid JSON where Key = Column Name, Value = Extracted Data.
+2. For any Phone / Mobile column:
+   - Use the CALLER PHONE NUMBER ({clean_p_str}) unless the caller explicitly gave a different contact number in the conversation.
+   - NEVER return null, empty, or "None" for Phone if Caller Phone Number is available.
+3. For any Reason / Symptoms / Purpose column:
+   - Extract the specific symptoms, medical concern, or requested service (e.g. 'Stomach pain', 'Pregnancy checkup', 'Gynaecology consultation', 'Ear checkup').
+   - If the caller wanted to consult, book, or enquire with the doctor but didn't specify symptoms, extract 'Gynaecology Consultation' or 'Consultation'.
+   - If the caller asked general questions (e.g. hospital open timings, address, facilities), extract 'General Enquiry'.
+   - NEVER extract system artifacts, instructions, or words like 'interruption', 'interrupted', or 'check availability'.
+   - NEVER output null or "None" for Reason.
+4. For Name:
+   - Extract the patient or caller full spoken name if stated.
+   - If the caller did NOT state their name, return empty string "". NEVER output "None" or "null".
+5. For Date & Time:
+   - NEVER extract future appointment booking dates or times. Date and Time columns must ONLY reflect when the call itself took place.
+   - Return empty string "" for Date and Time (they are automatically populated with the exact call timestamp).
+6. DO NOT output the literal string "None" or "null" for any field. If unknown, use empty string "".
+"""
+                        if update_mode == "update":
+                            prompt += "\nUPDATE MODE: Only return columns with NEW data from this call. Never overwrite with guesses.\n"
+                        
+                        print(f"[DEBUG] Full LLM Prompt Context:\n{prompt}\n")
+                        completion = await client.chat.completions.create(
+                            extra_body={"reasoning_format": "hidden", "reasoning_effort": "low"}, 
                             messages=[
-                                {"role": "system", "content": "You are a data extraction assistant. Output ONLY JSON."},
+                                {"role": "system", "content": "You are a precise data extraction assistant for a medical clinic. Output ONLY JSON."},
                                 {"role": "user", "content": prompt}
                             ],
                             model="openai/gpt-oss-120b", reasoning_effort="low",
@@ -667,11 +859,61 @@ async def execute_workflow(transcript: str, rule: dict, automation_data: dict, p
                         )
                         raw_json = completion.choices[0].message.content
                         print(f"[DEBUG] Raw extraction JSON: {raw_json}")
-                        extracted_data = json_lib.loads(raw_json)
+                        try:
+                            extracted_data = json_lib.loads(raw_json)
+                        except Exception as _je:
+                            print(f"[WORKFLOW] JSON decode error: {_je}")
+                            extracted_data = {}
+
+                    # --- POST-EXTRACTION NORMALIZATION ---
+                    # 1. Clean any None/null/"None"
+                    for k in list(extracted_data.keys()):
+                        v = extracted_data[k]
+                        if v is None or str(v).strip().lower() in ("none", "null", "not_found", "n/a", "undefined", "unknown"):
+                            extracted_data[k] = ""
+
+                    # 2. Enforce proper Phone Number
+                    clean_phone_val = str(phone_number).strip().strip("'\"") if phone_number else ""
+                    if clean_phone_val and clean_phone_val.lower() not in ("none", "unknown", "null", ""):
+                        for h in target_headers:
+                            if any(term in h.lower() for term in ["phone", "mobile", "contact", "cell", "number"]):
+                                if not extracted_data.get(h):
+                                    extracted_data[h] = clean_phone_val
+
+                    # 3. Clean Reason of system prompt artifacts
+                    sys_prompt_full = (automation_data.get('system_prompt', '') or '').lower()
+                    default_reason = "Gynaecology Consultation" if ("gynaecol" in sys_prompt_full or "konduru" in sys_prompt_full) else "Consultation"
                     
-                    # Filter out null/None values in update mode — don't overwrite existing data
+                    for h in target_headers:
+                        if any(term in h.lower() for term in ["reason", "symptom", "purpose", "query"]):
+                            val = str(extracted_data.get(h, "")).strip()
+                            if not val or val.lower() in ("dr", "e the interruption", "interruption", "interrupted", "none", "null"):
+                                extracted_data[h] = default_reason
+
+                    # 4. ALWAYS timestamp Date and Time with the call's actual date & time (IST)
+                    import datetime
+                    call_dt_ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+                    if call_data and isinstance(call_data, dict) and call_data.get('created_at'):
+                        try:
+                            import dateutil.parser
+                            c_dt = dateutil.parser.isoparse(call_data['created_at'])
+                            call_dt_ist = c_dt.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+                        except Exception:
+                            pass
+                    
+                    call_date_str = call_dt_ist.strftime("%Y-%m-%d")
+                    call_time_str = call_dt_ist.strftime("%I:%M %p").lstrip("0")
+                    
+                    for h in target_headers:
+                        h_lower = h.lower()
+                        if any(term in h_lower for term in ["date", "day"]):
+                            extracted_data[h] = call_date_str
+                        elif any(term in h_lower for term in ["time", "timing", "hour"]):
+                            extracted_data[h] = call_time_str
+
+                    # Filter out empty values in update mode — don't overwrite existing row data
                     if update_mode == "update" and extracted_data:
-                        extracted_data = {k: v for k, v in extracted_data.items() if v is not None and v != "null" and v != "N/A" and v != "Not specified" and v != "None" and v != ""}
+                        extracted_data = {k: v for k, v in extracted_data.items() if v and str(v).strip() != ""}
                     print(f"[DEBUG] Final Extracted Data: {extracted_data}")
 
                     # --- EXECUTION GUARDS ---
@@ -758,15 +1000,18 @@ async def execute_workflow(transcript: str, rule: dict, automation_data: dict, p
         }
     }
     
-    # ─── AUTO-SEND WHATSAPP ON CONFIRMED BOOKING ───
-    try:
-        if transcript and "Booking SUCCESSFUL!" in transcript:
-            print(f"[AUTO-WA] Confirmed booking found. Sending WhatsApp notification...")
-            # We run it as background task so it doesn't delay completion of call analysis
-            asyncio.create_task(send_whatsapp_booking_notification(transcript, phone_number))
-    except Exception as wa_err:
-        print(f"[AUTO-WA] Failed to dispatch WhatsApp: {wa_err}")
-            
+    # ─── WhatsApp confirmation: NOT sent from here ────────────────────────────────
+    # This used to fire a SECOND confirmation for every booking. The booking tool itself
+    # already sends one at the moment the calendar insert succeeds (agent_groq.py, inside
+    # `if result.get("id")`) using the REAL tool arguments. This copy ran later, in the
+    # post-call analysis, and had to reconstruct the patient name / doctor / date / time by
+    # asking an LLM to re-read the transcript — so the patient received two messages, the
+    # second one with whatever the extraction guessed (its fallbacks were literally
+    # "Patient", "Doctor", "Scheduled Date").
+    #
+    # Send at the point where the facts are known and the write succeeded, once. See
+    # backend/whatsapp_client.py; dedupe there is keyed on the calendar event id.
+
     # Mark analysis complete
     try:
         # NOTE: no local `import asyncio` here. `asyncio` is already imported at module
@@ -1207,6 +1452,14 @@ async def _get_return_data(client, sheet_id, access_token, tab_name, row_idx, re
     row_data = resp_row.json().get("values", [[]])[0]
     return row_idx, row_data
 
+def _clean_sheet_val(v):
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if s.lower() in ("none", "null", "not_found", "n/a", "undefined", "unknown"):
+        return ""
+    return s
+
 async def update_google_sheet_row(sheet_id: str, row_index: int, data: dict, access_token: str, phone_number: str = None, tab_name: str = None):
     """Updates an existing row, aligning keys to headers and merging with existing data."""
     import httpx
@@ -1227,21 +1480,29 @@ async def update_google_sheet_row(sheet_id: str, row_index: int, data: dict, acc
     
     # 2. Align & Merge
     merged_row = []
+    clean_phone = str(phone_number).strip().strip("'\"") if phone_number else ""
+    if clean_phone.lower() in ("none", "null", "unknown", "undefined"):
+        clean_phone = ""
+
     for i, h in enumerate(headers):
-        key = h.lower()
+        key = h.strip().lower()
         new_val = None
         for k, v in data.items():
-            if k.lower() == key:
-                new_val = v
+            if k.strip().lower() == key:
+                cleaned = _clean_sheet_val(v)
+                if cleaned:
+                    new_val = cleaned
                 break
         
-        current_val = existing_row[i] if i < len(existing_row) else ""
-        if new_val is not None and str(new_val).strip() != "":
-            merged_row.append(str(new_val))
-        elif not str(current_val).strip() and phone_number and any(term in key for term in ["phone", "mobile"]):
-            merged_row.append(phone_number)
+        current_val = _clean_sheet_val(existing_row[i]) if i < len(existing_row) else ""
+        is_phone_col = any(term in key for term in ["phone", "mobile", "contact", "cell", "number"])
+        
+        if new_val:
+            merged_row.append(new_val)
+        elif is_phone_col and not current_val and clean_phone:
+            merged_row.append(clean_phone)
         else:
-            merged_row.append(str(current_val))
+            merged_row.append(current_val)
 
     # 3. Write back
     url_write = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{range_notation}?valueInputOption=USER_ENTERED"
@@ -1254,22 +1515,51 @@ async def write_to_google_sheets(sheet_id: str, data: dict, access_token: str, p
     headers = await fetch_google_sheets_headers(sheet_id, access_token, tab_name=tab_name)
     if not headers: return
     
+    clean_phone = str(phone_number).strip().strip("'\"") if phone_number else ""
+    if clean_phone.lower() in ("none", "null", "unknown", "undefined"):
+        clean_phone = ""
+
     row_values = [""] * len(headers)
     for i, h in enumerate(headers):
-        key = h.lower()
-        found = False
+        key = h.strip().lower()
+        val = ""
         for k, v in data.items():
-            if k.lower() == key:
-                row_values[i] = str(v)
-                found = True
+            if k.strip().lower() == key:
+                val = _clean_sheet_val(v)
                 break
-        if not found and any(term in key for term in ["phone", "mobile"]) and phone_number:
-            row_values[i] = phone_number
+        
+        # If this is a phone/mobile column and val is empty, fallback to phone_number
+        is_phone_col = any(term in key for term in ["phone", "mobile", "contact", "cell", "number"])
+        if is_phone_col and not val and clean_phone:
+            val = clean_phone
+
+        # If this is a name column and val is empty, check alternate keys
+        is_name_col = any(term in key for term in ["name", "patient", "caller", "customer"])
+        if is_name_col and not val:
+            for alt_k in ["patient_name", "customer_name", "caller_name", "full_name"]:
+                alt_val = _clean_sheet_val(data.get(alt_k))
+                if alt_val:
+                    val = alt_val
+                    break
+
+        # If this is a reason column, filter system artifacts
+        is_reason_col = any(term in key for term in ["reason", "symptom", "purpose", "query", "complaint"])
+        if is_reason_col:
+            if not val or val.lower() in ("dr", "e the interruption", "interruption", "interrupted", "none", "null"):
+                for alt_k in ["reason", "symptoms", "purpose", "query", "details"]:
+                    alt_val = _clean_sheet_val(data.get(alt_k))
+                    if alt_val and alt_val.lower() not in ("dr", "e the interruption", "interruption", "interrupted"):
+                        val = alt_val
+                        break
+                if not val or val.lower() in ("dr", "e the interruption", "interruption", "interrupted"):
+                    val = "Consultation"
+
+        row_values[i] = _clean_sheet_val(val)
 
     range_notation = f"'{tab_name}'!A1:CV1" if tab_name else "A1:CV1"
     url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{range_notation}:append?valueInputOption=USER_ENTERED"
     
-    print(f"[SHEETS] Appending to {sheet_id} [{range_notation}]...")
+    print(f"[SHEETS] Appending to {sheet_id} [{range_notation}]: {row_values}")
     async with httpx.AsyncClient() as client:
         resp = await client.post(url, json={"values": [row_values]}, headers={"Authorization": f"Bearer {access_token}"})
         print(f"[SHEETS] Append Response: {resp.status_code} - {resp.text}")
@@ -1486,99 +1776,14 @@ async def send_automation_email(email_content: dict, rule: dict, automation_data
     }
 
 async def send_whatsapp_booking_notification(transcript: str, phone_number: str):
-    import os
-    import re
-    import json as json_lib
-    import httpx
-    
-    access_token = os.environ.get("META_WA_ACCESS_TOKEN")
-    phone_id = os.environ.get("META_WA_PHONE_NUMBER_ID")
-    
-    if not access_token or not phone_id:
-        print("[AUTO-WA] Skipping: META_WA_ACCESS_TOKEN or META_WA_PHONE_NUMBER_ID not configured in environment.")
-        return
-        
-    if not phone_number or phone_number == "Unknown":
-        print("[AUTO-WA] Skipping: No recipient phone number found.")
-        return
-        
-    recipient = re.sub(r'\D', '', phone_number)
-    if len(recipient) == 10:
-        recipient = f"91{recipient}"
-        
-    print(f"[AUTO-WA] Dispatching WhatsApp notification to: {recipient}")
-    
-    prompt = f"""TRANSCRIPT:
-{transcript}
+    """DEPRECATED — no longer sends. Kept so any external caller does not crash.
 
-Extract the following details from the confirmed doctor appointment booking in the transcript:
-- patient_name
-- doctor_name
-- appointment_date
-- appointment_time
-
-Return ONLY valid JSON. Key=field name, Value=extracted text. If not found, use a reasonable default.
-JSON:"""
-
-    try:
-        completion = await client.chat.completions.create(extra_body={"reasoning_format": "hidden", "reasoning_effort": "low"}, 
-            messages=[
-                {"role": "system", "content": "You are a data extraction assistant. Output ONLY JSON."},
-                {"role": "user", "content": prompt}
-            ],
-            model="openai/gpt-oss-120b", reasoning_effort="low",
-            temperature=0.1,
-            response_format={"type": "json_object"}
-        )
-        extracted = json_lib.loads(completion.choices[0].message.content)
-        print(f"[AUTO-WA] Extracted details for WhatsApp: {extracted}")
-    except Exception as e:
-        print(f"[AUTO-WA] LLM extraction error: {e}. Using defaults.")
-        extracted = {}
-        
-    patient_name = extracted.get("patient_name") or "Patient"
-    doctor_name = extracted.get("doctor_name") or "Doctor"
-    app_date = extracted.get("appointment_date") or "Scheduled Date"
-    app_time = extracted.get("appointment_time") or "Scheduled Time"
-    
-    template_name = os.environ.get("META_WA_TEMPLATE_NAME", "hello_world")
-    
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": recipient,
-        "type": "template",
-        "template": {
-            "name": template_name,
-            "language": {
-                "code": "en_US"
-            },
-            "components": [
-                {
-                    "type": "body",
-                    "parameters": [
-                        {"type": "text", "text": patient_name},
-                        {"type": "text", "text": doctor_name},
-                        {"type": "text", "text": app_date},
-                        {"type": "text", "text": app_time}
-                    ]
-                }
-            ]
-        }
-    }
-    
-    if template_name == "hello_world":
-        payload["template"]["components"] = []
-        
-    url = f"https://graph.facebook.com/v20.0/{phone_id}/messages"
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json"
-    }
-    
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as h_client:
-            resp = await h_client.post(url, headers=headers, json=payload)
-            print(f"[AUTO-WA] Meta response status: {resp.status_code}")
-            print(f"[AUTO-WA] Meta response json: {resp.text}")
-    except Exception as api_err:
-        print(f"[AUTO-WA] HTTP client exception: {api_err}")
+    This was the SECOND confirmation for every booking: it ran in post-call analysis and
+    asked an LLM to re-extract patient/doctor/date/time from the transcript, so patients got
+    a duplicate message built from guesses (fallbacks: "Patient", "Doctor", "Scheduled Date").
+    The booking tool now sends exactly one confirmation from the real tool arguments at the
+    moment the calendar insert succeeds. See backend/whatsapp_client.py.
+    """
+    print("[WA] send_whatsapp_booking_notification() is deprecated and did nothing — "
+          "the booking tool already sent the confirmation (see backend/whatsapp_client.py)")
+    return None

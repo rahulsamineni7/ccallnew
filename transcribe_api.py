@@ -43,7 +43,7 @@ async def _clean_text(client: AsyncGroq, raw_text: str) -> str:
         return raw_text.strip()
     try:
         resp = await client.chat.completions.create(extra_body={"reasoning_format": "hidden", "reasoning_effort": "low"}, 
-            model="llama-3.1-8b-instant",
+            model="llama-3.3-70b-versatile",
             messages=[{
                 "role": "user",
                 "content": (
@@ -108,7 +108,7 @@ async def transcribe_ws(websocket: WebSocket):
         client = SarvamAI(api_subscription_key=SARVAM_KEY)
         sarvam_ctx = client.speech_to_text_streaming.connect(
             language_code="unknown",
-            model="saaras:v3",
+            model=os.environ.get("SARVAM_STT_MODEL", "saaras:v4"),
             mode="transcribe",
             sample_rate="16000",
             input_audio_codec="pcm_s16le",

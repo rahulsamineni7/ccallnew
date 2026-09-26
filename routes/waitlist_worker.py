@@ -308,7 +308,7 @@ async def _offer_one(entry: dict) -> None:
             user_settings=settings,
             automation_rules=settings.get("_rules", []),
             user_token=user_token,
-            output_sample_rate=24000,
+            output_sample_rate=8000,
             agent_metadata=agent_data.get("metadata"),
         )
         pre_agent.update_system_prompt(merged_prompt)
@@ -318,16 +318,32 @@ async def _offer_one(entry: dict) -> None:
         supabase_adapter.update_waitlist_entry(entry_id, {"status": "active", "last_error": f"prebuild: {e}"})
         return
 
-    # Pre-generate the greeting audio so the callback opens with real bytes and NEVER
-    # hits a cold Cartesia WS mid-call (the silent-call bug). Shared retried helper.
-    from agent_groq import pregenerate_greeting_audio
-    pre_audio = await pregenerate_greeting_audio(pre_agent, greeting)
-    if greeting and not pre_audio:
-        # All TTS providers failed — do NOT place a silent offer call; leave the entry
-        # active so a later poll retries when TTS is healthy again.
-        print(f"[WAITLIST] CRITICAL: pre_audio EMPTY entry={entry_id} — all TTS failed; bouncing to active, will retry")
-        supabase_adapter.update_waitlist_entry(entry_id, {"status": "active", "last_error": "tts_pregen_empty"})
-        return
+    # Pre-generate the greeting audio — OFF by default (see instant_greeting_enabled()).
+    # When on, the callback opens with real bytes instead of a cold Cartesia WS.
+    from agent_groq import pregenerate_greeting_audio, instant_greeting_enabled
+    pre_audio = b""
+    if instant_greeting_enabled():
+        pre_audio = await pregenerate_greeting_audio(pre_agent, greeting)
+        if greeting and not pre_audio:
+            # DO NOT bounce the entry. This used to return without dialing, so a transient
+            # TTS failure meant the waitlist offer was never made and the slot went unfilled.
+            # The WS greeting loop synthesises live and retries 3x — dial and let it.
+            print(f"[WAITLIST] pre_audio EMPTY entry={entry_id} — TTS pre-gen failed; "
+                  f"dialing anyway, greeting will be synthesised live")
+    else:
+        print(f"[WAITLIST] INSTANT_GREETING off — skipping pre-gen entry={entry_id}; "
+              f"greeting will be spoken live")
+
+    carrier_ctx = vsr.get_telephony_ctx()
+    try:
+        if agent_id:
+            mappings = supabase_adapter.get_agent_phone_mappings(agent_id)
+            if mappings and mappings[0].get("phone_number"):
+                carrier_ctx = vsr.get_telephony_ctx(phone_number=mappings[0].get("phone_number"))
+    except Exception as _e:
+        print(f"[WAITLIST] Failed to resolve carrier for agent {agent_id}: {_e}")
+    provider = carrier_ctx["provider"]
+    from_number = carrier_ctx["virtual_number"]
 
     sessions = vsr._get_sessions()
     sessions[session_id] = {
@@ -350,23 +366,25 @@ async def _offer_one(entry: dict) -> None:
         "pre_audio": pre_audio,
         "waitlist_entry_id": entry_id,
         "call_kind": "waitlist_offer",
+        "provider": provider,
     }
 
     base = os.environ.get("PUBLIC_BASE_URL", "https://zyphralabs.in").rstrip("/")
     answer_url = base + "/answer?" + urllib.parse.urlencode({
         "call_type": "outbound",
         "session_id": session_id,
+        "provider": provider,
     })
     hangup_url = f"{base}/hangup"
     fallback_url = f"{base}/fallback"
 
     try:
-        client = vsr._vobiz_client()
+        client = vsr._vobiz_client(provider=provider)
         if not client:
-            raise RuntimeError("Vobiz SDK not installed")
+            raise RuntimeError(f"Telephony client for {provider} not available")
         resp = await asyncio.to_thread(
             client.calls.create,
-            from_=vsr.VOBIZ_FROM_NUMBER, to_=phone,
+            from_=from_number, to_=phone,
             answer_url=answer_url, answer_method="POST",
             hangup_url=hangup_url, hangup_method="POST",
             fallback_url=fallback_url, fallback_method="POST",

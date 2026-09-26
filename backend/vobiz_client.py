@@ -19,20 +19,36 @@ if not logger.handlers:
 
 class VobizClient:
     def __init__(self):
-        self.auth_id = os.environ.get('VOBIZ_AUTH_ID')
-        self.auth_token = os.environ.get('VOBIZ_AUTH_TOKEN')
+        self.plivo_auth_id = os.environ.get("PLIVO_AUTH_ID", "REDACTED_PLIVO_AUTH_ID")
+        self.plivo_auth_token = os.environ.get("PLIVO_AUTH_TOKEN", "REDACTED_PLIVO_AUTH_TOKEN")
+        self.vobiz_auth_id = os.environ.get('VOBIZ_AUTH_ID', "REDACTED_VOBIZ_AUTH_ID")
+        self.vobiz_auth_token = os.environ.get('VOBIZ_AUTH_TOKEN', "REDACTED_VOBIZ_AUTH_TOKEN")
         self.base_url = "https://api.vobiz.ai/api/v1/account"
         self.max_retries = 3
         
-    def get_current_balance(self, currency: str = "INR") -> Optional[float]:
-        if not self.auth_id or not self.auth_token:
-            logger.error("Missing credentials. Cannot fetch Vobiz balance.")
+    def get_current_balance(self, currency: str = "INR", provider: Optional[str] = None) -> Optional[float]:
+        if not provider:
+            provider = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
+
+        if provider == "plivo":
+            try:
+                import plivo
+                client = plivo.RestClient(auth_id=self.plivo_auth_id, auth_token=self.plivo_auth_token)
+                acc = client.account.get()
+                if hasattr(acc, 'cash_credits') and acc.cash_credits is not None:
+                    return float(acc.cash_credits)
+            except Exception as e:
+                logger.error(f"Failed to fetch Plivo balance: {e}")
+                return None
+
+        if not self.vobiz_auth_id or not self.vobiz_auth_token:
+            logger.error("Missing Vobiz credentials. Cannot fetch Vobiz balance.")
             return None
             
-        url = f"{self.base_url}/{self.auth_id}/balance/{currency}"
+        url = f"{self.base_url}/{self.vobiz_auth_id}/balance/{currency}"
         headers = {
-            'X-Auth-ID': self.auth_id, 
-            'X-Auth-Token': self.auth_token, 
+            'X-Auth-ID': self.vobiz_auth_id, 
+            'X-Auth-Token': self.vobiz_auth_token, 
             'Accept': 'application/json'
         }
         
