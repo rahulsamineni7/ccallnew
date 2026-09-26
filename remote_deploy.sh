@@ -18,6 +18,7 @@ echo "Copying files from /tmp to /opt/zyphra..."
 [ -f /tmp/agents.html ] && cp -f /tmp/agents.html /opt/zyphra/templates/agents.html
 [ -f /tmp/scheduled_calls_api.py ] && cp -f /tmp/scheduled_calls_api.py /opt/zyphra/routes/scheduled_calls_api.py
 [ -f /tmp/whatsapp_client.py ] && cp -f /tmp/whatsapp_client.py /opt/zyphra/backend/whatsapp_client.py
+[ -f /tmp/doctor_timings_store.py ] && cp -f /tmp/doctor_timings_store.py /opt/zyphra/backend/doctor_timings_store.py
 [ -f /tmp/sarvam_tts.py ] && cp -f /tmp/sarvam_tts.py /opt/zyphra/sarvam_tts.py
 [ -f /tmp/dr_konduru_prompt.md ] && cp -f /tmp/dr_konduru_prompt.md /opt/zyphra/dr_konduru_prompt.md
 [ -f /tmp/update_konduru_prompt.py ] && cp -f /tmp/update_konduru_prompt.py /opt/zyphra/update_konduru_prompt.py
@@ -46,6 +47,7 @@ $PY_BIN -m py_compile /opt/zyphra/sarvam_pipeline.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_tts.py
 $PY_BIN -m py_compile /opt/zyphra/routes/sarvam_api.py
 $PY_BIN -m py_compile /opt/zyphra/backend/whatsapp_client.py
+$PY_BIN -m py_compile /opt/zyphra/backend/doctor_timings_store.py
 $PY_BIN -m py_compile /opt/zyphra/server.py
 echo "All python files compiled successfully on EC2!"
 

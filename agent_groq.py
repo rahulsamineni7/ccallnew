@@ -3138,8 +3138,46 @@ class GroqAgent:
         weekday = now_ist.weekday()  # 0=Monday, 6=Sunday
         is_sunday = (weekday == 6)
         today_date = now_ist.date()
-        is_today_special = False
-        is_open_now = (10 <= now_ist.hour < 18) and not is_sunday
+        # Resolve dynamic OPD timings
+        try:
+            from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
+            doc_info = _get_timings_cached()
+        except Exception:
+            doc_info = {}
+
+        opd_label = (
+            (hasattr(self, "config") and self.config.get("opd_hours_label"))
+            or (hasattr(self, "agent_metadata") and (self.agent_metadata or {}).get("opd_hours_label"))
+            or (hasattr(self, "user_settings") and (self.user_settings or {}).get("opd_hours_label"))
+            or doc_info.get("label")
+            or "10:00 AM - 6:00 PM"
+        )
+        opd_start_hour = int((hasattr(self, "config") and self.config.get("opd_start_hour")) or (self.agent_metadata or {}).get("opd_start_hour") or doc_info.get("start_h") or 10)
+        opd_start_min = int((hasattr(self, "config") and self.config.get("opd_start_min")) or (self.agent_metadata or {}).get("opd_start_min") or doc_info.get("start_m") or 0)
+        opd_end_hour = int((hasattr(self, "config") and self.config.get("opd_end_hour")) or (self.agent_metadata or {}).get("opd_end_hour") or doc_info.get("end_h") or 18)
+        opd_end_min = int((hasattr(self, "config") and self.config.get("opd_end_min")) or (self.agent_metadata or {}).get("opd_end_min") or doc_info.get("end_m") or 0)
+
+        opd_start_time = datetime.time(opd_start_hour, opd_start_min)
+        opd_end_time = datetime.time(opd_end_hour, opd_end_min)
+        is_open_now = (opd_start_time <= now_ist.time() < opd_end_time) and not is_sunday
+
+        start_12h = opd_start_hour if opd_start_hour <= 12 else opd_start_hour - 12
+        if start_12h == 0: start_12h = 12
+        start_m_str = f":{opd_start_min:02d}" if opd_start_min else ":00"
+        start_str = f"{start_12h}{start_m_str}"
+
+        end_12h = opd_end_hour if opd_end_hour <= 12 else opd_end_hour - 12
+        if end_12h == 0: end_12h = 12
+        end_m_str = f":{opd_end_min:02d}" if opd_end_min else ":00"
+        end_str = f"{end_12h}{end_m_str}"
+
+        end_period_te = "రాత్రి" if opd_end_hour >= 20 else ("సాయంత్రం" if opd_end_hour >= 16 else "మధ్యాహ్నం")
+        te_timings = f"ఉదయం {start_str} నుండి {end_period_te} {end_str} వరకు"
+
+        end_period_hi = "रात" if opd_end_hour >= 20 else ("शाम" if opd_end_hour >= 16 else "दोपहर")
+        hi_timings = f"सुबह {start_str} बजे से {end_period_hi} {end_str} बजे तक"
+
+        en_timings = opd_label
 
         t_low = (text or "").lower()
         is_asking_today = bool(re.search(r'\b(today|this\s+day)\b', t_low) or "ఈ రోజు" in t_low or "ఈరోజు" in t_low or "आज" in t_low)
@@ -3186,30 +3224,30 @@ class GroqAgent:
             elif is_asking_directions or is_asking_location:
                 return "విస్లాన్ హాస్పిటల్ అడ్రస్: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్ అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
             elif is_asking_today:
-                return "ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు అందుబాటులో ఉంటారు అండి."
+                return f"ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {te_timings} అందుబాటులో ఉంటారు అండి."
             elif is_asking_sunday:
                 return (
-                    "ఆదివారం సెలవు అండి. "
-                    "డాక్టర్ గారు సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 గంటల నుండి సాయంత్రం 6:00 గంటల వరకు అందుబాటులో ఉంటారు."
+                    f"ఆదివారం సెలవు అండి. "
+                    f"డాక్టర్ గారు సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు."
                 )
             elif is_asking_doctor:
                 return (
-                    "డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు అందుబాటులో ఉంటారు అండి."
+                    f"డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు అండి."
                 )
             elif is_asking_now:
                 if is_open_now:
                     return (
-                        "అవునండి, డాక్టర్ లక్ష్మి కొండూరు గారు ఇప్పుడు విస్లాన్ హాస్పిటల్ లో అందుబాటులో ఉన్నారు. "
-                        "సమయాలు సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు."
+                        f"అవునండి, డాక్టర్ లక్ష్మి కొండూరు గారు ఇప్పుడు విస్లాన్ హాస్పిటల్ లో అందుబాటులో ఉన్నారు. "
+                        f"సమయాలు సోమవారం నుండి శనివారం వరకు {te_timings}."
                     )
                 else:
                     return (
-                        "ప్రస్తుతం ఓపీడీ సమయం ముగిసింది లేదా ప్రారంభం కాలేదు అండి. "
-                        "డాక్టర్ లక్ష్మి కొండూరు గారి సమయాలు సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు ఉంటాయి (ఆదివారం సెలవు)."
+                        f"ప్రస్తుతం ఓపీడీ సమయం ముగిసింది లేదా ప్రారంభం కాలేదు అండి. "
+                        f"డాక్టర్ లక్ష్మి కొండూరు గారి సమయాలు సోమవారం నుండి శనివారం వరకు {te_timings} ఉంటాయి (ఆదివారం సెలవు)."
                     )
             else:
                 return (
-                    "డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు అందుబాటులో ఉంటారు అండి (ఆదివారం సెలవు)."
+                    f"డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు అండి (ఆదివారం సెలవు)."
                 )
 
         elif lang == "hi":
@@ -3222,30 +3260,30 @@ class GroqAgent:
             elif is_asking_directions or is_asking_location:
                 return "विस्लॉन हॉस्पिटल का पता: व्हाइट लोटस, गायत्री एन्क्लेव, रॉकवेल इंटरनेशनल स्कूल के सामने, कोकापेट, हैदराबाद है। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
             elif is_asking_today:
-                return "आज डॉ. लक्ष्मी कोंडुरु सुबह 10:00 बजे से शाम 6:00 बजे तक उपलब्ध रहेंगी।"
+                return f"आज डॉ. लक्ष्मी कोंडुरु {hi_timings} उपलब्ध रहेंगी।"
             elif is_asking_sunday:
                 return (
-                    "रविवार को अवकाश रहता है। "
-                    "डॉ. लक्ष्मी कोंडुरु सोमवार से शनिवार सुबह 10:00 बजे से शाम 6:00 बजे तक उपलब्ध रहती हैं।"
+                    f"रविवार को अवकाश रहता है। "
+                    f"डॉ. लक्ष्मी कोंडुरु सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं।"
                 )
             elif is_asking_doctor:
                 return (
-                    "डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार सुबह 10:00 बजे से शाम 6:00 बजे तक उपलब्ध रहती हैं।"
+                    f"डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं।"
                 )
             elif is_asking_now:
                 if is_open_now:
                     return (
-                        "जी हाँ, डॉ. लक्ष्मी कोंडुरु अभी विस्लॉन हॉस्पिटल में उपलब्ध हैं। "
-                        "समय सोमवार से शनिवार सुबह 10:00 बजे से शाम 6:00 बजे तक है।"
+                        f"जी हाँ, डॉ. लक्ष्मी कोंडुरु अभी विस्लॉन हॉस्पिटल में उपलब्ध हैं। "
+                        f"समय सोमवार से शनिवार {hi_timings} है।"
                     )
                 else:
                     return (
-                        "फिलहाल परामर्श समय शुरू नहीं हुआ है या समाप्त हो चुका है। "
-                        "डॉ. लक्ष्मी कोंडुरु के परामर्श का समय सोमवार से शनिवार सुबह 10:00 बजे से शाम 6:00 बजे तक है (रविवार अवकाश रहता है)।"
+                        f"फिलहाल परामर्श समय शुरू नहीं हुआ है या समाप्त हो चुका है। "
+                        f"डॉ. लक्ष्मी कोंडुरु के परामर्श का समय सोमवार से शनिवार {hi_timings} है (रविवार अवकाश रहता है)।"
                     )
             else:
                 return (
-                    "डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार सुबह 10:00 बजे से शाम 6:00 बजे तक उपलब्ध रहती हैं (रविवार अवकाश रहता है)।"
+                    f"डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं (रविवार अवकाश रहता है)।"
                 )
 
         else:
@@ -3259,30 +3297,30 @@ class GroqAgent:
             elif is_asking_directions or is_asking_location:
                 return "Vislon Hospital is located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. Dr. Lakshmi Konduru is seeing patients there."
             elif is_asking_today:
-                return "Today, Dr. Lakshmi Konduru is available from 10:00 AM to 6:00 PM."
+                return f"Today, Dr. Lakshmi Konduru is available from {en_timings}."
             elif is_asking_sunday:
                 return (
-                    "The hospital OPD is closed on Sundays. "
-                    "Dr. Lakshmi Konduru consults Monday to Saturday from 10:00 AM to 6:00 PM."
+                    f"The hospital OPD is closed on Sundays. "
+                    f"Dr. Lakshmi Konduru consults Monday to Saturday from {en_timings}."
                 )
             elif is_asking_doctor:
                 return (
-                    "Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, 10:00 AM to 6:00 PM."
+                    f"Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, {en_timings}."
                 )
             elif is_asking_now:
                 if is_open_now:
                     return (
-                        "Yes, Dr. Lakshmi Konduru is available right now at Vislon Hospital. "
-                        "Operating hours are Monday to Saturday from 10:00 AM to 6:00 PM (closed on Sundays)."
+                        f"Yes, Dr. Lakshmi Konduru is available right now at Vislon Hospital. "
+                        f"Operating hours are Monday to Saturday from {en_timings} (closed on Sundays)."
                     )
                 else:
                     return (
-                        "The doctor is currently outside consulting hours. "
-                        "Operating hours are Monday to Saturday from 10:00 AM to 6:00 PM (closed on Sundays)."
+                        f"The doctor is currently outside consulting hours. "
+                        f"Operating hours are Monday to Saturday from {en_timings} (closed on Sundays)."
                     )
             else:
                 return (
-                    "Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, 10:00 AM to 6:00 PM (closed on Sundays)."
+                    f"Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, {en_timings} (closed on Sundays)."
                 )
 
     def _is_general_booking_capability_query(self, text: str = None) -> bool:
@@ -6422,9 +6460,15 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         print(f"[INIT] Voice ID: {self.voice_id}")
 
         user_prompt = self.config.get("system_instruction") or "You are a helpful AI assistant."
+        try:
+            from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
+            _d_info = _get_timings_cached()
+        except Exception:
+            _d_info = {}
         opd_label = (
             self.config.get("opd_hours_label")
             or (self.agent_metadata or {}).get("opd_hours_label")
+            or _d_info.get("label")
             or "10:00 AM - 6:00 PM"
         )
         for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
@@ -8717,10 +8761,16 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         receptionist framing, or the model reverts to acting like a booking agent."""
         if not prompt: return
 
+        try:
+            from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
+            _d_info = _get_timings_cached()
+        except Exception:
+            _d_info = {}
         opd_label = (
             (hasattr(self, "config") and self.config.get("opd_hours_label"))
             or (hasattr(self, "user_settings") and self.user_settings.get("opd_hours_label"))
             or (hasattr(self, "agent_metadata") and self.agent_metadata.get("opd_hours_label"))
+            or _d_info.get("label")
             or "10:00 AM - 6:00 PM"
         )
         for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
@@ -17946,11 +17996,28 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             weekday_name = date_only.strftime("%A")
 
             if date_only.weekday() == 6:  # Sunday
+                try:
+                    from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
+                    _d_info = _get_timings_cached()
+                except Exception:
+                    _d_info = {}
+                _opd_lbl = (
+                    (hasattr(self, "config") and self.config.get("opd_hours_label"))
+                    or (hasattr(self, "agent_metadata") and (self.agent_metadata or {}).get("opd_hours_label"))
+                    or (hasattr(self, "user_settings") and (self.user_settings or {}).get("opd_hours_label"))
+                    or _d_info.get("label")
+                    or "10:00 AM - 6:00 PM"
+                )
+                _end_h = int((hasattr(self, "config") and self.config.get("opd_end_hour")) or (self.agent_metadata or {}).get("opd_end_hour") or _d_info.get("end_h") or 18)
+                _end_12h = _end_h if _end_h <= 12 else _end_h - 12
+                _end_p_te = "రాత్రి" if _end_h >= 20 else ("సాయంత్రం" if _end_h >= 16 else "మధ్యాహ్నం")
+                _te_timing = f"ఉదయం 10:00 నుండి {_end_p_te} {_end_12h}:00 వరకు"
+
                 return (
                     f"RESULT: SUNDAY_CLOSED. Date {date_str} ({weekday_name}) is Sunday. "
-                    f"The clinic is closed on Sundays. Dr. Lakshmi Konduru consults Monday to Saturday from 10:00 AM to 6:00 PM. "
+                    f"The clinic is closed on Sundays. Dr. Lakshmi Konduru consults Monday to Saturday from {_opd_lbl}. "
                     f"Tell the caller the clinic is closed on Sunday, and ask which day from Monday to Saturday they would prefer "
-                    f"(Telugu: 'ఆదివారం క్లినిక్ సెలవు అండి. డాక్టర్ గారు సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు అందుబాటులో ఉంటారు. మీకు ఏ రోజు కావాలండి?')."
+                    f"(Telugu: 'ఆదివారం క్లినిక్ సెలవు అండి. డాక్టర్ గారు సోమవారం నుండి శనివారం వరకు {_te_timing} అందుబాటులో ఉంటారు. మీకు ఏ రోజు కావాలండి?')."
                 )
 
             # Past date guard
@@ -18249,7 +18316,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 # Day over check for today
                 if date_only == now_ist.date() and now_ist >= opd_end_dt:
                     return (f"RESULT: DAY_OVER for {_req_doc} on {date_str} ({weekday_name}). "
-                            f"Dr. Lakshmi Konduru has concluded consultations for today (OPD hours: 10:00 AM - 6:00 PM). "
+                            f"Dr. Lakshmi Konduru has concluded consultations for today (OPD hours: {opd_hours_label}). "
                             f"Tell the caller: 'Dr. Lakshmi Konduru has finished consultations for today, but I can check tomorrow for you. Would you like that?'")
 
                 slot_step = datetime.timedelta(minutes=15)

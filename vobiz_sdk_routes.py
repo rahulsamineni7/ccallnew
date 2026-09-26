@@ -1161,6 +1161,12 @@ _AGENT_CACHE_STALE_SECS   = 3600.0     # serve immediately, refresh in backgroun
 _agent_cache_refreshing: set = set()
 
 
+def clear_agent_by_phone_cache():
+    """Clear phone->agent cache so config/timings updates take immediate effect."""
+    global _AGENT_BY_PHONE_CACHE
+    _AGENT_BY_PHONE_CACHE.clear()
+
+
 async def _get_agent_by_phone_cached(to_num: str):
     """Phone→agent lookup that never blocks the answer path on a slow Supabase call."""
     _now = time.time()
@@ -1585,6 +1591,26 @@ async def _handle_incoming(request: Request):
                 settings = dict(_settings_in or {})
                 if call_context and "patient_name" in call_context:
                     settings["patient_name"] = call_context["patient_name"]
+
+                # Resolve dynamic doctor timings
+                try:
+                    from backend.doctor_timings_store import get_doctor_timings as _get_timings_store
+                    _doc_info = _get_timings_store()
+                except Exception:
+                    _doc_info = {}
+                _active_timings = (
+                    settings.get("opd_hours_label")
+                    or ((_agent_data.get("metadata") or {}).get("opd_hours_label") if _agent_data else None)
+                    or _doc_info.get("label")
+                    or "10:00 AM - 6:00 PM"
+                )
+                settings["opd_hours_label"] = _active_timings
+                if _doc_info.get("start_h") is not None:
+                    settings["opd_start_hour"] = _doc_info.get("start_h")
+                    settings["opd_start_min"] = _doc_info.get("start_m", 0)
+                    settings["opd_end_hour"] = _doc_info.get("end_h")
+                    settings["opd_end_min"] = _doc_info.get("end_m", 0)
+
                 # Stamp tenant + agent id into settings so the agent (e.g. add_to_waitlist)
                 # can attribute DB rows. agent_metadata on this path is only the `metadata`
                 # sub-dict and carries neither, so make them explicit here.
@@ -1604,7 +1630,18 @@ async def _handle_incoming(request: Request):
                     _prompt = pre_prompt
                 else:
                     _prompt = _pick_prompt(settings, call_type, override_prompt=override_prompt)
-                    import re as _re
+
+                import re as _re
+                # Resolve doctor timings dynamic variable in prompt and greeting
+                for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
+                    _prompt = _prompt.replace(token, _active_timings)
+                    if _greeting:
+                        _greeting = _greeting.replace(token, _active_timings)
+                _prompt = _re.sub(r"\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}", _active_timings, _prompt, flags=_re.IGNORECASE)
+                if _greeting:
+                    _greeting = _re.sub(r"\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}", _active_timings, _greeting, flags=_re.IGNORECASE)
+
+                if not pre_prompt:
                     # Replace {Name} with actual values from context
                     if call_context:
                         for key, val in call_context.items():
@@ -1637,7 +1674,8 @@ async def _handle_incoming(request: Request):
                 if lookup_instr or lookup_col:
                     col_hint = f"The system searches by '{lookup_col}' — make sure the caller has told you their {lookup_col} before using [LOOKUP]." if lookup_col else ""
                     _prompt += f"\n\n## DATA LOOKUP (MANDATORY)\nWhen the caller asks you to check something, look up info, or asks about their order/product/details — you MUST use [LOOKUP]. Say 'let me check your records' then add [LOOKUP] at the end of your response. The system will return the data. NEVER make up or guess data — always [LOOKUP] first.\n{col_hint}\nSpecifically: {lookup_instr}"
-                _agent_meta = _agent_data.get("metadata") if _agent_data else None
+                _agent_meta = dict(_agent_data.get("metadata") or {}) if _agent_data else {}
+                _agent_meta["opd_hours_label"] = _active_timings
                 # NOTE: still no GroqAgent build here — the WS handler does that from this
                 # ctx after the media WS is open (constructor costs ~1-2s).
                 _ctx = {

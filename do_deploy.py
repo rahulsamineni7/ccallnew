@@ -17,6 +17,7 @@ files_to_scp = [
     (os.path.join("templates", "scheduled_calls.html"), "/tmp/scheduled_calls.html"),
     (os.path.join("templates", "agents.html"), "/tmp/agents.html"),
     (os.path.join("backend", "whatsapp_client.py"), "/tmp/whatsapp_client.py"),
+    (os.path.join("backend", "doctor_timings_store.py"), "/tmp/doctor_timings_store.py"),
     ("sarvam_tts.py", "/tmp/sarvam_tts.py"),
     ("dr_konduru_prompt.md", "/tmp/dr_konduru_prompt.md"),
     ("update_konduru_prompt.py", "/tmp/update_konduru_prompt.py"),
