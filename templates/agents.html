@@ -463,6 +463,36 @@
                             <input type="date" id="inbox-date" onchange="loadGoogleSyncedTable()"
                                 class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
                         </div>
+
+                        <!-- Doctor Available Timings -->
+                        <div class="p-1.5 px-3 bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-blue-50/90 border border-blue-200/90 rounded-xl shadow-2xs">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1">
+                                    <i class="fa-solid fa-clock text-blue-600"></i> Doctor Available Timings
+                                </span>
+                                <span id="doc-timings-label" class="text-[10px] font-bold text-blue-600">
+                                    10:00 AM - 6:00 PM
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[9px] font-bold uppercase text-slate-500">From</span>
+                                    <input type="time" id="doc-avail-from" value="10:00" onchange="saveDoctorTimings()"
+                                        class="border border-blue-200 rounded-lg text-xs px-2 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs">
+                                </div>
+                                <span class="text-xs text-blue-300 font-bold">—</span>
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[9px] font-bold uppercase text-slate-500">To</span>
+                                    <input type="time" id="doc-avail-to" value="18:00" onchange="saveDoctorTimings()"
+                                        class="border border-blue-200 rounded-lg text-xs px-2 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs">
+                                </div>
+                                <button type="button" onclick="saveDoctorTimings(true)" id="btn-save-doc-timings" title="Save Doctor Available Hours"
+                                    class="ml-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-check text-[10px]"></i>
+                                    <span id="doc-timings-btn-text">Save</span>
+                                </button>
+                            </div>
+                        </div>
                         <div>
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Reason</label>
                             <select id="inbox-reason" onchange="loadGoogleSyncedTable()"
@@ -4447,6 +4477,90 @@ function setFilterChip(chip) {
     loadWalkinQueue();
 }
 
+// ── DOCTOR AVAILABLE TIMINGS ────────────────────────────────────
+let _docTimings = { from: '10:00', to: '18:00', label: '10:00 AM - 6:00 PM' };
+
+function formatTime12h(timeStr) {
+    if (!timeStr) return '';
+    try {
+        const parts = timeStr.split(':');
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1] || '0', 10);
+        const suffix = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+    } catch (e) {
+        return timeStr;
+    }
+}
+
+async function loadDoctorTimings() {
+    try {
+        const res = await api('/api/doctor_timings');
+        if (res && res.ok) {
+            _docTimings = {
+                from: res.from_time || '10:00',
+                to: res.to_time || '18:00',
+                label: res.label || `${formatTime12h(res.from_time || '10:00')} - ${formatTime12h(res.to_time || '18:00')}`
+            };
+            const fInput = document.getElementById('doc-avail-from');
+            const tInput = document.getElementById('doc-avail-to');
+            const lbl = document.getElementById('doc-timings-label');
+            if (fInput) fInput.value = _docTimings.from;
+            if (tInput) tInput.value = _docTimings.to;
+            if (lbl) lbl.textContent = _docTimings.label;
+        }
+    } catch (e) {
+        console.warn('Could not load doctor timings:', e);
+    }
+}
+
+async function saveDoctorTimings(showToastNotice = false) {
+    const fInput = document.getElementById('doc-avail-from');
+    const tInput = document.getElementById('doc-avail-to');
+    const btnText = document.getElementById('doc-timings-btn-text');
+    const lbl = document.getElementById('doc-timings-label');
+
+    const fromVal = (fInput && fInput.value) || '10:00';
+    const toVal = (tInput && tInput.value) || '18:00';
+
+    if (btnText) btnText.textContent = '...';
+
+    try {
+        const res = await api('/api/doctor_timings', {
+            method: 'POST',
+            body: JSON.stringify({
+                doctor_name: 'Dr. Lakshmi Konduru',
+                from_time: fromVal,
+                to_time: toVal
+            })
+        });
+
+        if (res && res.ok) {
+            _docTimings = {
+                from: res.from_time,
+                to: res.to_time,
+                label: res.label || `${formatTime12h(res.from_time)} - ${formatTime12h(res.to_time)}`
+            };
+            if (lbl) lbl.textContent = _docTimings.label;
+            if (btnText) btnText.textContent = 'Saved!';
+            setTimeout(() => { if (btnText) btnText.textContent = 'Save'; }, 2000);
+            if (showToastNotice && typeof showToast === 'function') {
+                showToast(`Doctor timings updated to ${_docTimings.label}`, 'success');
+            }
+            renderGoogleSyncedTable();
+        } else {
+            if (btnText) btnText.textContent = 'Save';
+            if (showToastNotice && typeof showToast === 'function') {
+                showToast('Failed to update doctor timings', 'error');
+            }
+        }
+    } catch (e) {
+        if (btnText) btnText.textContent = 'Save';
+        console.error('Error saving doctor timings:', e);
+    }
+}
+
 // ── MASTER LOAD INBOX ───────────────────────────────────────────
 async function loadInbox() {
     const dateInput = document.getElementById('inbox-date');
@@ -4458,6 +4572,7 @@ async function loadInbox() {
         dateInput.value = `${y}-${m}-${d}`;
     }
     await Promise.all([
+        loadDoctorTimings(),
         loadGoogleSyncedTable(),
         loadWalkinQueue(),
         loadMonthlyStats()
@@ -4547,6 +4662,21 @@ function renderGoogleSyncedTable() {
         else if (l.status === 'failed') statusClass = 'bg-rose-50 text-rose-700 border-rose-200';
         else if (l.status === 'dismissed') statusClass = 'bg-slate-100 text-slate-400 border-slate-200';
 
+        let outsideHoursTag = '';
+        if (l.appointment_at && _docTimings && _docTimings.from && _docTimings.to) {
+            try {
+                const apptDate = new Date(l.appointment_at);
+                const apptMinutes = apptDate.getHours() * 60 + apptDate.getMinutes();
+                const [fH, fM] = _docTimings.from.split(':').map(Number);
+                const [tH, tM] = _docTimings.to.split(':').map(Number);
+                const startMinutes = fH * 60 + (fM || 0);
+                const endMinutes = tH * 60 + (tM || 0);
+                if (apptMinutes < startMinutes || apptMinutes > endMinutes) {
+                    outsideHoursTag = `<span class="ml-1.5 text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.5 rounded shrink-0" title="Outside doctor hours (${esc(_docTimings.label || '')})">Outside hrs</span>`;
+                }
+            } catch (err) {}
+        }
+
         html += `
         <tr class="hover:bg-slate-50/80 transition group ${isChecked ? 'bg-blue-50/30' : ''}">
             <td class="py-3 px-4 text-center">
@@ -4568,7 +4698,10 @@ function renderGoogleSyncedTable() {
                 </span>
             </td>
             <td class="py-3 px-4 text-slate-600 font-medium">
-                ${esc(fmtTime(l.appointment_at))}
+                <div class="flex items-center flex-wrap gap-1">
+                    <span>${esc(fmtTime(l.appointment_at))}</span>
+                    ${outsideHoursTag}
+                </div>
             </td>
             <td class="py-3 px-4">
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${statusClass}">

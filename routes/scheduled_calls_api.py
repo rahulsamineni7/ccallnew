@@ -1435,3 +1435,134 @@ async def resolve_human_escalation(esc_id: str, body: EscalationResolve,
     if not supabase_adapter.update_human_escalation(esc_id, fields):
         raise HTTPException(500, "Failed to resolve")
     return {"ok": True}
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Doctor Timings API (Availability hours from / to)
+# ─────────────────────────────────────────────────────────────────────
+class DoctorTimingsBody(BaseModel):
+    doctor_name: Optional[str] = "Dr. Lakshmi Konduru"
+    from_time: str = Field(..., description="From time in HH:MM (24-hour) format, e.g. 10:00")
+    to_time: str = Field(..., description="To time in HH:MM (24-hour) format, e.g. 18:00")
+
+
+def _format_12h(time_str: str) -> str:
+    """Convert '10:00' -> '10:00 AM', '18:00' -> '6:00 PM'"""
+    try:
+        parts = time_str.strip().split(":")
+        h = int(parts[0])
+        m = int(parts[1]) if len(parts) > 1 else 0
+        suffix = "PM" if h >= 12 else "AM"
+        h12 = h if h <= 12 else h - 12
+        if h12 == 0:
+            h12 = 12
+        return f"{h12}:{m:02d} {suffix}" if m != 0 else f"{h12}:00 {suffix}"
+    except Exception:
+        return time_str
+
+
+@router.get("/doctor_timings")
+async def get_doctor_timings(
+    doctor_name: str = Query("Dr. Lakshmi Konduru"),
+    user = Depends(get_current_user)
+):
+    user_id = str(user.id if hasattr(user, "id") else user.get("id"))
+    options = supabase_adapter.get_app_options(user_id) or {}
+
+    timings_map = options.get("doctor_timings_map") or {}
+    doc_key = doctor_name.strip()
+    doc_data = timings_map.get(doc_key) or {}
+
+    from_time = doc_data.get("from_time") or options.get("doctor_available_from") or "10:00"
+    to_time = doc_data.get("to_time") or options.get("doctor_available_to") or "18:00"
+
+    from_12h = _format_12h(from_time)
+    to_12h = _format_12h(to_time)
+    label = f"{from_12h} - {to_12h}"
+
+    return {
+        "ok": True,
+        "doctor_name": doc_key,
+        "from_time": from_time,
+        "to_time": to_time,
+        "from_12h": from_12h,
+        "to_12h": to_12h,
+        "label": label,
+        "updated_at": doc_data.get("updated_at")
+    }
+
+
+@router.post("/doctor_timings")
+async def update_doctor_timings(
+    body: DoctorTimingsBody,
+    user = Depends(get_current_user)
+):
+    user_id = str(user.id if hasattr(user, "id") else user.get("id"))
+    from_time = body.from_time.strip()
+    to_time = body.to_time.strip()
+    doc_name = (body.doctor_name or "Dr. Lakshmi Konduru").strip()
+
+    try:
+        f_parts = from_time.split(":")
+        t_parts = to_time.split(":")
+        start_h = int(f_parts[0])
+        start_m = int(f_parts[1]) if len(f_parts) > 1 else 0
+        end_h = int(t_parts[0])
+        end_m = int(t_parts[1]) if len(t_parts) > 1 else 0
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid time format (expected HH:MM): {e}")
+
+    from_12h = _format_12h(from_time)
+    to_12h = _format_12h(to_time)
+    label = f"{from_12h} - {to_12h}"
+
+    # 1. Update app_options
+    options = supabase_adapter.get_app_options(user_id) or {}
+    options["user_id"] = user_id
+    options["doctor_available_from"] = from_time
+    options["doctor_available_to"] = to_time
+    options["opd_start_hour"] = start_h
+    options["opd_start_min"] = start_m
+    options["opd_end_hour"] = end_h
+    options["opd_end_min"] = end_m
+    options["opd_hours_label"] = label
+
+    timings_map = options.get("doctor_timings_map") or {}
+    timings_map[doc_name] = {
+        "from_time": from_time,
+        "to_time": to_time,
+        "label": label,
+        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat()
+    }
+    options["doctor_timings_map"] = timings_map
+
+    supabase_adapter.save_app_options(user_id, options)
+
+    # 2. Update agent config if agents exist for this doctor
+    try:
+        res = sb.table("agents").select("id, name, config").eq("user_id", user_id).execute()
+        agents = res.data or []
+        for a in agents:
+            a_name = a.get("name") or ""
+            cfg = a.get("config") or {}
+            if "Lakshmi" in doc_name and "Lakshmi" in a_name or not doc_name:
+                cfg["opd_start_hour"] = start_h
+                cfg["opd_start_min"] = start_m
+                cfg["opd_end_hour"] = end_h
+                cfg["opd_end_min"] = end_m
+                cfg["opd_hours_label"] = label
+                cfg["doctor_available_from"] = from_time
+                cfg["doctor_available_to"] = to_time
+                sb.table("agents").update({"config": cfg}).eq("id", a["id"]).execute()
+    except Exception as e:
+        print(f"[DOCTOR_TIMINGS] Agent config sync notice: {e}")
+
+    return {
+        "ok": True,
+        "doctor_name": doc_name,
+        "from_time": from_time,
+        "to_time": to_time,
+        "from_12h": from_12h,
+        "to_12h": to_12h,
+        "label": label
+    }

@@ -309,7 +309,9 @@ async def handle_sarvam_tool_call(req: Request):
             }
         
         # Bookable doctor (Dr. Lakshmi Konduru)
-        time_range = "11:00 AM to 5:00 PM"
+        time_range = "10:00 AM to 6:00 PM"
+        if agent_rec and agent_rec.get("config", {}).get("opd_hours_label"):
+            time_range = agent_rec["config"]["opd_hours_label"]
         sample_slots = "11:30 AM, 1:30 PM, or 3:30 PM"
 
         return {
