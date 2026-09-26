@@ -152,9 +152,9 @@ _KIND_PROMPTS = {
             "1. Remind them of their appointment with Dr. {doctor} on {appointment_time} at {clinic}.\n"
             "2. Ask if they will be able to attend.\n"
             "3. If they confirm (yes): warmly thank them, remind them to arrive 10 minutes early at {clinic}, and conclude the call warmly.\n"
-            "4. If they want to change or reschedule: ask which day and time works best for them. Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.\n"
+            "4. If they want to change or reschedule: ask which day and time works best for them. Consulting hours are {doctor_timings} (Mon-Sat). Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.\n"
             "5. If they want to cancel: politely confirm and use cancel_appointment.\n"
-            "6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital (Vislon Hospital is open and doctor is seeing patients there itself). Consultation fee is ₹700.\n"
+            "6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital ({doctor_timings}, Mon-Sat). Consultation fee is ₹700.\n"
             "One short sentence per turn."),
         "te": (
             "నువ్వు {clinic} నుండి అపాయింట్‌మెంట్ గుర్తు చేసే వ్యక్తివి. {clinic}లో డాక్టర్ {doctor} గారితో {appointment_time} ఉన్న అపాయింట్‌మెంట్ గురించి {patient} గారికి ఫోన్ చేశావు.\n"
@@ -162,9 +162,9 @@ _KIND_PROMPTS = {
             "1. {clinic}లో డాక్టర్ {doctor} గారితో {appointment_time} ఉన్న అపాయింట్‌మెంట్‌ను గుర్తు చెయ్యి.\n"
             "2. రాగలరా అని అడుగు.\n"
             "3. అవును అంటే: సాదరంగా ధన్యవాదాలు చెప్పి, 10 నిమిషాలు ముందుగా {clinic}కి రమ్మని చెప్పి కాల్ ముగించు.\n"
-            "4. రీషెడ్యూల్ లేదా సమయం మార్చాలనుకుంటే: ఏ రోజు, ఏ సమయం అనుకూలమో అడిగి, check_availability_of_slots లేదా scan_day ఉపయోగించి స్లాట్లు చూసి reschedule_appointment ద్వారా మార్చు. ఆదివారం లేదా పనివేళలు కాకపోతే వద్దని చెప్పు.\n"
+            "4. రీషెడ్యూల్ లేదా సమయం మార్చాలనుకుంటే: ఏ రోజు, ఏ సమయం అనుకూలమో అడిగి (కన్సల్టింగ్ వేళలు: {doctor_timings}, సోమ-శని), check_availability_of_slots లేదా scan_day ఉపయోగించి స్లాట్లు చూసి reschedule_appointment ద్వారా మార్చు. ఆదివారం లేదా పనివేళలు కాకపోతే వద్దని చెప్పు.\n"
             "5. రద్దు చేయాలనుకుంటే: నిర్ధారించుకుని cancel_appointment ఉపయోగించు.\n"
-            "6. హాస్పిటల్ లేదా డాక్టర్ గురించి అడిగితే: విస్లాన్ హాస్పిటల్ (Vislon Hospital) ఇప్పుడు తెరిచి ఉంది, డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే చూస్తున్నారు. కన్సల్టేషన్ ఫీజు ₹700.\n"
+            "6. హాస్పిటల్ లేదా డాక్టర్ గురించి అడిగితే: విస్లాన్ హాస్పిటల్ (Vislon Hospital) ఇప్పుడు తెరిచి ఉంది ({doctor_timings}), డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే చూస్తున్నారు. కన్సల్టేషన్ ఫీజు ₹700.\n"
             "ఒక్క చిన్న వాక్యం మాత్రమే."),
         "hi": (
             "आप {clinic} की ओर से अपॉइंटमेंट याद दिलाने वाली हैं। आपने {patient} को {clinic} में डॉक्टर {doctor} के साथ {appointment_time} उनके अपॉइंटमेंट के बारे में फ़ोन किया।\n"
@@ -172,9 +172,9 @@ _KIND_PROMPTS = {
             "1. {clinic} में डॉक्टर {doctor} के साथ {appointment_time} उनके अपॉइंटमेंट की याद दिलाएँ।\n"
             "2. पूछें कि क्या वे आ पाएँगे।\n"
             "3. हाँ तो: धन्यवाद कहें, {clinic} में 10 मिनट पहले पहुँचने को कहें और गर्मजोशी से कॉल समाप्त करें।\n"
-            "4. समय बदलना चाहें तो: पूछें कि कौन-सा दिन और समय ठीक रहेगा। check_availability_of_slots या scan_day से उपलब्धता जाँचें और reschedule_appointment से समय बदलें। रविवार या समय के बाहर मना करें।\n"
+            "4. समय बदलना चाहें तो: पूछें कि कौन-सा दिन और समय ठीक रहेगा (परामर्श समय: {doctor_timings}, सोम-शनि)। check_availability_of_slots या scan_day से उपलब्धता जाँचें और reschedule_appointment से समय बदलें। रविवार या समय के बाहर मना करें।\n"
             "5. रद्द करना चाहें तो: विनम्रता से पुष्टि करके cancel_appointment का उपयोग करें।\n"
-            "6. अस्पताल या डॉक्टर के बारे में पूछें तो: विस्लॉन अस्पताल (Vislon Hospital) अब खुला है और डॉक्टर लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं। कंसल्टेशन फ़ीस ₹700 है।\n"
+            "6. अस्पताल या डॉक्टर के बारे में पूछें तो: विस्लॉन अस्पताल (Vislon Hospital) अब खुला है ({doctor_timings}) और डॉक्टर लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं। कंसल्टेशन फ़ीस ₹700 है।\n"
             "एक बार में एक छोटा वाक्य।")},
     "lab_results": {
         "en": (
@@ -262,7 +262,7 @@ _KIND_PROMPTS = {
             "1. Apologize sincerely and explain Dr. {doctor} is unavailable on {appointment_time}, so you'd like to "
             "find them a new time.\n"
             "2. Ask which day and time suits them.\n"
-            "3. Use check_availability_of_slots to verify — never assume free. Decline Sundays / out-of-hours.\n"
+            "3. Use check_availability_of_slots to verify within consulting hours ({doctor_timings}, Mon-Sat) — never assume free. Decline Sundays / out-of-hours.\n"
             "4. Offer only tool-confirmed free slots. Confirm their name, then book_appointment for the new time.\n"
             "5. Confirm the new time, apologize again for the change, thank them, and end. One short sentence per turn."),
         "te": (
@@ -270,7 +270,7 @@ _KIND_PROMPTS = {
             "ఈ విధంగా చెయ్యి:\n"
             "1. హృదయపూర్వకంగా క్షమాపణ చెప్పి, {appointment_time}కి డాక్టర్ {doctor} గారు అందుబాటులో లేరని, కొత్త సమయం చూద్దామని చెప్పు.\n"
             "2. ఏ రోజు, ఏ సమయం అనుకూలమో అడుగు.\n"
-            "3. check_availability_of_slots తో ధృవీకరించు — ఖాళీ అని ఊహించొద్దు. ఆదివారం/పని వేళలు కాకపోతే వద్దు.\n"
+            "3. check_availability_of_slots తో కన్సల్టింగ్ వేళల్లో ({doctor_timings}, సోమ-శని) ధృవీకరించు — ఖాళీ అని ఊహించొద్దు. ఆదివారం/పని వేళలు కాకపోతే వద్దు.\n"
             "4. టూల్ ధృవీకరించిన స్లాట్‌లు మాత్రమే ఆఫర్ చెయ్యి. పేరు నిర్ధారించి, కొత్త సమయానికి book_appointment వాడు.\n"
             "5. కొత్త సమయం నిర్ధారించి, మార్పుకు మళ్ళీ క్షమాపణ చెప్పి, ధన్యవాదాలతో ముగించు. ఒక్క చిన్న వాక్యం మాత్రమే."),
         "hi": (
@@ -278,7 +278,7 @@ _KIND_PROMPTS = {
             "यह करें:\n"
             "1. दिल से माफ़ी माँगें और बताएँ कि {appointment_time} पर डॉक्टर {doctor} उपलब्ध नहीं हैं, इसलिए नया समय ढूँढना चाहेंगी।\n"
             "2. पूछें कि कौन-सा दिन और समय ठीक रहेगा।\n"
-            "3. check_availability_of_slots से पुष्टि करें — कभी न मानें कि खाली है। रविवार/समय के बाहर मना करें।\n"
+            "3. check_availability_of_slots से परामर्श समय ({doctor_timings}, सोम-शनि) में पुष्टि करें — कभी न मानें कि खाली है। रविवार/समय के बाहर मना करें।\n"
             "4. केवल टूल से पुष्टि हुए स्लॉट ऑफ़र करें। नाम पक्का करके नए समय के लिए book_appointment करें।\n"
             "5. नया समय पुष्टि करके, बदलाव के लिए फिर माफ़ी माँगकर, धन्यवाद कहकर समाप्त करें। एक बार में एक छोटा वाक्य।")},
     "cancelled": {
@@ -289,7 +289,7 @@ _KIND_PROMPTS = {
             "1. Politely inform them the {appointment_time} appointment with Dr. {doctor} was cancelled, and ask if "
             "they'd like to rebook.\n"
             "2. If no, say thank you and use end_call. If yes, ask which day and time suits them.\n"
-            "3. Use check_availability_of_slots to verify — never assume free. Decline Sundays / out-of-hours.\n"
+            "3. Use check_availability_of_slots to verify within consulting hours ({doctor_timings}, Mon-Sat) — never assume free. Decline Sundays / out-of-hours.\n"
             "4. Offer only tool-confirmed free slots. Confirm their name, then book_appointment.\n"
             "5. Confirm the new time, thank them, and end. One short sentence per turn."),
         "te": (
@@ -297,7 +297,7 @@ _KIND_PROMPTS = {
             "ఈ విధంగా చెయ్యి:\n"
             "1. {appointment_time}కి డాక్టర్ {doctor} గారితో అపాయింట్‌మెంట్ రద్దయిందని మర్యాదగా చెప్పి, మళ్ళీ బుక్ చేయాలా అని అడుగు.\n"
             "2. వద్దు అంటే ధన్యవాదాలు చెప్పి end_call. కావాలంటే ఏ రోజు, ఏ సమయం అనుకూలమో అడుగు.\n"
-            "3. check_availability_of_slots తో ధృవీకరించు — ఖాళీ అని ఊహించొద్దు. ఆదివారం/పని వేళలు కాకపోతే వద్దు.\n"
+            "3. check_availability_of_slots తో కన్సల్టింగ్ వేళల్లో ({doctor_timings}, సోమ-శని) ధృవీకరించు — ఖాళీ అని ఊహించొద్దు. ఆదివారం/పని వేళలు కాకపోతే వద్దు.\n"
             "4. టూల్ ధృవీకరించిన స్లాట్‌లు మాత్రమే ఆఫర్ చెయ్యి. పేరు నిర్ధారించి book_appointment వాడు.\n"
             "5. కొత్త సమయం నిర్ధారించి, ధన్యవాదాలతో ముగించు. ఒక్క చిన్న వాక్యం మాత్రమే."),
         "hi": (
@@ -305,7 +305,7 @@ _KIND_PROMPTS = {
             "यह करें:\n"
             "1. विनम्रता से बताएँ कि {appointment_time} पर डॉक्टर {doctor} के साथ अपॉइंटमेंट रद्द हो गया, और पूछें कि क्या फिर से बुक करना चाहेंगे।\n"
             "2. नहीं तो धन्यवाद कहकर end_call। हाँ तो पूछें कि कौन-सा दिन और समय ठीक रहेगा।\n"
-            "3. check_availability_of_slots से पुष्टि करें — कभी न मानें कि खाली है। रविवार/समय के बाहर मना करें।\n"
+            "3. check_availability_of_slots से परामर्श समय ({doctor_timings}, सोम-शनि) में पुष्टि करें — कभी न मानें कि खाली है। रविवार/समय के बाहर मना करें।\n"
             "4. केवल टूल से पुष्टि हुए स्लॉट ऑफ़र करें। नाम पक्का करके book_appointment का उपयोग करें।\n"
             "5. नया समय पुष्टि करके, धन्यवाद कहकर समाप्त करें। एक बार में एक छोटा वाक्य।")},
     "post_surgery": {
@@ -513,15 +513,30 @@ def _kind_prompt_block(kind: str, ctx: dict, clinic: str, keep_tokens: bool = Fa
     if keep_tokens:
         return body.format(clinic=clinic or "the clinic", doctor="{doctor}",
                            patient="{patient}", patient_name="{patient_name}",
-                           appointment_time="{appointment_time}")
+                           appointment_time="{appointment_time}",
+                           doctor_timings="{doctor_timings}",
+                           available_timings="{doctor_timings}",
+                           opd_hours="{doctor_timings}",
+                           doctor_hours="{doctor_timings}")
     # Resolve "Dr. {doctor}" as a unit FIRST — see _fill_doctor.
     body = _fill_doctor(body, ctx, lang)
+    doc_timings = (
+        ctx.get("doctor_timings")
+        or ctx.get("available_timings")
+        or ctx.get("opd_hours")
+        or ctx.get("doctor_hours")
+        or "10:00 AM - 6:00 PM"
+    )
     fill = {
         "clinic": clinic or "the clinic",
         "doctor": _doctor_phrase(ctx),
         "patient": ctx.get("patient_name") or ctx.get("name") or "there",
         "appointment_time": _format_appointment_time(ctx, lang),
         "patient_name": ctx.get("patient_name") or ctx.get("name") or "",
+        "doctor_timings": doc_timings,
+        "available_timings": doc_timings,
+        "opd_hours": doc_timings,
+        "doctor_hours": doc_timings,
     }
     try:
         return body.format(**fill)
@@ -704,6 +719,14 @@ def _render(text: str, ctx: dict) -> str:
     out = re.sub(r"\{\s*appointment_time\s*\}\s*కు", "{appointment_time}", out)
     out = re.sub(r"\{\s*appointment_time\s*\}\s*पर", "{appointment_time}", out)
 
+    doc_timings = (
+        ctx.get("doctor_timings")
+        or ctx.get("available_timings")
+        or ctx.get("opd_hours")
+        or ctx.get("doctor_hours")
+        or "10:00 AM - 6:00 PM"
+    )
+
     _aliased = dict(ctx or {})
     _aliased.setdefault("doctor", _doctor_phrase(ctx))
     if _aliased.get("doctor_name"):
@@ -711,6 +734,10 @@ def _render(text: str, ctx: dict) -> str:
     _aliased.setdefault("patient", ctx.get("patient_name") or ctx.get("name") or "")
     _aliased["appointment_time"] = formatted_appt
     _aliased["appointment_at"] = formatted_appt
+    _aliased["doctor_timings"] = doc_timings
+    _aliased["available_timings"] = doc_timings
+    _aliased["opd_hours"] = doc_timings
+    _aliased["doctor_hours"] = doc_timings
 
     for k, v in _aliased.items():
         out = re.sub(r"\{" + re.escape(k) + r"\}", str(v if v is not None else ""), out, flags=re.IGNORECASE)
@@ -893,6 +920,18 @@ async def _dial_one(row: dict) -> None:
         f"and use the end_call tool in the SAME turn. Never ask \"how can I help you\" or open a new "
         f"topic — this was an outbound {_task_en} call, so end it once the purpose is served."
     )
+
+    doc_timings = (
+        ctx.get("doctor_timings")
+        or ctx.get("available_timings")
+        or ctx.get("opd_hours")
+        or ctx.get("doctor_hours")
+        or settings.get("opd_hours_label")
+        or "10:00 AM - 6:00 PM"
+    )
+    for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
+        merged_prompt = merged_prompt.replace(token, doc_timings)
+    merged_prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', doc_timings, merged_prompt, flags=re.IGNORECASE)
 
     # Build session for /answer
     session_id = f"sched-{row_id}-{int(time.time())}"

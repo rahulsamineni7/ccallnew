@@ -6422,6 +6422,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         print(f"[INIT] Voice ID: {self.voice_id}")
 
         user_prompt = self.config.get("system_instruction") or "You are a helpful AI assistant."
+        opd_label = (
+            self.config.get("opd_hours_label")
+            or (self.agent_metadata or {}).get("opd_hours_label")
+            or "10:00 AM - 6:00 PM"
+        )
+        for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
+            user_prompt = user_prompt.replace(token, opd_label)
+        user_prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', opd_label, user_prompt, flags=re.IGNORECASE)
 
         self.system_instruction = BASE_SYSTEM_PROMPT + user_prompt
 
@@ -8702,29 +8710,28 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         return f"{h:02d}:{mn:02d}"
 
     def update_system_prompt(self, prompt, raw=False):
-
         """Set the agent's system prompt. Normally wraps with BASE_SYSTEM_PROMPT (the
-
         receptionist rules + tools list) and the booking-doctors block. Pass raw=True to
-
         set the prompt EXACTLY as given — used by scheduled no-tool/per-kind calls
-
         (feedback/rating/lab_results/reminder) whose prompt must NOT carry the booking
-
         receptionist framing, or the model reverts to acting like a booking agent."""
-
         if not prompt: return
 
+        opd_label = (
+            (hasattr(self, "config") and self.config.get("opd_hours_label"))
+            or (hasattr(self, "user_settings") and self.user_settings.get("opd_hours_label"))
+            or (hasattr(self, "agent_metadata") and self.agent_metadata.get("opd_hours_label"))
+            or "10:00 AM - 6:00 PM"
+        )
+        for token in ("{doctor_timings}", "{available_timings}", "{opd_hours}", "{doctor_hours}"):
+            prompt = prompt.replace(token, opd_label)
+        prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', opd_label, prompt, flags=re.IGNORECASE)
+
         if raw:
-
             if self.system_instruction == prompt: return
-
             self.system_instruction = prompt
-
             if hasattr(self, 'config'):
-
                 self.config["system_instruction"] = prompt
-
             return
 
         now_ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
@@ -8738,6 +8745,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
             f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
             f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
+            f"- Doctor Consulting / OPD Hours: {opd_label} (Monday to Saturday, closed Sundays)\n"
             f"CRITICAL RULES:\n"
             f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'elundu' or 'ellundi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
             f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
@@ -16806,10 +16814,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 if weekday == 6:
                     return f"NOT AVAILABLE: The clinic is closed on Sunday ({start_dt.strftime('%Y-%m-%d')}). Doctor Lakshmi Konduru consults Monday to Saturday. Please suggest a different day."
 
-                opd_start_hour = int(self.config.get("opd_start_hour", 11))
-                opd_end_hour = int(self.config.get("opd_end_hour", 17))
+                opd_start_hour = int(self.config.get("opd_start_hour", 10))
+                opd_end_hour = int(self.config.get("opd_end_hour", 18))
                 opd_end_min = int(self.config.get("opd_end_min", 0))
-                opd_hours_label = "11:00 AM to 5:00 PM"
+                opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
 
                 opd_start = datetime.time(opd_start_hour, 0)
                 opd_end = datetime.time(opd_end_hour, opd_end_min)
@@ -16963,7 +16971,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 opd_start_hour = int(self.config.get("opd_start_hour", 10))
                 opd_end_hour = int(self.config.get("opd_end_hour", 18))
                 opd_end_min = int(self.config.get("opd_end_min", 0))
-                opd_hours_label = "10:00 AM to 6:00 PM"
+                opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
 
                 opd_start = datetime.time(opd_start_hour, 0)
                 opd_end = datetime.time(opd_end_hour, opd_end_min)
@@ -18087,7 +18095,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             opd_start_hour = int(self.config.get("opd_start_hour", 10))
             opd_end_hour = int(self.config.get("opd_end_hour", 18))
             opd_end_min = int(self.config.get("opd_end_min", 0))
-            opd_hours_label = "10:00 AM - 6:00 PM"
+            opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
 
             opd_start = datetime.time(opd_start_hour, 0)
             opd_end = datetime.time(opd_end_hour, opd_end_min)

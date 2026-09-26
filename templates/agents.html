@@ -4494,6 +4494,16 @@ function formatTime12h(timeStr) {
     }
 }
 
+function refreshDocTimingsUI() {
+    const lbl = document.getElementById('doc-timings-label');
+    if (lbl && _docTimings && _docTimings.label) lbl.textContent = _docTimings.label;
+    const badge = document.getElementById('modal-doc-timings-badge');
+    if (badge && _docTimings && _docTimings.label) badge.textContent = `{doctor_timings} = ${_docTimings.label}`;
+    const instBadge = document.getElementById('modal-inst-timings-badge');
+    if (instBadge && _docTimings && _docTimings.label) instBadge.textContent = `Active: ${_docTimings.label}`;
+    if (typeof updatePreview === 'function') updatePreview();
+}
+
 async function loadDoctorTimings() {
     try {
         const res = await api('/api/doctor_timings');
@@ -4505,10 +4515,9 @@ async function loadDoctorTimings() {
             };
             const fInput = document.getElementById('doc-avail-from');
             const tInput = document.getElementById('doc-avail-to');
-            const lbl = document.getElementById('doc-timings-label');
             if (fInput) fInput.value = _docTimings.from;
             if (tInput) tInput.value = _docTimings.to;
-            if (lbl) lbl.textContent = _docTimings.label;
+            refreshDocTimingsUI();
         }
     } catch (e) {
         console.warn('Could not load doctor timings:', e);
@@ -4519,7 +4528,6 @@ async function saveDoctorTimings(showToastNotice = false) {
     const fInput = document.getElementById('doc-avail-from');
     const tInput = document.getElementById('doc-avail-to');
     const btnText = document.getElementById('doc-timings-btn-text');
-    const lbl = document.getElementById('doc-timings-label');
 
     const fromVal = (fInput && fInput.value) || '10:00';
     const toVal = (tInput && tInput.value) || '18:00';
@@ -4542,7 +4550,7 @@ async function saveDoctorTimings(showToastNotice = false) {
                 to: res.to_time,
                 label: res.label || `${formatTime12h(res.from_time)} - ${formatTime12h(res.to_time)}`
             };
-            if (lbl) lbl.textContent = _docTimings.label;
+            refreshDocTimingsUI();
             if (btnText) btnText.textContent = 'Saved!';
             setTimeout(() => { if (btnText) btnText.textContent = 'Save'; }, 2000);
             if (showToastNotice && typeof showToast === 'function') {
@@ -5207,11 +5215,13 @@ function updatePreview() {
     }
 
     const patientName = (firstLead && firstLead.patient_name) || ctx.patient_name || 'Rahul Verma';
+    const docTimingsLabel = (_docTimings && _docTimings.label) || '10:00 AM - 6:00 PM';
 
     let out = tmpl;
     out = out.replace(/\{patient\}|\{patient_name\}/gi, patientName);
     out = out.replace(/\{doctor\}|\{doctor_name\}/gi, doctor || 'Lakshmi Konduru');
     out = out.replace(/\{appointment_time\}|\{appointment_date\}/gi, apptTimeStr);
+    out = out.replace(/\{doctor_timings\}|\{available_timings\}|\{opd_hours\}|\{doctor_hours\}/gi, docTimingsLabel);
     out = out.replace(/\{clinic\}|\{hospital_name\}/gi, 'the clinic');
     out = out.replace(/\{phone\}/gi, (firstLead && firstLead.phone) || '+91 75692 47122');
     out = out.replace(/\{reason\}/gi, (firstLead && firstLead.reason) || 'consultation');
@@ -5235,9 +5245,9 @@ Do this step-by-step:
 1. Remind them of their appointment with Dr. {doctor} on {appointment_time} at the clinic.
 2. Ask if they will be able to attend.
 3. If they confirm (yes): warmly thank them, remind them to arrive 10 minutes early at the clinic, and conclude the call warmly.
-4. If they want to change or reschedule: ask which day and time works best for them. Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.
+4. If they want to change or reschedule: ask which day and time works best for them. Consulting hours are {doctor_timings} (Mon-Sat). Use check_availability_of_slots or scan_day to verify available times, then use reschedule_appointment to update it. Decline Sundays and out-of-hours.
 5. If they want to cancel: politely confirm and use cancel_appointment.
-6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital (Vislon Hospital is open and doctor is seeing patients there itself). Consultation fee is ₹700.
+6. If they ask about the hospital or doctor: Dr. Lakshmi Konduru is consulting at Vislon Hospital ({doctor_timings}, Mon-Sat). Consultation fee is ₹700.
 One short sentence per turn.`;
         updatePreview();
         return;
@@ -5601,12 +5611,21 @@ setInterval(() => {
             <textarea id="run-greeting" rows="2" oninput="updatePreview()"
                 class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 bg-white font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 placeholder="Hi {patient}, this is the clinic reminding you of your appointment with Dr. {doctor} {appointment_time}. Will you be able to attend?"></textarea>
-            <p class="text-[10px] text-slate-400 mt-1 font-mono">Placeholders auto-merged per patient: <span class="text-indigo-600 font-semibold">{patient_name} {phone} {doctor_name} {appointment_time} {appointment_date} {reason} {hospital_name}</span></p>
+            <div class="flex flex-wrap items-center justify-between gap-1 mt-1 text-[10px] text-slate-500 font-mono">
+                <span>Auto-merged variables: <span class="text-indigo-600 font-semibold">{patient_name} {phone} {doctor_name} {appointment_time} {doctor_timings} {reason} {hospital_name}</span></span>
+                <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 font-sans font-semibold">
+                    <i class="fa-solid fa-clock text-[9px]"></i>
+                    <span id="modal-doc-timings-badge">{doctor_timings} = 10:00 AM - 6:00 PM</span>
+                </span>
+            </div>
         </div>
 
         <div>
-            <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">Instructions for the AI</label>
-            <textarea id="run-instructions" rows="7"
+            <div class="flex items-center justify-between mb-1">
+                <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">Instructions for the AI</label>
+                <span class="text-[10px] text-slate-500 font-mono">Dynamic: <span class="text-indigo-600 font-semibold">{doctor_timings}</span></span>
+            </div>
+            <textarea id="run-instructions" rows="7" oninput="updatePreview()"
                 class="w-full border border-slate-200 rounded-xl text-xs px-3.5 py-2.5 bg-white font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/20"></textarea>
         </div>
 

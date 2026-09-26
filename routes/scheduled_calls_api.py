@@ -65,6 +65,21 @@ class FetchCalcomBookings(BaseModel):
     offset_minutes: Optional[int] = 60      # minutes before appointment to call
 
 
+def _format_12h(time_str: str) -> str:
+    """Convert '10:00' -> '10:00 AM', '18:00' -> '6:00 PM'"""
+    try:
+        parts = time_str.strip().split(":")
+        h = int(parts[0])
+        m = int(parts[1]) if len(parts) > 1 else 0
+        suffix = "PM" if h >= 12 else "AM"
+        h12 = h if h <= 12 else h - 12
+        if h12 == 0:
+            h12 = 12
+        return f"{h12}:{m:02d} {suffix}" if m != 0 else f"{h12}:00 {suffix}"
+    except Exception:
+        return time_str
+
+
 # ─────────────────────────────────────────────────────────────────────
 # List + cancel + retry + manual
 # ─────────────────────────────────────────────────────────────────────
@@ -1069,12 +1084,24 @@ async def add_to_walkins(body: AddToWalkinsBody, user = Depends(get_current_user
     now_utc = dt.datetime.now(dt.timezone.utc).isoformat()
     updated = 0
     cat = body.category or "post_surgery"
+
+    user_options = supabase_adapter.get_app_options(str(user_id)) or {}
+    doc_label = user_options.get("opd_hours_label")
+    if not doc_label:
+        from_12h = _format_12h(user_options.get("doctor_available_from") or "10:00")
+        to_12h = _format_12h(user_options.get("doctor_available_to") or "18:00")
+        doc_label = f"{from_12h} - {to_12h}"
+
     for lead in leads:
         ctx = dict(lead.get("context_json") or {})
         ctx["is_walkin"] = True
         ctx["category"] = cat
         ctx["campaign_type"] = cat
         ctx["consent_on_file"] = True
+        ctx["doctor_timings"] = doc_label
+        ctx["available_timings"] = doc_label
+        ctx["opd_hours"] = doc_label
+        ctx["doctor_hours"] = doc_label
         if body.greeting:
             ctx["custom_greeting"] = body.greeting
         if body.instructions:
@@ -1289,8 +1316,19 @@ async def run_follow_ups(body: RunBody, user = Depends(get_current_user)):
 
     # Insert scheduled_calls rows + mark leads as scheduled
     inserted = 0
+    user_options = supabase_adapter.get_app_options(user.id) or {}
+    doc_label = user_options.get("opd_hours_label")
+    if not doc_label:
+        from_12h = _format_12h(user_options.get("doctor_available_from") or "10:00")
+        to_12h = _format_12h(user_options.get("doctor_available_to") or "18:00")
+        doc_label = f"{from_12h} - {to_12h}"
+
     for pos, lead in enumerate(leads, start=1):
         ctx = dict(lead.get("context_json") or {})
+        ctx["doctor_timings"] = doc_label
+        ctx["available_timings"] = doc_label
+        ctx["opd_hours"] = doc_label
+        ctx["doctor_hours"] = doc_label
         ctx["patient_name"] = lead.get("patient_name") or ""
         ctx["phone"] = lead.get("phone") or ""
         ctx["reason"] = lead.get("reason") or ""
@@ -1444,21 +1482,6 @@ class DoctorTimingsBody(BaseModel):
     doctor_name: Optional[str] = "Dr. Lakshmi Konduru"
     from_time: str = Field(..., description="From time in HH:MM (24-hour) format, e.g. 10:00")
     to_time: str = Field(..., description="To time in HH:MM (24-hour) format, e.g. 18:00")
-
-
-def _format_12h(time_str: str) -> str:
-    """Convert '10:00' -> '10:00 AM', '18:00' -> '6:00 PM'"""
-    try:
-        parts = time_str.strip().split(":")
-        h = int(parts[0])
-        m = int(parts[1]) if len(parts) > 1 else 0
-        suffix = "PM" if h >= 12 else "AM"
-        h12 = h if h <= 12 else h - 12
-        if h12 == 0:
-            h12 = 12
-        return f"{h12}:{m:02d} {suffix}" if m != 0 else f"{h12}:00 {suffix}"
-    except Exception:
-        return time_str
 
 
 @router.get("/doctor_timings")
