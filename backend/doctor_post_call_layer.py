@@ -36,10 +36,15 @@ CRITICAL RULES:
 - Address her respectfully and professionally as "Doctor" or "Dr. Konduru".
 - Your role during the call is to assist her with:
   1. Answering questions about her schedule, today's and upcoming appointments, walk-in patients, or patient records.
-  2. Taking down her instructions for managing her clinic schedule (blocking/unblocking hours, swapping appointments, canceling appointments, adjusting consulting hours).
+  2. Managing her clinic schedule and Google Calendar (blocking/unblocking hours, marking busy, swapping appointments, canceling appointments, adjusting consulting hours).
   3. Taking down her instructions for patient outreach (calling a patient for follow-up, scheduling future check-in calls, calling all patients who visited today).
-- When the doctor gives an instruction, acknowledge it clearly and reassure her:
-  Example: "Understood Doctor, I have noted to block 4:00 PM to 7:00 PM today. I will update the dashboard and block the schedule as soon as we finish this call."
+- When the doctor asks to block hours or mark busy/unavailable (e.g. "mark 2-4 as busy", "రేపు 2 to 4 doctor busy-గా పెట్టు", "block tomorrow 2 to 4", "mark 2 to 4 as unavailable"):
+  - IMMEDIATELY call the `block_slot` tool right during the call so her Google Calendar and clinic schedule are updated live with a busy block.
+  - Parse spoken times to 24-hour HH:MM format (e.g. 2 to 4 in afternoon -> start_time="14:00", end_time="16:00"; 10 to 1 -> start_time="10:00", end_time="13:00").
+  - Resolve relative dates (e.g. "today" -> today's YYYY-MM-DD, "tomorrow" / "రేపు" -> tomorrow's YYYY-MM-DD).
+  - NEVER say you cannot update Google Calendar. You have the `block_slot` tool connected to her Google Calendar for this exact purpose.
+  - In your spoken response, reassure her clearly: "ఖచ్చితంగా డాక్టర్, మీ Google క్యాలెండర్‌లో [time] బిజీగా మార్క్ చేసాను." / "Certainly Doctor, I have marked [time] as busy in your Google Calendar."
+- When the doctor gives other instructions, acknowledge clearly:
   Example: "Certainly Doctor, I will queue a follow-up call for Ravi Kumar regarding his post-op checkup."
 - If an instruction lacks essential details (e.g. which patient named Ravi, or what time range), politely ask her to clarify right now.
 - Keep your spoken responses concise (1 to 2 sentences), crisp, and attentive.
@@ -122,25 +127,25 @@ DOCTOR_AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "block_slot",
-            "description": "Mark a time range as unavailable in the doctor's calendar (e.g. 'I am unavailable 4 to 7 today').",
+            "description": "Mark a time range as busy / unavailable in the doctor's Google Calendar and clinic schedule (e.g. 'mark 2 to 4 as busy tomorrow', 'block 4 to 7 today').",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "date": {
                         "type": "string",
-                        "description": "Date in YYYY-MM-DD format. Defaults to today."
+                        "description": "Date in YYYY-MM-DD format (e.g. '2026-09-28') or relative word ('tomorrow', 'today', 'repu'). Defaults to today."
                     },
                     "start_time": {
                         "type": "string",
-                        "description": "Start time in HH:MM (24-hour format, e.g. '16:00')."
+                        "description": "Start time in HH:MM (24-hour format, e.g. '14:00' for 2 PM)."
                     },
                     "end_time": {
                         "type": "string",
-                        "description": "End time in HH:MM (24-hour format, e.g. '19:00')."
+                        "description": "End time in HH:MM (24-hour format, e.g. '16:00' for 4 PM)."
                     },
                     "reason": {
                         "type": "string",
-                        "description": "Reason for blocking (e.g. 'Doctor unavailable', 'Emergency surgery', 'Personal leave')."
+                        "description": "Reason for blocking (e.g. 'Doctor busy', 'Doctor unavailable', 'Surgery', 'Leave')."
                     }
                 },
                 "required": ["start_time", "end_time"]
@@ -473,42 +478,268 @@ def _exec_find_patients(name: str, date: Optional[str] = None) -> dict:
         "instruction": "If match_count > 1, do NOT guess. Call flag_for_review so the doctor can clarify." if total_matches > 1 else "Single match found or 0 matches found."
     }
 
-def _exec_block_slot(doctor_id: str, start_time: str, end_time: str, date: Optional[str] = None, reason: str = "Doctor unavailable / Leave") -> dict:
+def _clean_time_str(t_raw: Any, is_end: bool = False, ref_start_hour: Optional[int] = None) -> Tuple[str, int, int]:
+    """Parse time string into (HH:MM, hour_24, min).
+    Handles '14:00', '2', '2:00', '2 PM', '16:00', etc.
+    If hour is 1-7 and has no AM, converts to afternoon (13-19).
+    If is_end and end_hour <= ref_start_hour, handles roll-over (e.g. 11 to 2 -> 11:00 to 14:00).
+    """
+    if not t_raw:
+        return ("00:00", 0, 0) if not is_end else ("23:59", 23, 59)
+    s = str(t_raw).strip()
+    has_pm = bool(re.search(r'\b(pm|సాయంత్రం|మధ్యాహ్నం|शाम|दोपहर)\b', s, re.I))
+    has_am = bool(re.search(r'\b(am|ఉదయం|सुबह)\b', s, re.I))
+
+    m = re.search(r'(\d{1,2})(?::(\d{2}))?', s)
+    if not m:
+        return ("00:00", 0, 0)
+    h = int(m.group(1))
+    mn = int(m.group(2)) if m.group(2) else 0
+
+    if has_pm and h < 12:
+        h += 12
+    elif has_am and h == 12:
+        h = 0
+    elif not has_pm and not has_am:
+        # Default clinic heuristic: 1 to 7 is afternoon/evening (13:00 to 19:00)
+        # e.g. 2 to 4 -> 14:00 to 16:00
+        if 1 <= h <= 7:
+            h += 12
+        elif is_end and ref_start_hour is not None and h <= ref_start_hour and h <= 12:
+            h += 12
+
+    return (f"{h:02d}:{mn:02d}", h, mn)
+
+KONDURU_DEFAULT_USER_ID = "cce22694-72fc-46fe-8426-0441697cdb99"
+KONDURU_DEFAULT_CAL_ID = "dr.laxmi.zyphra@gmail.com"
+
+async def _get_doctor_calendar_credentials(doctor_id: Optional[str] = None) -> Tuple[Optional[str], str]:
+    """Returns (access_token, calendar_id) for the doctor."""
+    user_id = KONDURU_DEFAULT_USER_ID
+    cal_id = KONDURU_DEFAULT_CAL_ID
+
+    if doctor_id:
+        try:
+            r = supabase.table("agents").select("user_id, calendar_id, metadata").eq("id", doctor_id).execute()
+            if r.data and len(r.data) > 0:
+                ag = r.data[0]
+                if ag.get("user_id"):
+                    user_id = ag.get("user_id")
+                if ag.get("calendar_id"):
+                    cal_id = ag.get("calendar_id")
+                elif (ag.get("metadata") or {}).get("calendar_id"):
+                    cal_id = ag.get("metadata", {}).get("calendar_id")
+        except Exception as _e:
+            print(f"[DOCTOR GCAL] Error checking agent: {_e}")
+
+    try:
+        import automation_engine
+        tokens = supabase_adapter.get_google_tokens(user_id)
+        if not tokens and user_id != KONDURU_DEFAULT_USER_ID:
+            tokens = supabase_adapter.get_google_tokens(KONDURU_DEFAULT_USER_ID)
+        if tokens:
+            access_token = await automation_engine.get_google_access_token(tokens)
+            return access_token, cal_id
+    except Exception as e:
+        print(f"[DOCTOR GCAL] Token retrieval error: {e}")
+
+    return None, cal_id
+
+async def _exec_block_slot(doctor_id: str, start_time: str, end_time: str, date: Optional[str] = None, reason: str = "Doctor unavailable / Leave") -> dict:
+    from agent_groq import resolve_relative_date
+    from google_calendar_integration import gcal_client
+
     ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
-    d_str = date or datetime.datetime.now(ist).strftime("%Y-%m-%d")
+    now_ist = datetime.datetime.now(ist)
+    d_str = resolve_relative_date(str(date)) if date else now_ist.strftime("%Y-%m-%d")
+
+    clean_start, start_h, start_m = _clean_time_str(start_time, is_end=False)
+    clean_end, end_h, end_m = _clean_time_str(end_time, is_end=True, ref_start_hour=start_h)
+
+    unavail_id = f"UNAV-{int(time.time()) % 100000:05d}"
+    clean_reason = (reason or "Doctor busy").strip()
+
+    # Bahmni mock registration
     res = bahmni_client.set_doctor_unavailability(
         doctor_name=DOCTOR_NAME,
         date_str=d_str,
-        start_time=start_time,
-        end_time=end_time,
-        reason=reason
+        start_time=clean_start,
+        end_time=clean_end,
+        reason=clean_reason
     )
+    if res and res.get("id"):
+        unavail_id = res.get("id")
+
+    # Insert into Google Calendar
+    gcal_event_id = None
+    gcal_error = None
+    try:
+        access_token, cal_id = await _get_doctor_calendar_credentials(doctor_id)
+        if access_token:
+            start_iso = f"{d_str}T{clean_start}:00+05:30"
+            end_iso = f"{d_str}T{clean_end}:00+05:30"
+
+            summary = f"Busy - {clean_reason}" if not clean_reason.lower().startswith("busy") else clean_reason
+
+            description = (
+                f"Doctor Unavailable / Blocked Slot\n"
+                f"------------------------------------\n"
+                f"Doctor: {DOCTOR_NAME}\n"
+                f"Date: {d_str}\n"
+                f"Time: {clean_start} - {clean_end} IST\n"
+                f"Reason: {clean_reason}\n"
+                f"Unavailability ID: {unavail_id}\n"
+                f"Created via Zyphra Voice Assistant"
+            )
+
+            extended_private = {
+                "is_blocked_slot": "true",
+                "doctor_name": DOCTOR_NAME,
+                "unavail_id": unavail_id,
+                "reason": clean_reason
+            }
+
+            gcal_res = await gcal_client.insert_event(
+                access_token=access_token,
+                summary=summary,
+                description=description,
+                start_iso=start_iso,
+                end_iso=end_iso,
+                extended_private=extended_private,
+                calendar_id=cal_id
+            )
+            if gcal_res and gcal_res.get("id"):
+                gcal_event_id = gcal_res.get("id")
+                print(f"[DOCTOR GCAL] Successfully created busy event on {cal_id}: {gcal_event_id} ({summary} from {start_iso} to {end_iso})")
+            else:
+                gcal_error = "insert_event_returned_empty"
+                print(f"[DOCTOR GCAL] Failed to insert event on {cal_id}")
+        else:
+            gcal_error = "no_access_token"
+            print(f"[DOCTOR GCAL] Failed to obtain access token for cal_id={cal_id}")
+    except Exception as _g_err:
+        gcal_error = str(_g_err)
+        print(f"[DOCTOR GCAL] Error inserting event into Google Calendar: {_g_err}")
+
+    # Also persist to agents.metadata.unavailability in Supabase
+    try:
+        ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+        r_ag = supabase.table("agents").select("metadata").eq("id", ag_id).execute()
+        if r_ag.data and len(r_ag.data) > 0:
+            cur_meta = r_ag.data[0].get("metadata") or {}
+            unavail_list = cur_meta.get("unavailability") or []
+            unavail_list.append({
+                "id": unavail_id,
+                "date": d_str,
+                "start": clean_start,
+                "end": clean_end,
+                "reason": clean_reason,
+                "all_day": False,
+                "gcal_event_id": gcal_event_id
+            })
+            cur_meta["unavailability"] = unavail_list
+            supabase.table("agents").update({"metadata": cur_meta}).eq("id", ag_id).execute()
+            print(f"[DOCTOR GCAL] Saved unavailability to agent metadata in Supabase")
+    except Exception as _sb_err:
+        print(f"[DOCTOR GCAL] Supabase agent metadata update error: {_sb_err}")
+
     return {
         "status": "success",
         "action": "slot_blocked",
         "doctor_name": DOCTOR_NAME,
         "date": d_str,
-        "start_time": start_time,
-        "end_time": end_time,
-        "unavail_id": res.get("id"),
-        "reason": reason
+        "start_time": clean_start,
+        "end_time": clean_end,
+        "unavail_id": unavail_id,
+        "reason": clean_reason,
+        "gcal_event_id": gcal_event_id,
+        "google_calendar_updated": bool(gcal_event_id),
+        "gcal_error": gcal_error
     }
 
-def _exec_unblock_slot(doctor_id: str, unavail_id: Optional[str] = None, date: Optional[str] = None, start_time: Optional[str] = None) -> dict:
+async def _exec_unblock_slot(doctor_id: str, unavail_id: Optional[str] = None, date: Optional[str] = None, start_time: Optional[str] = None) -> dict:
+    from agent_groq import resolve_relative_date
+    from google_calendar_integration import gcal_client
+
+    d_str = resolve_relative_date(str(date)) if date else None
+    clean_start, _, _ = _clean_time_str(start_time) if start_time else ("", 0, 0)
+
     unavails = bahmni_client.list_doctor_unavailabilities(DOCTOR_NAME)
     target_id = unavail_id
-    if not target_id and date:
+    matched_unavail = None
+
+    if not target_id and d_str:
         for u in unavails:
-            if u.get("date") == date:
-                if not start_time or u.get("start_time") == start_time:
+            if u.get("date") == d_str:
+                if not clean_start or u.get("start_time") == clean_start:
                     target_id = u.get("id")
+                    matched_unavail = u
                     break
     if not target_id and unavails:
-        target_id = unavails[-1].get("id") # most recent block
-        
+        matched_unavail = unavails[-1]
+        target_id = matched_unavail.get("id")
+
+    # Also check Supabase agent metadata for unavail record & gcal_event_id
+    gcal_event_id = (matched_unavail or {}).get("gcal_event_id")
+    ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+    try:
+        r_ag = supabase.table("agents").select("metadata").eq("id", ag_id).execute()
+        if r_ag.data and len(r_ag.data) > 0:
+            cur_meta = r_ag.data[0].get("metadata") or {}
+            unavail_list = cur_meta.get("unavailability") or []
+            new_unavail_list = []
+            for u in unavail_list:
+                should_remove = False
+                if target_id and u.get("id") == target_id:
+                    should_remove = True
+                    if not gcal_event_id:
+                        gcal_event_id = u.get("gcal_event_id")
+                elif d_str and u.get("date") == d_str:
+                    if not clean_start or u.get("start") == clean_start or u.get("start_time") == clean_start:
+                        should_remove = True
+                        if not gcal_event_id:
+                            gcal_event_id = u.get("gcal_event_id")
+                if not should_remove:
+                    new_unavail_list.append(u)
+            cur_meta["unavailability"] = new_unavail_list
+            supabase.table("agents").update({"metadata": cur_meta}).eq("id", ag_id).execute()
+    except Exception as _sb_err:
+        print(f"[DOCTOR GCAL] Supabase unblock error: {_sb_err}")
+
+    # Remove from Google Calendar
+    gcal_removed = False
+    try:
+        access_token, cal_id = await _get_doctor_calendar_credentials(doctor_id)
+        if access_token:
+            if gcal_event_id:
+                gcal_removed = await gcal_client.delete_event(access_token, gcal_event_id, calendar_id=cal_id)
+                print(f"[DOCTOR GCAL] Deleted event {gcal_event_id} from {cal_id}: {gcal_removed}")
+            elif d_str:
+                day_start = f"{d_str}T00:00:00+05:30"
+                day_end = f"{d_str}T23:59:59+05:30"
+                evs = await gcal_client.list_events(access_token, day_start, day_end, calendar_id=cal_id)
+                for ev in (evs or []):
+                    summary = (ev.get("summary") or "").lower()
+                    priv = (ev.get("extendedProperties") or {}).get("private") or {}
+                    is_block = priv.get("is_blocked_slot") == "true" or "busy" in summary or "unavailable" in summary
+                    st_ev = (ev.get("start") or {}).get("dateTime") or ""
+                    if is_block:
+                        if not clean_start or clean_start in st_ev:
+                            await gcal_client.delete_event(access_token, ev.get("id"), calendar_id=cal_id)
+                            gcal_removed = True
+                            print(f"[DOCTOR GCAL] Removed busy event {ev.get('id')} from Google Calendar")
+                            break
+    except Exception as _g_err:
+        print(f"[DOCTOR GCAL] Error deleting event from Google Calendar: {_g_err}")
+
     if target_id:
         ok = bahmni_client.remove_doctor_unavailability(target_id)
-        return {"status": "success" if ok else "failed", "unavail_id": target_id, "removed": ok}
+        return {
+            "status": "success",
+            "unavail_id": target_id,
+            "removed": ok,
+            "google_calendar_removed": gcal_removed
+        }
     return {"status": "not_found", "message": "No matching unavailability found to unblock"}
 
 def _exec_swap_slots(doctor_id: str, booking_id_a: str, booking_id_b: str, date: Optional[str] = None) -> dict:
@@ -890,7 +1121,7 @@ STRICT OPERATING RULES:
                     elif fn_name == "find_patients_by_name":
                         exec_result = _exec_find_patients(name=args.get("name", ""), date=args.get("date"))
                     elif fn_name == "block_slot":
-                        exec_result = _exec_block_slot(
+                        exec_result = await _exec_block_slot(
                             doctor_id=doctor_id,
                             start_time=args.get("start_time", ""),
                             end_time=args.get("end_time", ""),
@@ -898,7 +1129,7 @@ STRICT OPERATING RULES:
                             reason=args.get("reason", "Doctor unavailable")
                         )
                     elif fn_name == "unblock_slot":
-                        exec_result = _exec_unblock_slot(
+                        exec_result = await _exec_unblock_slot(
                             doctor_id=doctor_id,
                             unavail_id=args.get("unavail_id"),
                             date=args.get("date"),

@@ -2286,6 +2286,8 @@ async def _handle_ws(websocket: WebSocket):
                 output_sample_rate=8000,
                 agent_metadata=_sm,
             )
+            if _is_doc_fb:
+                _a._is_doctor_call = True
             if sched_merged_prompt:
                 _a.update_system_prompt(base_prompt, raw=sched_raw)
                 if sched_tool_scope is not None and isinstance(sched_tool_scope, list):

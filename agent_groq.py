@@ -267,19 +267,12 @@ def _fmt_spoken_date(d):
         return str(d)
 
 _ABSENCE_KEYWORDS = re.compile(
-
-    r'(?i)\b(leave|on leave|not available|unavailable|absent|out[\s-]?of[\s-]?office|ooo|'
-
+    r'(?i)\b(busy|blocked|block|leave|on leave|not available|unavailable|absent|out[\s-]?of[\s-]?office|ooo|'
     r'holiday|off\s+today|not\s+in|sick|emergency|conference|out of station|surgery|operation|procedure|'
-
     r'doctor\s+not\s+available|doctor\s+unavailable|dr\s+not\s+available|dr\s+unavailable|'
-
     r'no\s+walk[\s-]?ins?|walk[\s-]?ins?\s+(closed|paused|unavailable|not\s+accepted))\b'
-
-    r'|(డాక్టర్\s*అందుబాటులో\s*లేరు|సెలవు|సర్జరీ|ఆపరేషన్)'
-
-    r'|(डॉक्टर\s*उपलब्ध\s*नहीं|छुट्टी|सर्जरी)'
-
+    r'|(డాక్టర్\s*అందుబాటులో\s*లేరు|సెలవు|సర్జరీ|ఆపరేషన్|బిజీ)'
+    r'|(डॉक्टर\s*उपलब्ध\s*नहीं|छुट्टी|सर्जरी|बिजी)'
 )
 
 _VISILON_REGEX = re.compile(
@@ -9472,20 +9465,24 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 elif tool_name == "find_patients_by_name":
                     res = _exec_find_patients(name=fn_args.get("name", ""), date=fn_args.get("date"))
                 elif tool_name == "block_slot":
-                    res = _exec_block_slot(
+                    res = await _exec_block_slot(
                         doctor_id=doc_uid,
                         start_time=fn_args.get("start_time", ""),
                         end_time=fn_args.get("end_time", ""),
                         date=fn_args.get("date"),
-                        reason=fn_args.get("reason", "Doctor unavailable")
+                        reason=fn_args.get("reason", "Doctor busy")
                     )
+                    if hasattr(self, "_day_events_cache") and self._day_events_cache:
+                        self._day_events_cache.clear()
                 elif tool_name == "unblock_slot":
-                    res = _exec_unblock_slot(
+                    res = await _exec_unblock_slot(
                         doctor_id=doc_uid,
                         unavail_id=fn_args.get("unavail_id"),
                         date=fn_args.get("date"),
                         start_time=fn_args.get("start_time")
                     )
+                    if hasattr(self, "_day_events_cache") and self._day_events_cache:
+                        self._day_events_cache.clear()
                 elif tool_name == "swap_slots":
                     res = _exec_swap_slots(
                         doctor_id=doc_uid,
@@ -18729,7 +18726,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     nearest = [hhmm_to_12h(s) for _, s in sorted(with_dist)[:2]]
                 nearest_str = " or ".join(nearest) if nearest else "no nearby slot"
                 self._last_avail_verdict = "busy"
-                blocks_display, _ = format_available_blocks(free_slots_hhmm)
+                blocks_display, _, _ = format_available_blocks(free_slots_hhmm)
                 _conflict_reason = "Doctor is not available"
                 for b in busy_ranges:
                     b_s = b.get("start")
