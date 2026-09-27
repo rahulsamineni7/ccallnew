@@ -411,8 +411,8 @@ def _format_appointment_time(ctx: dict, lang: str = "en") -> str:
 
     raw_str = str(raw).strip()
     dt_val = None
+    clean_iso = raw_str.replace("Z", "+00:00")
     try:
-        clean_iso = raw_str.replace("Z", "+00:00")
         dt_val = datetime.datetime.fromisoformat(clean_iso)
     except Exception:
         for fmt in (
@@ -421,16 +421,29 @@ def _format_appointment_time(ctx: dict, lang: str = "en") -> str:
             "%Y-%m-%d",
             "%d-%m-%Y %H:%M",
             "%d/%m/%Y %H:%M",
+            "%H:%M:%S",
+            "%H:%M",
             "%I:%M %p",
+            "%I:%M%p",
+            "%I %p",
         ):
             try:
                 dt_val = datetime.datetime.strptime(raw_str, fmt)
+                # If only time was parsed, attach today's date
+                if "%Y" not in fmt and "%d" not in fmt:
+                    now_today = datetime.datetime.now().date()
+                    dt_val = datetime.datetime.combine(now_today, dt_val.time())
                 break
             except Exception:
                 pass
 
     if not dt_val:
-        return raw_str
+        # Fallback: if raw_str has 15:00 or time strings, normalize to spoken words
+        try:
+            from smallest_tts import normalize_for_tts
+            return normalize_for_tts(raw_str)
+        except Exception:
+            return raw_str
 
     ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
     if dt_val.tzinfo is not None:
@@ -443,16 +456,33 @@ def _format_appointment_time(ctx: dict, lang: str = "en") -> str:
     hour_24 = dt_ist.hour
     minute = dt_ist.minute
     hour_12 = hour_24 % 12 or 12
-    min_str = f":{minute:02d}" if minute != 0 else ":00"
     am_pm = "AM" if hour_24 < 12 else "PM"
 
     te_period = "ఉదయం" if hour_24 < 12 else "మధ్యాహ్నం" if hour_24 < 16 else "సాయంత్రం" if hour_24 < 20 else "రాత్రి"
-    te_time = f"{te_period} {hour_12}{min_str} గంటలకు"
-
     hi_period = "सुबह" if hour_24 < 12 else "दोपहर" if hour_24 < 16 else "शाम" if hour_24 < 20 else "रात"
-    hi_time = f"{hi_period} {hour_12}{min_str} बजे"
 
-    en_time = f"{hour_12}{min_str} {am_pm}"
+    if minute == 0:
+        te_time = f"{te_period} {hour_12} గంటలకు"
+        hi_time = f"{hi_period} {hour_12} बजे"
+        en_time = f"{hour_12} {am_pm}"
+    elif minute == 30:
+        te_time = f"{te_period} {hour_12}న్నర గంటలకు"
+        prefix = "डेढ़" if hour_12 == 1 else "ढाई" if hour_12 == 2 else f"साढ़े {hour_12}"
+        hi_time = f"{hi_period} {prefix} बजे"
+        en_time = f"{hour_12}:30 {am_pm}"
+    elif minute == 15:
+        te_time = f"{te_period} {hour_12} గంటల 15 నిమిషాలకు"
+        hi_time = f"{hi_period} सवा {hour_12} बजे"
+        en_time = f"{hour_12}:15 {am_pm}"
+    elif minute == 45:
+        te_time = f"{te_period} {hour_12} గంటల 45 నిమిషాలకు"
+        next_h = 1 if hour_12 == 12 else hour_12 + 1
+        hi_time = f"{hi_period} पौने {next_h} बजे"
+        en_time = f"{hour_12}:45 {am_pm}"
+    else:
+        te_time = f"{te_period} {hour_12} గంటల {minute} నిమిషాలకు"
+        hi_time = f"{hi_period} {hour_12} बजकर {minute} मिनट"
+        en_time = f"{hour_12}:{minute:02d} {am_pm}"
 
     weekdays_en = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     weekdays_te = ["సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఆదివారం"]

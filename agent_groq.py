@@ -10225,12 +10225,20 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         }
         _lang_line = f"\n[CRITICAL LANG]: Reply ONLY in {_lang_instructions.get(curr_lang, _lang_instructions['te'])}"
 
+        _spoken_time_rule = (
+            "\n[NATURAL SPOKEN TIME RULE]: NEVER speak 24-hour military times (like 15:00, 16:00, 17:00) or raw colon times (like 15:00, 3:00, or 15: zero). "
+            "In Telugu, speak times naturally: e.g. 'మధ్యాహ్నం 3 గంటలకు', 'ఉదయం 10 గంటలకు', 'సాయంత్రం 5 గంటలకు', 'ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు'. "
+            "In Hindi, speak times naturally: e.g. 'दोपहर 3 बजे', 'सुबह 10 बजे', 'शाम 5 बजे', 'सुबह 10 बजे से शाम 6 बजे तक'. "
+            "In English, speak 12-hour times: '3 PM', '10 AM', '5 PM'."
+        )
+
         dynamic_ctx = (
             _enforce_hdr
             + f"\n[TODAY]: {current_ist.strftime('%A %Y-%m-%d')} IST."
             + f"\n[UPCOMING DAYS]: {', '.join(upcoming_days)}"
             + "\n[YEAR RULE]: NEVER say a year out loud and NEVER ask the caller which year they "
               "mean — callers say \"the 14th\", not a year. Day and month only."
+            + _spoken_time_rule
             + self._collected_state_line()
             + _failed_booking_hint
             + _lang_line
@@ -13234,6 +13242,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 + _resolved_date_line
                 + _relative_date_reminder
                 + _location_rule
+                + _spoken_time_rule
                 + _lang_line
                 + f"\n\n{state_tracker}"
             ).strip()
@@ -18303,39 +18312,28 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             opd_end = datetime.time(opd_end_hour, opd_end_min)
 
             if time_str and req_dt is not None:
+                spoken_h12 = f"{req_hour if req_hour <= 12 else req_hour - 12}{f':{req_min:02d}' if req_min != 0 else ''} {'PM' if req_hour >= 12 else 'AM'}"
                 if not (opd_start <= datetime.time(req_hour, req_min) <= opd_end):
-                    return (f"RESULT: OUTSIDE_OPD. Requested {date_str} {time_str} ({weekday_name} {req_hour}:{req_min:02d}) is outside "
+                    return (f"RESULT: OUTSIDE_OPD. Requested {date_str} {spoken_h12} ({weekday_name}) is outside "
                             f"OPD hours ({opd_hours_label} IST). Tell caller and ask for a time between {opd_hours_label}.")
                 if date_only == now_ist.date() and req_dt < now_ist:
-                    h12 = f"{req_hour if req_hour <= 12 else req_hour - 12}:{req_min:02d} {'PM' if req_hour >= 12 else 'AM'}"
-                    return (f"RESULT: SLOT_PAST. Requested time {h12} on {date_str} has already passed today. "
+                    return (f"RESULT: SLOT_PAST. Requested time {spoken_h12} on {date_str} has already passed today. "
                             f"Tell the caller that this time has already passed today, and offer upcoming available slots.")
 
             # Check unavailability reasons FIRST to narrate reasons to caller
-
             unavail = self.agent_metadata.get("unavailability") or []
-
             for block in unavail:
-
                 if block.get("date") == date_str:
-
                     if block.get("all_day"):
-
                         reason = block.get("reason") or "Doctor is out of office"
-
                         return f"RESULT: BUSY. The doctor is unavailable all day on {date_str}. Reason: {reason}. Narrate this reason to the caller."
-
                     elif time_str:
-
                         b_start = block.get("start")
-
                         b_end = block.get("end")
-
                         if b_start and b_end and b_start <= time_str < b_end:
-
                             reason = block.get("reason") or "Doctor is unavailable at this time"
-
-                            return f"RESULT: BUSY. The slot {time_str} is unavailable. Reason: {reason}. Narrate this to the caller."
+                            spoken_b_time = f"{req_hour if req_hour <= 12 else req_hour - 12}{f':{req_min:02d}' if req_min != 0 else ''} {'PM' if req_hour >= 12 else 'AM'}" if 'req_hour' in locals() else time_str
+                            return f"RESULT: BUSY. The slot {spoken_b_time} is unavailable. Reason: {reason}. Narrate this to the caller."
 
             # ── Step 3: get slot availability ─────────────────────────────────
 
@@ -18575,9 +18573,40 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     blocks.append((current_block_start.time(), current_block_end.time()))
                 return blocks
 
+            def to_te_time(hhmm, with_gantalu=True):
+                h, m = map(int, hhmm.split(":"))
+                if h < 12: period = "ఉదయం"
+                elif h < 16: period = "మధ్యాహ్నం"
+                elif h < 20: period = "సాయంత్రం"
+                else: period = "రాత్రి"
+                hd = h if h <= 12 else h - 12
+                if hd == 0: hd = 12
+                if m == 0:
+                    return f"{period} {hd} గంటల" if not with_gantalu else f"{period} {hd} గంటలకు"
+                elif m == 30:
+                    return f"{period} {hd}న్నర గంటల" if not with_gantalu else f"{period} {hd}న్నర గంటలకు"
+                else:
+                    return f"{period} {hd} గంటల {m} నిమిషాల" if not with_gantalu else f"{period} {hd} గంటల {m} నిమిషాలకు"
+
+            def to_hi_time(hhmm, with_baje=True):
+                h, m = map(int, hhmm.split(":"))
+                if h < 12: period = "सुबह"
+                elif h < 16: period = "दोपहर"
+                elif h < 20: period = "शाम"
+                else: period = "रात"
+                hd = h if h <= 12 else h - 12
+                if hd == 0: hd = 12
+                if m == 0:
+                    return f"{period} {hd} बजे"
+                elif m == 30:
+                    prefix = "डेढ़" if hd == 1 else "ढाई" if hd == 2 else f"साढ़े {hd}"
+                    return f"{period} {prefix} बजे"
+                else:
+                    return f"{period} {hd} बजकर {m} मिनट"
+
             def format_available_blocks(slots_hhmm):
                 if not slots_hhmm:
-                    return "no available time windows", "సమయాలు అందుబాటులో లేవు"
+                    return "no available time windows", "సమయాలు అందుబాటులో లేవు", "कोई स्लॉट उपलब्ध नहीं है"
                 blocks = group_slots_into_blocks(slots_hhmm)
                 block_strs_en = [f"{hhmm_to_12h(b[0].strftime('%H:%M'))} to {hhmm_to_12h(b[1].strftime('%H:%M'))}" for b in blocks]
                 if len(block_strs_en) == 1:
@@ -18587,16 +18616,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 else:
                     blocks_display_en = ", ".join(block_strs_en[:-1]) + f", and {block_strs_en[-1]}"
 
-                def to_te_time(hhmm):
-                    h, m = map(int, hhmm.split(":"))
-                    period = "సాయంత్రం" if h >= 12 else "ఉదయం"
-                    hd = h if h <= 12 else h - 12
-                    if hd == 0: hd = 12
-                    return f"{period} {hd}:{m:02d}" if m else f"{period} {hd}:00"
-
-                block_strs_te = [f"{to_te_time(b[0].strftime('%H:%M'))} నుండి {to_te_time(b[1].strftime('%H:%M'))} వరకు" for b in blocks]
+                block_strs_te = [f"{to_te_time(b[0].strftime('%H:%M'), with_gantalu=False)} నుండి {to_te_time(b[1].strftime('%H:%M'), with_gantalu=False)} వరకు" for b in blocks]
                 blocks_display_te = " మరియు ".join(block_strs_te)
-                return blocks_display_en, blocks_display_te
+
+                block_strs_hi = [f"{to_hi_time(b[0].strftime('%H:%M'))} से {to_hi_time(b[1].strftime('%H:%M'))} तक" for b in blocks]
+                blocks_display_hi = " और ".join(block_strs_hi)
+
+                return blocks_display_en, blocks_display_te, blocks_display_hi
 
             req_doctor = fn_args.get("doctor_name", "").lower()
             
@@ -18617,7 +18643,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     if not free_slots_hhmm:
                         return (f"RESULT: WALK_IN_AVAILABILITY. Date {date_str} ({weekday_name}).{partial_notes} "
                                 f"No walk-in hours available. Tell the caller EXACTLY: 'Sorry, the doctor has no walk-in hours available on this date. Would you like to check another day?'.")
-                    blocks_display, _ = format_available_blocks(free_slots_hhmm)
+                    blocks_display, _, _ = format_available_blocks(free_slots_hhmm)
                     return (f"RESULT: WALK_IN_AVAILABILITY. Date {date_str} ({weekday_name}).{partial_notes} "
                             f"The doctor is available for walk-ins from {blocks_display}. "
                             f"Tell the caller: 'He is available for walk-ins from {blocks_display} on this day. You can visit anytime during these hours.'")
@@ -18632,45 +18658,57 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                             f"that, naming the doctor and the date. Then "
                             + self._offer_wider_search(_req_doc, date_only, "week"))
                 _spoken_date = f"{weekday_name} {_fmt_spoken_date(date_only)}"
-                blocks_display_en, blocks_display_te = format_available_blocks(free_slots_hhmm)
+                blocks_display_en, blocks_display_te, blocks_display_hi = format_available_blocks(free_slots_hhmm)
                 weekday_te_map = {"Monday": "సోమవారం", "Tuesday": "మంగళవారం", "Wednesday": "బుధవారం", "Thursday": "గురువారం", "Friday": "శుక్రవారం", "Saturday": "శనివారం", "Sunday": "ఆదివారం"}
                 weekday_te = weekday_te_map.get(weekday_name, weekday_name)
+                weekday_hi_map = {"Monday": "सोमवार", "Tuesday": "मंगलवार", "Wednesday": "बुधवार", "Thursday": "गुरुवार", "Friday": "शुक्रवार", "Saturday": "शनिवार", "Sunday": "रविवार"}
+                weekday_hi = weekday_hi_map.get(weekday_name, weekday_name)
                 if date_only == now_ist.date():
                     return (f"RESULT: ALL_SLOTS_FOR_DATE. Date {date_str} (Today, {weekday_name}).{partial_notes} "
                             f"Available booking time range for {_req_doc} today: {blocks_display_en}. "
                             f"Tell the caller: 'Dr. Lakshmi Konduru is available today from {blocks_display_en}. What time would you prefer?' "
-                            f"(Telugu: 'ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'). "
-                            f"MANDATORY INSTRUCTION: You MUST speak the available time strictly as a RANGE ({blocks_display_en}). "
-                            f"You are FORBIDDEN from reciting individual 15-minute slot times. Ask what time they prefer.")
+                            f"(Telugu: 'ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
+                            f"Hindi: 'आज डॉक्टर लक्ष्मी कोंडूरू {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
+                            f"MANDATORY INSTRUCTION: You MUST speak the available time strictly in natural spoken words. NEVER say military times or colon times like '15:00' or '15: zero'. Ask what time they prefer.")
                 return (f"RESULT: ALL_SLOTS_FOR_DATE. Date {date_str} ({weekday_name}).{partial_notes} "
                         f"Available booking time range for {_req_doc} on {_spoken_date}: {blocks_display_en}. "
                         f"Tell the caller: 'On {weekday_name}, Dr. Lakshmi Konduru is available from {blocks_display_en}. What time would you prefer?' "
-                        f"(Telugu: '{weekday_te} నాడు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'). "
-                        f"MANDATORY INSTRUCTION: You MUST speak the available time strictly as a RANGE ({blocks_display_en}). "
-                        f"You are FORBIDDEN from reciting individual 15-minute slot times. Ask what time they prefer.")
+                        f"(Telugu: '{weekday_te} నాడు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
+                        f"Hindi: '{weekday_hi} को डॉक्टर लक्ष्मी कोंडूरू {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
+                        f"MANDATORY INSTRUCTION: You MUST speak the available time strictly in natural spoken words. NEVER say military times or colon times like '15:00' or '15: zero'. Ask what time they prefer.")
             
             # Time requested — compare directly
             req_hhmm = f"{int(m_t.group(1)):02d}:{m_t.group(2)}"
+            spoken_req_12h = hhmm_to_12h(req_hhmm)
+            spoken_req_te = to_te_time(req_hhmm)
+            spoken_req_hi = to_hi_time(req_hhmm)
+            weekday_te_map = {"Monday": "సోమవారం", "Tuesday": "మంగళవారం", "Wednesday": "బుధవారం", "Thursday": "గురువారం", "Friday": "శుక్రవారం", "Saturday": "శనివారం", "Sunday": "ఆదివారం"}
+            weekday_te = weekday_te_map.get(weekday_name, weekday_name)
+            weekday_hi_map = {"Monday": "सोमवार", "Tuesday": "मंगलवार", "Wednesday": "बुधवार", "Thursday": "गुरुवार", "Friday": "शुक्रवार", "Saturday": "शनिवार", "Sunday": "रविवार"}
+            weekday_hi = weekday_hi_map.get(weekday_name, weekday_name)
+
             if req_hhmm in free_slots_hhmm:
                 if is_walk_in:
-                    blocks_display, _ = format_available_blocks(free_slots_hhmm)
-                    return (f"RESULT: WALK_IN_AVAILABILITY. Requested {date_str} {req_hhmm} IST is within the doctor's walk-in hours. "
+                    blocks_display, _, _ = format_available_blocks(free_slots_hhmm)
+                    return (f"RESULT: WALK_IN_AVAILABILITY. Requested {date_str} {spoken_req_12h} is within the doctor's walk-in hours. "
                             f"The doctor is available for walk-ins from {blocks_display} on this day.")
                 self._last_checked_time = f"{date_str}T{req_hhmm}:00+05:30"
                 self._last_avail_verdict = "free"
                 self._waitlist_slot = None
                 if self._active_workflow() == "reschedule" and getattr(self, "_found_event", None):
-                    return (f"RESULT: SLOT_FREE for {_req_doc} on {date_str} ({weekday_name}) at {hhmm_to_12h(req_hhmm)} IST. "
+                    return (f"RESULT: SLOT_FREE for {_req_doc} on {date_str} ({weekday_name}) at {spoken_req_12h} IST. "
                             f"This slot is AVAILABLE. The caller is RESCHEDULING — do NOT ask for name or phone. "
                             f"Confirm the new time WITH the doctor's name ({_req_doc}) and the date ({weekday_name} {date_str}), then call reschedule_appointment.")
-                return (f"RESULT: SLOT_FREE for {_req_doc} on {date_str} ({weekday_name}) at {hhmm_to_12h(req_hhmm)} IST. "
+                return (f"RESULT: SLOT_FREE for {_req_doc} on {date_str} ({weekday_name}) at {spoken_req_12h} IST. "
                         f"This requested slot is AVAILABLE. "
-                        f"Tell the caller: 'Yes, {hhmm_to_12h(req_hhmm)} on {weekday_name} is available with {_req_doc}. Would you like me to book that for you?' "
+                        f"Tell the caller: 'Yes, {spoken_req_12h} on {weekday_name} is available with {_req_doc}. Would you like me to book that for you?' "
+                        f"(Telugu: 'అవునండి, {weekday_te} నాడు {spoken_req_te} డాక్టర్ లక్ష్మి కొండూరు గారితో స్లాట్ ఖాళీగా ఉంది. మీ కోసం బుక్ చేయమంటారా?'; "
+                        f"Hindi: 'हाँ, {weekday_hi} को {spoken_req_hi} डॉक्टर लक्ष्मी कोंडूरू के साथ स्लॉट उपलब्ध है। क्या मैं आपके लिए बुक कर दूँ?'). "
                         f"Do NOT ask for name or start booking until the caller confirms they want to book.")
             else:
                 if is_walk_in:
-                    blocks_display, _ = format_available_blocks(free_slots_hhmm)
-                    return (f"RESULT: WALK_IN_AVAILABILITY. Requested walk-in time {hhmm_to_12h(req_hhmm)} is NOT available. "
+                    blocks_display, _, _ = format_available_blocks(free_slots_hhmm)
+                    return (f"RESULT: WALK_IN_AVAILABILITY. Requested walk-in time {spoken_req_12h} is NOT available. "
                             f"The doctor's walk-in hours for {date_str} are: {blocks_display}.")
                 if not free_slots_hhmm:
                     self._last_avail_verdict = "busy"
@@ -18678,7 +18716,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         return (f"RESULT: NO_SLOTS_TODAY for {_req_doc} on {date_str} ({weekday_name}). "
                                 f"There are no remaining available slots for today. "
                                 f"Tell the caller: 'There are no more available slots with Dr. Lakshmi Konduru today. Would you like me to check tomorrow?'")
-                    return (f"RESULT: SLOT_BUSY for {_req_doc} on {date_str} ({weekday_name}) at {hhmm_to_12h(req_hhmm)} IST. "
+                    return (f"RESULT: SLOT_BUSY for {_req_doc} on {date_str} ({weekday_name}) at {spoken_req_12h} IST. "
                             f"That slot is NOT free, and there are no other free slots left for {_req_doc} on {date_str}. "
                             + self._offer_wider_search(_req_doc, date_only, "week"))
                 req_minutes = int(m_t.group(1)) * 60 + int(m_t.group(2))

@@ -22,6 +22,7 @@ echo "Copying files from /tmp to /opt/zyphra..."
 [ -f /tmp/doctor_post_call_layer.py ] && cp -f /tmp/doctor_post_call_layer.py /opt/zyphra/backend/doctor_post_call_layer.py
 [ -f /tmp/automation_engine.py ] && cp -f /tmp/automation_engine.py /opt/zyphra/automation_engine.py
 [ -f /tmp/sarvam_tts.py ] && cp -f /tmp/sarvam_tts.py /opt/zyphra/sarvam_tts.py
+[ -f /tmp/smallest_tts.py ] && cp -f /tmp/smallest_tts.py /opt/zyphra/smallest_tts.py
 [ -f /tmp/dr_konduru_prompt.md ] && cp -f /tmp/dr_konduru_prompt.md /opt/zyphra/dr_konduru_prompt.md
 [ -f /tmp/update_konduru_prompt.py ] && cp -f /tmp/update_konduru_prompt.py /opt/zyphra/update_konduru_prompt.py
 
@@ -47,6 +48,7 @@ $PY_BIN -m py_compile /opt/zyphra/vobiz_sdk_routes.py
 $PY_BIN -m py_compile /opt/zyphra/agent_groq.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_pipeline.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_tts.py
+$PY_BIN -m py_compile /opt/zyphra/smallest_tts.py
 $PY_BIN -m py_compile /opt/zyphra/routes/sarvam_api.py
 $PY_BIN -m py_compile /opt/zyphra/backend/whatsapp_client.py
 $PY_BIN -m py_compile /opt/zyphra/backend/doctor_timings_store.py

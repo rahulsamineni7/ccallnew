@@ -21,6 +21,7 @@ files_to_scp = [
     (os.path.join("backend", "doctor_post_call_layer.py"), "/tmp/doctor_post_call_layer.py"),
     ("automation_engine.py", "/tmp/automation_engine.py"),
     ("sarvam_tts.py", "/tmp/sarvam_tts.py"),
+    ("smallest_tts.py", "/tmp/smallest_tts.py"),
     ("dr_konduru_prompt.md", "/tmp/dr_konduru_prompt.md"),
     ("update_konduru_prompt.py", "/tmp/update_konduru_prompt.py"),
 ]
