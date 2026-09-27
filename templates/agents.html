@@ -398,14 +398,8 @@
     <!-- Main Container -->
     <div class="flex-1 bg-white rounded-2xl flex flex-col overflow-hidden shadow-sm border border-slate-200/80">
         <!-- Top Title Bar -->
-        <div class="px-6 pt-5 pb-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h1 class="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                        Follow-ups
-                    </h1>
-                    <p class="text-xs text-slate-500 mt-0.5 font-medium">Patients due for a check-in call, based on the follow-up date set at their visit.</p>
-                </div>
+        <div class="px-6 pt-3 pb-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
                 <!-- Navigation Tabs -->
                 <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
                     <button id="tab-inbox" onclick="switchTab('inbox')" class="tab-btn active px-3.5 py-1.5 text-xs font-bold rounded-lg transition">
@@ -557,12 +551,6 @@
                             </div>
                             <p class="text-[11px] text-slate-500 font-medium">Patients due for check-in. The doctor controls when to click <strong>"Call now"</strong>.</p>
                         </div>
-                    </div>
-
-                    <div class="flex items-center gap-2">
-                        <button onclick="openAddWalkinModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl shadow-xs transition">
-                            <i class="fa-solid fa-plus text-[10px]"></i> Add walk-in
-                        </button>
                     </div>
                 </div>
 
@@ -4724,14 +4712,13 @@ function renderGoogleSyncedTable() {
                         <span>Run</span>
                     </button>
                     <button onclick="showLeadDetail('${esc(l.id)}')" title="View lead details"
-                        class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                        class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer">
                         <i class="fa-solid fa-eye text-xs"></i>
                     </button>
-                    ${isPending ? `
-                    <button onclick="dismissLead('${esc(l.id)}')" title="Dismiss"
-                        class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition text-xs font-semibold">
-                        Dismiss
-                    </button>` : ''}
+                    <button onclick="deleteAppointment('${esc(l.id)}', '${esc(l.patient_name || 'this patient')}')" title="Delete appointment"
+                        class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
                 </div>
             </td>
         </tr>`;
@@ -4887,12 +4874,7 @@ function renderWalkinCards() {
     if (!_walkinLeads.length) {
         container.innerHTML = `
             <div class="text-center py-12 bg-slate-50/80 rounded-2xl border border-dashed border-slate-200">
-                <i class="fa-solid fa-person-walking text-3xl text-slate-300 mb-2"></i>
-                <p class="text-xs font-bold text-slate-700">No patients currently in this walk-in queue</p>
-                <p class="text-[11px] text-slate-400 mt-1">Select patients with checkboxes in the Appointments table above and click "Add to Walk-ins", or click "+ Add walk-in".</p>
-                <button onclick="openAddWalkinModal()" class="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-plus text-[10px]"></i> Add walk-in
-                </button>
+                <p class="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">Select patients with checkboxes in the Appointments table above and click <strong>"Run Calls"</strong> &rarr; <strong>"Send to Walk-ins"</strong>.</p>
             </div>`;
         return;
     }
@@ -5026,6 +5008,25 @@ async function dismissLead(id) {
             loadGoogleSyncedTable(),
             loadWalkinQueue()
         ]);
+    }
+}
+
+// ── DELETE APPOINTMENT ──────────────────────────────────────────
+async function deleteAppointment(id, name) {
+    if (!confirm(`Are you sure you want to delete the appointment for ${name || 'this patient'}?`)) return;
+    try {
+        const r = await api(`/api/follow_ups/${id}`, { method: 'DELETE' });
+        if (r && r.ok) {
+            if (typeof showToast === 'function') showToast('Appointment deleted successfully', 'success', 2500);
+            await Promise.all([
+                loadGoogleSyncedTable(),
+                loadWalkinQueue()
+            ]);
+        } else {
+            if (typeof showToast === 'function') showToast((r && r.detail) || 'Failed to delete appointment', 'error', 3000);
+        }
+    } catch (e) {
+        if (typeof showToast === 'function') showToast('Error deleting appointment', 'error', 3000);
     }
 }
 

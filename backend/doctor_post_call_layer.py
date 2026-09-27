@@ -44,6 +44,12 @@ CRITICAL RULES:
   - Resolve relative dates (e.g. "today" -> today's YYYY-MM-DD, "tomorrow" / "రేపు" -> tomorrow's YYYY-MM-DD).
   - NEVER say you cannot update Google Calendar. You have the `block_slot` tool connected to her Google Calendar for this exact purpose.
   - In your spoken response, reassure her clearly: "ఖచ్చితంగా డాక్టర్, మీ Google క్యాలెండర్‌లో [time] బిజీగా మార్క్ చేసాను." / "Certainly Doctor, I have marked [time] as busy in your Google Calendar."
+- When the doctor asks to send or add a patient to walk-ins (e.g. "send [patient] to walk-ins", "move [patient] to walk-in queue", "వాక్-ఇన్స్‌లోకి పెట్టు"):
+  - RESTRICTION: You CAN ONLY send patients who already have an appointment listed in the Appointments tab!
+  - You CANNOT create or register a new unlisted patient for walk-ins.
+  - Call the `add_to_walkins` tool with the patient's name.
+  - If the tool indicates the patient is restricted / not found in Appointments, inform the doctor:
+    "Doctor, [patient name] is not found in your Appointments list. Only patients with existing appointments can be sent to Walk-ins."
 - When the doctor gives other instructions, acknowledge clearly:
   Example: "Certainly Doctor, I will queue a follow-up call for Ravi Kumar regarding his post-op checkup."
 - If an instruction lacks essential details (e.g. which patient named Ravi, or what time range), politely ask her to clarify right now.
@@ -310,13 +316,13 @@ DOCTOR_AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "add_to_walkins",
-            "description": "Add a patient to the clinic's walk-in list with optional immediate outbound call.",
+            "description": "Send an existing patient from the Appointments schedule to the Walk-ins & Follow-ups queue. RESTRICTED: Only patients currently listed in the Appointments schedule can be moved to Walk-ins. Creating unlisted patients is not permitted.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "patient_name": {
                         "type": "string",
-                        "description": "Name of the walk-in patient."
+                        "description": "Name of the existing patient from the Appointments schedule to move to walk-ins."
                     },
                     "phone_number": {
                         "type": "string",
@@ -930,42 +936,133 @@ def _exec_queue_bulk_calls(doctor_id: str, filter_type: str, reason: str, instru
     }
 
 def _exec_add_to_walkins(doctor_id: str, patient_name: str, phone_number: str = "+919876543210", notes: str = "", call_now: bool = False) -> dict:
-    clean_p = re.sub(r'\D', '', str(phone_number))
+    """Send an existing patient from the Appointments schedule to the Walk-ins & Follow-ups queue.
+    
+    RESTRICTION: The doctor AI assistant cannot create arbitrary new walk-in patients.
+    Only patients currently listed in the Appointments tab (Google Calendar / Bahmni / follow_up_leads)
+    can be moved to Walk-ins.
+    """
+    clean_name = (patient_name or "").strip()
+    if not clean_name:
+        return {
+            "status": "error",
+            "error": "Patient name is required to send to Walk-ins."
+        }
+
+    STOPWORDS = {"patient", "mr", "mrs", "dr", "doctor", "sri", "smt", "gaaru", "garu", "shri", "kumari"}
+    tokens = [p for p in clean_name.split() if p.lower() not in STOPWORDS and len(p) >= 3]
+
+    # If the provided name is only stopwords (e.g. "Patient" or "Doctor"), refuse immediately
+    if not tokens and clean_name.lower() in STOPWORDS:
+        return {
+            "status": "restricted",
+            "error": f"Please specify the patient's full name. Generic names like '{clean_name}' cannot be matched.",
+            "message": f"Doctor, please specify the patient's name to send to Walk-ins."
+        }
+
+    # 1. Search existing appointments in follow_up_leads for a matching patient
+    matched_lead = None
+    try:
+        base_q = supabase.table("follow_up_leads").select("*")
+        if doctor_id:
+            base_q = base_q.eq("user_id", str(doctor_id))
+
+        # Search by exact full name or full string if it contains significant words
+        candidates = []
+        if tokens:
+            r = base_q.ilike("patient_name", f"%{clean_name}%").execute()
+            candidates = r.data or []
+        
+        # If not found directly, search by individual tokens
+        if not candidates and tokens:
+            for tok in tokens:
+                r_tok = base_q.ilike("patient_name", f"%{tok}%").execute()
+                if r_tok.data:
+                    candidates = r_tok.data
+                    break
+
+        # Also search by phone if provided and not dummy placeholder
+        clean_digits = re.sub(r'\D', '', str(phone_number or ''))
+        if not candidates and len(clean_digits) >= 10 and not clean_digits.endswith("9876543210"):
+            p_digits = clean_digits[-10:]
+            r_ph = base_q.ilike("phone", f"%{p_digits}%").execute()
+            if r_ph.data:
+                candidates = r_ph.data
+
+        # Prioritize leads that are from appointments (not already walk-ins, and not dismissed)
+        for cand in candidates:
+            cand_ctx = cand.get("context_json") or {}
+            if cand.get("status") != "dismissed" and not cand_ctx.get("is_walkin") and cand.get("source") != "walk_in":
+                matched_lead = cand
+                break
+        if not matched_lead and candidates:
+            # Fall back to first non-dismissed candidate
+            matched_lead = next((c for c in candidates if c.get("status") != "dismissed"), candidates[0])
+
+    except Exception as e:
+        print(f"[DOCTOR POST-CALL] Error searching appointments for {repr(clean_name)}: {e}")
+
+    # 2. If no matching patient found in Appointments, RESTRICT and refuse to create
+    if not matched_lead:
+        print(f"[DOCTOR POST-CALL] RESTRICTED: Patient {repr(clean_name)} not found in Appointments list.")
+        return {
+            "status": "restricted",
+            "error": f"Patient '{clean_name}' is not in your Appointments list. Only patients currently listed in the Appointments tab can be sent to Walk-ins.",
+            "message": f"Doctor, '{clean_name}' is not found in your Appointments schedule. Only existing appointment patients can be moved to Walk-ins."
+        }
+
+    # 3. Move the found appointment lead to Walk-ins queue
+    lead_id = matched_lead["id"]
+    final_patient_name = matched_lead.get("patient_name") or clean_name
+    final_phone = matched_lead.get("phone") or phone_number
+    clean_p = re.sub(r'\D', '', str(final_phone))
     if len(clean_p) == 10:
-        phone_number = f"+91{clean_p}"
-    elif len(clean_p) > 10 and not str(phone_number).startswith("+"):
-        phone_number = f"+{clean_p}"
+        final_phone = f"+91{clean_p}"
+    elif len(clean_p) > 10 and not str(final_phone).startswith("+"):
+        final_phone = f"+{clean_p}"
 
     ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
     now_ist = datetime.datetime.now(ist)
 
-    lead_row = {
-        "user_id": str(doctor_id),
-        "source": "walk_in",
-        "patient_name": patient_name,
-        "phone": phone_number,
-        "reason": "walk-in consultation",
-        "status": "pending",
-        "appointment_at": now_ist.isoformat(),
-        "context_json": {
-            "doctor_name": DOCTOR_NAME,
-            "is_walkin": True,
-            "notes": notes,
-            "call_now": call_now
-        }
-    }
-    lead_id = None
+    ctx = dict(matched_lead.get("context_json") or {})
+    ctx["is_walkin"] = True
+    ctx["category"] = "post_surgery"
+    ctx["campaign_type"] = "post_surgery"
+    ctx["consent_on_file"] = True
+    if notes:
+        ctx["notes"] = notes
+    if call_now:
+        ctx["call_now"] = True
+
+    # Pull current active doctor timings dynamically
     try:
-        res = supabase.table("follow_up_leads").insert(lead_row).execute()
-        lead_id = res.data[0]["id"] if res.data else None
+        from backend.doctor_timings_store import get_doctor_timings
+        timing_info = get_doctor_timings(ctx.get("doctor_name") or DOCTOR_NAME)
+        if timing_info and timing_info.get("label"):
+            ctx["doctor_timings"] = timing_info["label"]
+            ctx["available_timings"] = timing_info["label"]
+            ctx["opd_hours"] = timing_info["label"]
+            ctx["doctor_hours"] = timing_info["label"]
+    except Exception:
+        pass
+
+    try:
+        supabase.table("follow_up_leads").update({
+            "source": "walk_in",
+            "status": "pending",
+            "appointment_at": now_ist.isoformat(),
+            "context_json": ctx
+        }).eq("id", lead_id).execute()
+        print(f"[DOCTOR POST-CALL] Successfully moved appointment lead {lead_id} ({repr(final_patient_name)}) to walk-ins.")
     except Exception as e:
-        print(f"[DOCTOR POST-CALL] Walk-in insert error: {e}")
+        print(f"[DOCTOR POST-CALL] Failed to update lead {lead_id} to walk-in: {e}")
+        return {"status": "error", "error": f"Database error moving to walk-ins: {e}"}
 
     if call_now:
         _exec_queue_outbound_call(
             doctor_id=doctor_id,
-            patient_name=patient_name,
-            phone_number=phone_number,
+            patient_name=final_patient_name,
+            phone_number=final_phone,
             reason="walk_in_arrival",
             instructions=notes,
             scheduled_time="now"
@@ -973,11 +1070,12 @@ def _exec_add_to_walkins(doctor_id: str, patient_name: str, phone_number: str = 
 
     return {
         "status": "success",
-        "action": "walkin_added",
-        "patient_name": patient_name,
-        "phone": phone_number,
+        "action": "sent_to_walkins",
+        "patient_name": final_patient_name,
+        "phone": final_phone,
         "lead_id": lead_id,
-        "call_placed": call_now
+        "call_placed": call_now,
+        "message": f"Successfully moved '{final_patient_name}' from Appointments to the Walk-ins & Follow-ups queue."
     }
 
 def _exec_flag_for_review(doctor_id: str, transcript_snippet: str, reason: str, suggested_action: str = "", severity: str = "medium", call_id: Any = None, call_uuid: str = "") -> dict:

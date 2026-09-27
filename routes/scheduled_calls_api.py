@@ -1027,6 +1027,53 @@ async def dismiss_lead(lead_id: str, user = Depends(get_current_user)):
     return {"ok": True}
 
 
+@router.delete("/follow_ups/{lead_id}")
+@router.post("/follow_ups/{lead_id}/delete")
+async def delete_follow_up_lead(lead_id: str, user = Depends(get_current_user)):
+    user_id = getattr(user, 'id', None) or (user.get('id') if isinstance(user, dict) else str(user))
+    r = sb.table("follow_up_leads").select("*").eq("id", lead_id).execute()
+    if not r.data:
+        raise HTTPException(404, "Appointment not found")
+    lead = r.data[0]
+    if str(lead.get("user_id")) != str(user_id):
+        raise HTTPException(403, "Not authorized to delete this appointment")
+
+    # If linked to Google Calendar, delete the event from Google Calendar so it does not auto-sync back
+    ctx = lead.get("context_json") or {}
+    gcal_id = ctx.get("_gcal_event_id") or lead.get("source_uid")
+    cal_id = ctx.get("_gcal_calendar_id") or "primary"
+    if gcal_id and not str(gcal_id).startswith("BAH-"):
+        try:
+            user_token = supabase_adapter.get_google_tokens(str(user_id))
+            if user_token and user_token.get("refresh_token"):
+                creds = Credentials(
+                    token=None,
+                    refresh_token=user_token["refresh_token"],
+                    token_uri=TOKEN_URI,
+                    client_id=CLIENT_ID,
+                    client_secret=CLIENT_SECRET,
+                )
+                creds.refresh(Request())
+                at = creds.token
+                if at:
+                    await gcal_client.delete_event(at, gcal_id, calendar_id=cal_id)
+                    print(f"[DELETE APPOINTMENT] Deleted event {gcal_id} from Google Calendar {cal_id}")
+        except Exception as _ge:
+            print(f"[DELETE APPOINTMENT] Google Calendar deletion warning: {_ge}")
+
+    # If linked to scheduled_calls, delete that row too
+    sc_id = lead.get("scheduled_call_id")
+    if sc_id:
+        try:
+            sb.table("scheduled_calls").delete().eq("id", sc_id).execute()
+        except Exception:
+            pass
+
+    # Delete from follow_up_leads
+    sb.table("follow_up_leads").delete().eq("id", lead_id).execute()
+    return {"ok": True, "message": "Appointment deleted successfully"}
+
+
 @router.post("/follow_ups/manual")
 async def create_manual_lead(body: ManualLead, user = Depends(get_current_user)):
     user_id = getattr(user, 'id', None) or (user.get('id') if isinstance(user, dict) else str(user))
