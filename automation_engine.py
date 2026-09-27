@@ -301,6 +301,22 @@ async def process_call_background(call_id, user_id: str, target_table: str = "ca
     except Exception as e:
         print(f"[AUTO] EHR post-call sync error: {e}")
 
+    # 5. Doctor Post-Call AI Execution Layer
+    try:
+        from backend.doctor_post_call_layer import is_doctor_phone, process_doctor_post_call
+        if is_doctor_phone(phone_number):
+            print(f"[AUTO] 🩺 Detected doctor call from {phone_number} - initiating doctor post-call processing")
+            doc_id = user_id or "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+            await process_doctor_post_call(
+                call_id=call_id,
+                call_uuid=str(call_id),
+                doctor_id=str(doc_id),
+                doctor_phone=str(phone_number),
+                transcript=transcript or ""
+            )
+    except Exception as e:
+        print(f"[AUTO] Doctor post-call layer error: {e}")
+
     print(f"[AUTO] ===== RULE PROCESSING COMPLETE =====")
     print(f"[AUTO] Total results: {len(results)}")
 

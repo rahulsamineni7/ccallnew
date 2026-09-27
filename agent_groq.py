@@ -4714,6 +4714,16 @@ class GroqAgent:
                 return "एक मिनट, मैं आपके अपॉइंटमेंट की जानकारी देख रही हूँ।"
             else:
                 return "Just a moment, looking up your appointment."
+        elif tool_name in ("get_schedule", "get_walkins", "find_patients_by_name"):
+            return "Checking your schedule Doctor, one moment."
+        elif tool_name in ("block_slot", "unblock_slot"):
+            return "Updating your calendar Doctor, one moment."
+        elif tool_name in ("cancel_appointment", "swap_slots"):
+            return "Updating the appointment Doctor, one moment."
+        elif tool_name == "update_doctor_hours":
+            return "Updating your consulting hours Doctor, one moment."
+        elif tool_name in ("queue_outbound_call", "queue_bulk_outbound_calls", "add_to_walkins"):
+            return "Queueing that outreach call Doctor, one moment."
         return ""
 
     def _get_cached_filler_audio(self, lang: str, text: str):
@@ -6475,7 +6485,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             user_prompt = user_prompt.replace(token, opd_label)
         user_prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', opd_label, user_prompt, flags=re.IGNORECASE)
 
-        self.system_instruction = BASE_SYSTEM_PROMPT + user_prompt
+        from backend.doctor_post_call_layer import is_doctor_phone, DOCTOR_ASSISTANT_IN_CALL_PROMPT
+        self._is_doctor_call = is_doctor_phone(self.phone) or bool(self.config.get("is_doctor_call"))
+        if self._is_doctor_call:
+            print(f"[INIT] 🩺 GroqAgent running in DOCTOR ASSISTANT mode for phone={self.phone}")
+            self.system_instruction = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+        else:
+            self.system_instruction = BASE_SYSTEM_PROMPT + user_prompt
 
         
 
@@ -8777,7 +8793,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             prompt = prompt.replace(token, opd_label)
         prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', opd_label, prompt, flags=re.IGNORECASE)
 
-        if raw:
+        if raw or getattr(self, "_is_doctor_call", False):
             if self.system_instruction == prompt: return
             self.system_instruction = prompt
             if hasattr(self, 'config'):
@@ -9281,6 +9297,19 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         tools_dict = {}
 
+        if getattr(self, "_is_doctor_call", False):
+            try:
+                from backend.doctor_post_call_layer import DOCTOR_AGENT_TOOLS
+                for dt in DOCTOR_AGENT_TOOLS:
+                    fname = dt["function"]["name"]
+                    tools_dict[fname] = dt
+                for t in CEREBRAS_TOOLS:
+                    if t["function"]["name"] in ("end_call", "get_current_datetime"):
+                        tools_dict[t["function"]["name"]] = t
+                return list(tools_dict.values())
+            except Exception as _dte:
+                print(f"[DOCTOR TOOLS] Error loading doctor tools: {_dte}")
+
         # 1. Base / built-in tools
         active_names = ["end_call", "call_transfer", "get_current_datetime"]
 
@@ -9413,6 +9442,104 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         elif tool_name == "lookup":
             return await self._execute_tool("sheet_lookup", {})
+
+        elif tool_name in (
+            "get_schedule", "get_walkins", "find_patients_by_name",
+            "block_slot", "unblock_slot", "swap_slots",
+            "cancel_appointment", "update_doctor_hours",
+            "queue_outbound_call", "queue_bulk_outbound_calls",
+            "add_to_walkins", "flag_for_review"
+        ):
+            try:
+                from backend.doctor_post_call_layer import (
+                    _exec_get_schedule, _exec_get_walkins, _exec_find_patients,
+                    _exec_block_slot, _exec_unblock_slot, _exec_swap_slots,
+                    _exec_cancel_appointment, _exec_update_doctor_hours,
+                    _exec_queue_outbound_call, _exec_queue_bulk_calls,
+                    _exec_add_to_walkins, _exec_flag_for_review
+                )
+                doc_uid = str(getattr(self, "user_id", None) or (self.config or {}).get("user_id") or "6c05d526-8b2f-4f29-b3a0-902ba0c59e30")
+
+                if tool_name == "get_schedule":
+                    res = _exec_get_schedule(doc_uid, date=fn_args.get("date"), date_range=fn_args.get("date_range"))
+                elif tool_name == "get_walkins":
+                    res = _exec_get_walkins(doc_uid, limit=fn_args.get("limit", 20))
+                elif tool_name == "find_patients_by_name":
+                    res = _exec_find_patients(name=fn_args.get("name", ""), date=fn_args.get("date"))
+                elif tool_name == "block_slot":
+                    res = _exec_block_slot(
+                        doctor_id=doc_uid,
+                        start_time=fn_args.get("start_time", ""),
+                        end_time=fn_args.get("end_time", ""),
+                        date=fn_args.get("date"),
+                        reason=fn_args.get("reason", "Doctor unavailable")
+                    )
+                elif tool_name == "unblock_slot":
+                    res = _exec_unblock_slot(
+                        doctor_id=doc_uid,
+                        unavail_id=fn_args.get("unavail_id"),
+                        date=fn_args.get("date"),
+                        start_time=fn_args.get("start_time")
+                    )
+                elif tool_name == "swap_slots":
+                    res = _exec_swap_slots(
+                        doctor_id=doc_uid,
+                        booking_id_a=fn_args.get("booking_id_a", ""),
+                        booking_id_b=fn_args.get("booking_id_b", ""),
+                        date=fn_args.get("date")
+                    )
+                elif tool_name == "cancel_appointment":
+                    res = _exec_cancel_appointment(
+                        doctor_id=doc_uid,
+                        appointment_id=fn_args.get("appointment_id", ""),
+                        patient_name=fn_args.get("patient_name"),
+                        reason=fn_args.get("reason", "Doctor requested cancellation")
+                    )
+                elif tool_name == "update_doctor_hours":
+                    res = _exec_update_doctor_hours(
+                        doctor_id=doc_uid,
+                        from_time=fn_args.get("from_time", ""),
+                        to_time=fn_args.get("to_time", "")
+                    )
+                elif tool_name == "queue_outbound_call":
+                    res = _exec_queue_outbound_call(
+                        doctor_id=doc_uid,
+                        patient_name=fn_args.get("patient_name", ""),
+                        phone_number=fn_args.get("phone_number"),
+                        reason=fn_args.get("reason", "follow_up"),
+                        instructions=fn_args.get("instructions", ""),
+                        scheduled_time=fn_args.get("scheduled_time", "now")
+                    )
+                elif tool_name == "queue_bulk_outbound_calls":
+                    res = _exec_queue_bulk_calls(
+                        doctor_id=doc_uid,
+                        filter_type=fn_args.get("filter_type", "due_today"),
+                        reason=fn_args.get("reason", "follow_up"),
+                        instructions=fn_args.get("instructions", "")
+                    )
+                elif tool_name == "add_to_walkins":
+                    res = _exec_add_to_walkins(
+                        doctor_id=doc_uid,
+                        patient_name=fn_args.get("patient_name", ""),
+                        phone_number=fn_args.get("phone_number", "+919876543210"),
+                        notes=fn_args.get("notes", ""),
+                        call_now=fn_args.get("call_now", False)
+                    )
+                elif tool_name == "flag_for_review":
+                    res = _exec_flag_for_review(
+                        doctor_id=doc_uid,
+                        transcript_snippet=fn_args.get("transcript_snippet", ""),
+                        reason=fn_args.get("reason", ""),
+                        suggested_action=fn_args.get("suggested_action", ""),
+                        severity=fn_args.get("severity", "medium")
+                    )
+                else:
+                    res = {"status": "error", "error": f"Unknown doctor tool: {tool_name}"}
+
+                return json.dumps(res, ensure_ascii=False, default=str)
+            except Exception as _dte:
+                print(f"[DOCTOR TOOL EXEC ERROR] {tool_name}: {_dte}")
+                return json.dumps({"status": "error", "error": str(_dte)})
 
         elif tool_name in ("bahmni_lookup_patient", "lookup_patient", "verify_patient"):
             try:

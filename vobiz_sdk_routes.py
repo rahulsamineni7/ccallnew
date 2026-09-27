@@ -1295,8 +1295,13 @@ async def _handle_incoming(request: Request):
     provider   = _detect_provider(request, d)
     print(f"[{provider.upper()} ANSWER] Webhook received | uuid={call_uuid} to={to_num} from={from_num} type={call_type}")
 
+    from backend.doctor_post_call_layer import is_doctor_phone, DOCTOR_ASSISTANT_IN_CALL_PROMPT, DOCTOR_ASSISTANT_GREETING
+    is_doctor_caller = is_doctor_phone(from_num)
+    if is_doctor_caller:
+        print(f"[{provider.upper()} ANSWER] 🩺 INCOMING DOCTOR CALL DETECTED from {from_num} (Doctor: Dr. Lakshmi Konduru)")
+
     pre_merged_prompt_net = d.get("pre_merged_prompt", "")
-    pre_raw_prompt_net = d.get("pre_raw_prompt") in ("True", "true", "1", True)
+    pre_raw_prompt_net = is_doctor_caller or (d.get("pre_raw_prompt") in ("True", "true", "1", True))
     pre_tool_scope_net = d.get("pre_tool_scope", "")
     if isinstance(pre_tool_scope_net, str) and pre_tool_scope_net.startswith("["):
         import ast
@@ -1626,7 +1631,10 @@ async def _handle_incoming(request: Request):
                                             else asyncio.to_thread(supabase_adapter.get_google_tokens, tenant_user_id))
                     except Exception:
                         pass
-                if pre_prompt:
+                if is_doctor_caller:
+                    _prompt = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                    _greeting = DOCTOR_ASSISTANT_GREETING
+                elif pre_prompt:
                     _prompt = pre_prompt
                 else:
                     _prompt = _pick_prompt(settings, call_type, override_prompt=override_prompt)
@@ -1641,7 +1649,7 @@ async def _handle_incoming(request: Request):
                 if _greeting:
                     _greeting = _re.sub(r"\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}", _active_timings, _greeting, flags=_re.IGNORECASE)
 
-                if not pre_prompt:
+                if not pre_prompt and not is_doctor_caller:
                     # Replace {Name} with actual values from context
                     if call_context:
                         for key, val in call_context.items():
@@ -1671,7 +1679,7 @@ async def _handle_incoming(request: Request):
                 # Inject lookup instruction if configured (build the final prompt first)
                 lookup_instr = settings.get("lookup_instruction", "")
                 lookup_col = settings.get("lookup_search_column", "")
-                if lookup_instr or lookup_col:
+                if (lookup_instr or lookup_col) and not is_doctor_caller:
                     col_hint = f"The system searches by '{lookup_col}' — make sure the caller has told you their {lookup_col} before using [LOOKUP]." if lookup_col else ""
                     _prompt += f"\n\n## DATA LOOKUP (MANDATORY)\nWhen the caller asks you to check something, look up info, or asks about their order/product/details — you MUST use [LOOKUP]. Say 'let me check your records' then add [LOOKUP] at the end of your response. The system will return the data. NEVER make up or guess data — always [LOOKUP] first.\n{col_hint}\nSpecifically: {lookup_instr}"
                 _agent_meta = dict(_agent_data.get("metadata") or {}) if _agent_data else {}
@@ -1695,6 +1703,9 @@ async def _handle_incoming(request: Request):
                     _m["pre_settings"]    = settings
                     _m["pre_greeting"]    = _greeting or _m.get("pre_greeting", "")
                     _m["transfer_number"] = settings.get("transfer_number", "")
+                    if is_doctor_caller:
+                        _m["is_doctor_call"] = True
+                        _m["pre_raw_prompt_net"] = True
                     if _agent_data:
                         _m["agent_metadata"] = _agent_data.get("metadata", {}) or {}
                 # The RETURN VALUE is authoritative — the WS handler reads it directly.
