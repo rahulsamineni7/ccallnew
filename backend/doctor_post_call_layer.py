@@ -25,8 +25,8 @@ from backend.supabase_client import supabase, supabase_adapter
 from backend.bahmni_openmrs_client import bahmni_client
 from backend.doctor_timings_store import get_doctor_timings, save_doctor_timings
 
-DOCTOR_PHONE_NUMBER = "7569247122"
-DOCTOR_NAME = "Dr. Lakshmi Konduru"
+DOCTOR_PHONE_NUMBER = os.environ.get("DOCTOR_PHONE_NUMBER", "7569247122")
+DOCTOR_NAME = os.environ.get("DOCTOR_NAME", "Dr. Lakshmi Konduru")
 
 DOCTOR_ASSISTANT_IN_CALL_PROMPT = """You are Dr. Lakshmi Konduru's personal executive AI clinic assistant.
 You are speaking directly with Dr. Lakshmi Konduru herself over the phone.
@@ -52,7 +52,8 @@ def is_doctor_phone(phone: Optional[str]) -> bool:
     if not phone:
         return False
     clean = re.sub(r'\D', '', str(phone))
-    return clean.endswith(DOCTOR_PHONE_NUMBER)
+    target = re.sub(r'\D', '', os.environ.get("DOCTOR_PHONE_NUMBER", DOCTOR_PHONE_NUMBER))
+    return bool(clean and target and clean.endswith(target))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # LLM TOOL SCHEMAS FOR POST-CALL EXTRACTION

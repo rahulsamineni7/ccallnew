@@ -1568,9 +1568,12 @@ async def _handle_incoming(request: Request):
                     # Agent prompt ALWAYS overrides global — even if empty (intentionally blank)
                     agent_prompt = _agent_data.get("system_prompt", "")
                     if agent_prompt:
-                        _settings_in["system_instruction"] = agent_prompt
-                        _settings_in["outbound_system_instruction"] = agent_prompt
-                        print(f"[VOBIZ ANSWER] Using agent prompt: {agent_prompt[:80]}...")
+                        if not is_doctor_caller:
+                            _settings_in["system_instruction"] = agent_prompt
+                            _settings_in["outbound_system_instruction"] = agent_prompt
+                            print(f"[VOBIZ ANSWER] Using agent prompt: {agent_prompt[:80]}...")
+                        else:
+                            print(f"[VOBIZ ANSWER] 🩺 Doctor caller detected — skipping receptionist agent prompt")
                     if _agent_data.get("voice_id"):
                         _settings_in["voice_id"] = _agent_data["voice_id"]
                     if _agent_data.get("enable_calendar") is not None:
@@ -1634,6 +1637,9 @@ async def _handle_incoming(request: Request):
                 if is_doctor_caller:
                     _prompt = DOCTOR_ASSISTANT_IN_CALL_PROMPT
                     _greeting = DOCTOR_ASSISTANT_GREETING
+                    settings["is_doctor_call"] = True
+                    settings["system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                    settings["outbound_system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
                 elif pre_prompt:
                     _prompt = pre_prompt
                 else:
@@ -2191,17 +2197,27 @@ async def _handle_ws(websocket: WebSocket):
         try:
             _pbc_prompt = base_prompt or meta.get("pre_base_prompt", "")
             def _build_from_ctx():
+                from backend.doctor_post_call_layer import is_doctor_phone, DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                _is_doc = bool(meta.get("is_doctor_call")) or is_doctor_phone(_pbc.get("phone"))
+                _ctx_settings = dict(_pbc.get("settings") or {})
+                if _is_doc:
+                    _ctx_settings["is_doctor_call"] = True
+                    _ctx_settings["system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                    _ctx_settings["outbound_system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
                 _a = GroqAgent(
                     api_key=GROQ_KEY,
                     phone=_pbc.get("phone"),
                     enable_calendar=_pbc.get("cal_enabled", False),
-                    user_settings=_pbc.get("settings") or {},
+                    user_settings=_ctx_settings,
                     automation_rules=_pbc.get("user_rules") or [],
                     user_token=_pbc.get("user_token"),
                     output_sample_rate=8000,
                     agent_metadata=_pbc.get("agent_metadata"),
                 )
-                if _pbc_prompt:
+                if _is_doc:
+                    _a._is_doctor_call = True
+                    _a.update_system_prompt(DOCTOR_ASSISTANT_IN_CALL_PROMPT, raw=True)
+                elif _pbc_prompt:
                     _a.update_system_prompt(_pbc_prompt)
                 return _a
             agent = await asyncio.to_thread(_build_from_ctx)
@@ -2232,7 +2248,15 @@ async def _handle_ws(websocket: WebSocket):
         sched_raw = meta.get("pre_raw_prompt_net", False)
         sched_tool_scope = meta.get("pre_tool_scope_net", None)
         
-        if sched_merged_prompt:
+        from backend.doctor_post_call_layer import is_doctor_phone, DOCTOR_ASSISTANT_IN_CALL_PROMPT
+        _is_doc_fb = bool(meta.get("is_doctor_call")) or is_doctor_phone(phone_number)
+        if _is_doc_fb:
+            base_prompt = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+            sched_raw = True
+            settings["is_doctor_call"] = True
+            settings["system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+            settings["outbound_system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+        elif sched_merged_prompt:
             base_prompt = sched_merged_prompt
         else:
             base_prompt = pre_prompt or _pick_prompt(settings, call_type, override_prompt=override_prompt)

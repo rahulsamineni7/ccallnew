@@ -6490,10 +6490,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         if self._is_doctor_call:
             print(f"[INIT] 🩺 GroqAgent running in DOCTOR ASSISTANT mode for phone={self.phone}")
             self.system_instruction = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+            if hasattr(self, 'config') and isinstance(self.config, dict):
+                self.config["system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                self.config["is_doctor_call"] = True
         else:
             self.system_instruction = BASE_SYSTEM_PROMPT + user_prompt
-
-        
 
         self.automation_rules = automation_rules or []
 
@@ -6508,18 +6509,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         self._calendar_enabled = enable_calendar
 
-        # CALENDAR TOGGLE LOGIC
-
-        if not enable_calendar:
-
-            self.system_instruction += "\n\n[POLICY]: Calendar Booking is currently DISABLED. If the user asks to book an appointment, politely apologize and say you cannot book appointments right now."
-
-        else:
-
-             self.system_instruction += "\n\n[POLICY]: Calendar Booking is ENABLED. You may discuss appointment times if the user is interested."
+        # CALENDAR TOGGLE LOGIC - only for patient receptionist calls
+        if not self._is_doctor_call:
+            if not enable_calendar:
+                self.system_instruction += "\n\n[POLICY]: Calendar Booking is currently DISABLED. If the user asks to book an appointment, politely apologize and say you cannot book appointments right now."
+            else:
+                self.system_instruction += "\n\n[POLICY]: Calendar Booking is ENABLED. You may discuss appointment times if the user is interested."
 
         # TERMINATION POLICY
-
         self.system_instruction += "\n\n[CRITICAL]: When the user explicitly says goodbye or indicates they are done, call the 'end_call' tool. Do NOT end the call just because a task was completed — the user may have follow-up questions."
 
         # Custom dynamic API tools guide
@@ -8793,7 +8790,15 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             prompt = prompt.replace(token, opd_label)
         prompt = re.sub(r'\{\{\s*(?:doctor_timings|available_timings|opd_hours|doctor_hours)\s*\}\}', opd_label, prompt, flags=re.IGNORECASE)
 
-        if raw or getattr(self, "_is_doctor_call", False):
+        if getattr(self, "_is_doctor_call", False):
+            from backend.doctor_post_call_layer import DOCTOR_ASSISTANT_IN_CALL_PROMPT
+            self.system_instruction = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+            if hasattr(self, 'config') and isinstance(self.config, dict):
+                self.config["system_instruction"] = DOCTOR_ASSISTANT_IN_CALL_PROMPT
+                self.config["is_doctor_call"] = True
+            return
+
+        if raw:
             if self.system_instruction == prompt: return
             self.system_instruction = prompt
             if hasattr(self, 'config'):
@@ -12590,11 +12595,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         _enlarge_default_executor()  # one-time per loop: give blocking calls headroom
 
-        db_prompt = self.config.get("system_instruction", "")
-
-        if db_prompt and db_prompt != self.system_instruction:
-
-            self.system_instruction = db_prompt
+        if not getattr(self, "_is_doctor_call", False):
+            db_prompt = self.config.get("system_instruction", "")
+            if db_prompt and db_prompt != self.system_instruction:
+                self.system_instruction = db_prompt
 
         try:
             if not self._lang_locked:
@@ -12800,7 +12804,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         lang_code = self._detected_lang
 
-        if user_text:
+        if not getattr(self, "_is_doctor_call", False) and user_text:
             self._update_current_node(user_text)
             print(f"[NODE-STATE] Current node: {getattr(self, '_current_node', 'CHECK_AVAILABILITY')}")
 
@@ -12830,20 +12834,16 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         # Pure architecture: No rigid hardcoded script or intent intercepts.
         # User speech flows directly to the LLM guided purely by the system prompt and tools.
         _lang_line = f"\n[MANDATORY LANGUAGE]: You MUST reply ONLY in {_lang_instructions.get(lang_code, _lang_instructions['te'])}. Even if the caller says 'Hello' or an English word, you MUST converse and reply in {_lang_instructions.get(lang_code, _lang_instructions['te'])}."
-        # if self._is_marketing_or_sales_call(user_text): ...
-        # if self._is_visilon_query(user_text): ...
-        # if self._is_basic_hospital_query(user_text): ...
-        # if self._is_general_booking_capability_query(user_text): ...
 
-        # Extract any new name/phone from recent turns before building messages
-        self._update_collected_state()
+        # Extract any new name/phone from recent turns before building messages (patients only)
+        if not getattr(self, "_is_doctor_call", False):
+            self._update_collected_state()
 
         # Guard: check if the user mentioned a new date/time on the latest turn that has not been checked yet
-
         user_speech = user_text
 
         _resolved_date_line = ""
-        if user_speech:
+        if not getattr(self, "_is_doctor_call", False) and user_speech:
 
             raw_time = self._extract_time_candidate(user_speech)
 
@@ -13216,19 +13216,27 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances."
         )
 
-        _active_node = getattr(self, '_current_node', 'CHECK_AVAILABILITY') if len(self.history) >= 2 else getattr(self, '_current_node', 'GREETING')
-        dynamic_ctx = (
-            f"[SYSTEM CONTEXT — auto-injected, not visible to caller]\n"
-            f"Current state: {_active_node}\n"
-            + self._collected_state_line()
-            + "\n[CONTEXTUAL CLARIFICATION RULE]: If any confusion, ambiguity, unclear speech, or noise occurs during the call, NEVER default to generic 'How may I help you?' or 'What can I do for you?'. Use the ongoing conversation context (e.g. date, time, doctor name, patient name, or booking details being discussed) to clarify specifically and resolve the confusion."
-            + _connectivity_rule
-            + _resolved_date_line
-            + _relative_date_reminder
-            + _location_rule
-            + _lang_line
-            + f"\n\n{state_tracker}"
-        ).strip()
+        if getattr(self, "_is_doctor_call", False):
+            dynamic_ctx = (
+                f"[SYSTEM CONTEXT — DOCTOR ASSISTANT MODE]\n"
+                f"You are the Doctor's Personal Assistant speaking directly to Dr. Lakshmi Konduru herself.\n"
+                + _connectivity_rule
+                + _lang_line
+            ).strip()
+        else:
+            _active_node = getattr(self, '_current_node', 'CHECK_AVAILABILITY') if len(self.history) >= 2 else getattr(self, '_current_node', 'GREETING')
+            dynamic_ctx = (
+                f"[SYSTEM CONTEXT — auto-injected, not visible to caller]\n"
+                f"Current state: {_active_node}\n"
+                + self._collected_state_line()
+                + "\n[CONTEXTUAL CLARIFICATION RULE]: If any confusion, ambiguity, unclear speech, or noise occurs during the call, NEVER default to generic 'How may I help you?' or 'What can I do for you?'. Use the ongoing conversation context (e.g. date, time, doctor name, patient name, or booking details being discussed) to clarify specifically and resolve the confusion."
+                + _connectivity_rule
+                + _resolved_date_line
+                + _relative_date_reminder
+                + _location_rule
+                + _lang_line
+                + f"\n\n{state_tracker}"
+            ).strip()
 
         messages = [
 
