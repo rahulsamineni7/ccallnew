@@ -137,20 +137,71 @@
 <!-- BEGIN: Main Content -->
 <main class="flex-1 flex flex-col h-full overflow-hidden">
 <!-- BEGIN: Header -->
-<header class="bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between flex-shrink-0">
-<div class="flex items-center gap-2 text-sm text-gray-500 uppercase tracking-widest font-semibold">
-<span>Zyphra Clinics</span>
-<span>·</span>
-<span>Hyderabad</span>
+<header class="bg-white border-b border-gray-200 px-3 sm:px-8 py-3 sm:py-4 flex items-center justify-between flex-shrink-0">
+<div class="flex items-center gap-2.5">
+  <button class="md:hidden text-gray-700 hover:text-black p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 transition" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+    <i class="fa-solid fa-bars text-base"></i>
+  </button>
+  <div class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-500 uppercase tracking-widest font-semibold">
+    <span class="truncate max-w-[130px] sm:max-w-none">Zyphra Clinics</span>
+    <span>·</span>
+    <span>Hyderabad</span>
+  </div>
 </div>
-<button class="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-full text-sm font-medium transition-colors">
+<button class="flex items-center gap-1.5 sm:gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-colors">
 <i class="fa-regular fa-circle-user"></i>
-        Admin mode
+        <span class="hidden xs:inline sm:inline">Admin mode</span>
       </button>
 </header>
 <!-- END: Header -->
+
+<!-- Mobile Sidebar Drawer -->
+<div id="mobile-sidebar-drawer" class="hidden fixed inset-0 z-50 md:hidden">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity" onclick="toggleMobileSidebar()"></div>
+  <div class="relative w-64 max-w-[80vw] h-full bg-[#18181B] text-white flex flex-col justify-between shadow-2xl p-4 animate-in slide-in-from-left duration-200">
+    <div>
+      <div class="flex items-center justify-between pb-4 border-b border-white/10">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-wand-magic-sparkles text-amber-400 text-lg"></i>
+          <span class="font-bold text-base tracking-tight">Zyphra</span>
+        </div>
+        <button onclick="toggleMobileSidebar()" class="text-gray-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <nav class="mt-4 space-y-1">
+        <div class="px-2 pb-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Console</div>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="/agents" onclick="toggleMobileSidebar(); showPanel('agents'); return false;">
+          <i class="fa-solid fa-robot w-5 text-center text-amber-400"></i> Dashboard
+        </a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('appointments'); return false;">
+          <i class="fa-solid fa-calendar-check w-5 text-center text-emerald-400"></i> Appointments
+        </a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('history'); return false;">
+          <i class="fa-solid fa-clock-rotate-left w-5 text-center text-blue-400"></i> Call History
+        </a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('escalation'); return false;">
+          <i class="fa-solid fa-headset w-5 text-center text-amber-400"></i> Human Escalation
+        </a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('analytics'); return false;">
+          <i class="fa-solid fa-chart-line w-5 text-center text-purple-400"></i> Analytics
+        </a>
+        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('numbers'); return false;">
+          <i class="fa-solid fa-phone w-5 text-center text-teal-400"></i> Phone Numbers
+        </a>
+      </nav>
+    </div>
+    <div class="pt-4 border-t border-white/10 flex items-center justify-between">
+      <span class="text-xs text-gray-400">Zyphra Clinics</span>
+      <button class="text-gray-400 hover:text-white text-xs flex items-center gap-1.5" onclick="logout()">
+        <i class="fa-solid fa-right-from-bracket"></i> Logout
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- BEGIN: Scrollable Dashboard Area -->
-<div class="flex-1 overflow-y-auto"><div class="p-6 p-8" id="panel-agents">
+<div class="flex-1 overflow-y-auto"><div class="p-3 sm:p-6 md:p-8" id="panel-agents">
 <div class="flex items-center justify-between mb-6">
 <h1 class="text-xl font-bold text-slate-900">Agents</h1>
 <button class="bg-black text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition flex items-center gap-2" onclick="openCreateModal()">
@@ -367,27 +418,27 @@
 <button class="text-[10px] px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200" onclick="quickChat('create a new agent')">Create agent</button>
 </div>
 </div>
-</div><div class="hidden h-full flex flex-col gap-2 p-3 overflow-y-auto custom-scrollbar" id="panel-appointments">
+</div><div class="hidden h-full flex flex-col gap-2 p-2 sm:p-3 overflow-y-auto custom-scrollbar overflow-x-hidden" id="panel-appointments">
     <!-- Top Header -->
-    <header class="bg-white rounded-2xl shrink-0 shadow-sm border border-slate-200/80">
-        <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 shadow-sm">
+    <header class="bg-white rounded-xl sm:rounded-2xl shrink-0 shadow-sm border border-slate-200/80">
+        <div class="px-3 sm:px-5 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                    <span class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 shadow-sm">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        AIG Hospital · Hyderabad · ENT Dept.
+                        <span class="truncate max-w-[210px] sm:max-w-none">AIG Hospital · ENT Dept.</span>
                     </span>
-                    <span id="current-day-badge" class="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                        Fri, 25 Sept
+                    <span id="current-day-badge" class="text-[11px] sm:text-xs font-medium text-slate-600 bg-slate-100 px-2.5 sm:px-3 py-1 rounded-full border border-slate-200">
+                        Today
                     </span>
                 </div>
             </div>
-            <div class="flex items-center gap-2.5">
-                <button onclick="loadCurrentTab()" class="text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition shadow-sm">
-                    <i class="fa-solid fa-rotate-right text-[11px]"></i> Refresh
+            <div class="flex items-center gap-2">
+                <button onclick="loadCurrentTab()" class="text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition shadow-sm">
+                    <i class="fa-solid fa-rotate-right text-[11px]"></i> <span class="hidden sm:inline">Refresh</span>
                 </button>
                 <button id="run-btn" onclick="openRunModal()" disabled
-                    class="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">
+                    class="bg-slate-900 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">
                     <i class="fa-solid fa-play text-[10px]"></i>
                     <span id="run-btn-text">Run Calls</span>
                 </button>
@@ -396,22 +447,22 @@
     </header>
 
     <!-- Main Container -->
-    <div class="flex-1 bg-white rounded-2xl flex flex-col overflow-hidden shadow-sm border border-slate-200/80">
+    <div class="flex-1 bg-white rounded-xl sm:rounded-2xl flex flex-col overflow-hidden shadow-sm border border-slate-200/80">
         <!-- Top Title Bar -->
-        <div class="px-6 pt-3 pb-2">
-            <div class="flex flex-wrap items-center justify-end gap-2">
+        <div class="px-3 sm:px-6 pt-2.5 sm:pt-3 pb-2 border-b border-slate-100/80">
+            <div class="flex items-center justify-between sm:justify-end gap-2 overflow-x-auto no-scrollbar py-0.5">
                 <!-- Navigation Tabs -->
-                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
-                    <button id="tab-inbox" onclick="switchTab('inbox')" class="tab-btn active px-3.5 py-1.5 text-xs font-bold rounded-lg transition">
+                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60 overflow-x-auto no-scrollbar shrink-0">
+                    <button id="tab-inbox" onclick="switchTab('inbox')" class="tab-btn active px-3 sm:px-3.5 py-1.5 text-xs font-bold rounded-lg transition whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-user-clock mr-1 text-[11px]"></i>Queue
                     </button>
-                    <button id="tab-campaigns" onclick="switchTab('campaigns')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                    <button id="tab-campaigns" onclick="switchTab('campaigns')" class="tab-btn px-3 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-bullhorn mr-1 text-[11px]"></i>Campaigns
                     </button>
-                    <button id="tab-upcoming" onclick="switchTab('upcoming')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                    <button id="tab-upcoming" onclick="switchTab('upcoming')" class="tab-btn px-3 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-clock mr-1 text-[11px]"></i>Upcoming
                     </button>
-                    <button id="tab-templates" onclick="switchTab('templates')" class="tab-btn px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                    <button id="tab-templates" onclick="switchTab('templates')" class="tab-btn px-3 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition whitespace-nowrap shrink-0">
                         <i class="fa-solid fa-sliders mr-1 text-[11px]"></i>Templates
                     </button>
                 </div>
@@ -419,31 +470,31 @@
         </div>
 
         <!-- Panel: Inbox / Queue -->
-        <div id="panel-inbox" class="flex-1 overflow-y-auto px-6 pb-6 flex flex-col custom-scrollbar space-y-6">
+        <div id="panel-inbox" class="flex-1 overflow-y-auto px-2 sm:px-6 pb-6 flex flex-col custom-scrollbar space-y-4 sm:space-y-6">
 
             <!-- ======================================================== -->
             <!-- SECTION 1: Appointments                                  -->
             <!-- ======================================================== -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden shrink-0 mt-3">
+            <div class="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm overflow-hidden shrink-0 mt-2 sm:mt-3">
                 <!-- Section Header & Filters Bar -->
-                <div class="p-4 bg-slate-50/70 border-b border-slate-100">
+                <div class="p-3 sm:p-4 bg-slate-50/70 border-b border-slate-100">
                     <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm border border-blue-200/80 shadow-xs">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm border border-blue-200/80 shadow-xs shrink-0">
                                 <i class="fa-solid fa-calendar-check"></i>
                             </span>
-                            <div>
+                            <div class="min-w-0">
                                 <div class="flex items-center gap-2">
                                     <h2 class="text-sm font-bold text-slate-900">Appointments</h2>
                                 </div>
-                                <p class="text-[11px] text-slate-500 font-medium">Select patients with checkboxes below and click <strong>"Run Calls"</strong> to configure prompt, launch AI calls, or send to Walk-ins queue.</p>
+                                <p class="text-[11px] text-slate-500 font-medium">Select patients with checkboxes and click <strong>"Run Calls"</strong>.</p>
                             </div>
                         </div>
 
                         <!-- Action Button: Run Calls -->
                         <div class="flex items-center gap-2">
                             <button id="btn-table-run-calls" onclick="openRunModal()" disabled
-                                class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200/60">
+                                class="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200/60">
                                 <i class="fa-solid fa-play text-[10px]"></i>
                                 <span id="btn-table-run-calls-text">Run Calls</span>
                             </button>
@@ -451,15 +502,15 @@
                     </div>
 
                     <!-- Filter Controls -->
-                    <div class="flex flex-wrap items-center gap-2.5 pt-1">
-                        <div>
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-1">
+                        <div class="w-full sm:w-auto">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Appointment date</label>
                             <input type="date" id="inbox-date" onchange="loadGoogleSyncedTable()"
-                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                                class="w-full sm:w-auto border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
                         </div>
 
                         <!-- Doctor Available Timings -->
-                        <div class="p-1.5 px-3 bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-blue-50/90 border border-blue-200/90 rounded-xl shadow-2xs">
+                        <div class="w-full sm:w-auto p-1.5 px-2.5 sm:px-3 bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-blue-50/90 border border-blue-200/90 rounded-xl shadow-2xs">
                             <div class="flex items-center justify-between gap-2 mb-1">
                                 <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1">
                                     <i class="fa-solid fa-clock text-blue-600"></i> Doctor Available Timings
@@ -468,29 +519,29 @@
                                     10:00 AM - 6:00 PM
                                 </span>
                             </div>
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex items-center gap-1 sm:gap-1.5 flex-wrap">
                                 <div class="flex items-center gap-1">
                                     <span class="text-[9px] font-bold uppercase text-slate-500">From</span>
                                     <input type="time" id="doc-avail-from" value="10:00" onchange="saveDoctorTimings()"
-                                        class="border border-blue-200 rounded-lg text-xs px-2 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs">
+                                        class="border border-blue-200 rounded-lg text-xs px-1.5 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs w-[88px]">
                                 </div>
                                 <span class="text-xs text-blue-300 font-bold">—</span>
                                 <div class="flex items-center gap-1">
                                     <span class="text-[9px] font-bold uppercase text-slate-500">To</span>
                                     <input type="time" id="doc-avail-to" value="18:00" onchange="saveDoctorTimings()"
-                                        class="border border-blue-200 rounded-lg text-xs px-2 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs">
+                                        class="border border-blue-200 rounded-lg text-xs px-1.5 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs w-[88px]">
                                 </div>
                                 <button type="button" onclick="saveDoctorTimings(true)" id="btn-save-doc-timings" title="Save Doctor Available Hours"
-                                    class="ml-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer">
+                                    class="ml-auto sm:ml-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer">
                                     <i class="fa-solid fa-check text-[10px]"></i>
                                     <span id="doc-timings-btn-text">Save</span>
                                 </button>
                             </div>
                         </div>
-                        <div>
+                        <div class="flex-1 min-w-[120px] sm:flex-initial">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Reason</label>
                             <select id="inbox-reason" onchange="loadGoogleSyncedTable()"
-                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                                class="w-full sm:w-auto border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
                                 <option value="" selected>All</option>
                                 <option value="Bookings">Bookings</option>
                                 <option value="OPD Consultation">Consultation</option>
@@ -499,10 +550,10 @@
                                 <option value="manual">Manual</option>
                             </select>
                         </div>
-                        <div>
+                        <div class="flex-1 min-w-[130px] sm:flex-initial">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Status</label>
                             <select id="inbox-status" onchange="loadGoogleSyncedTable()"
-                                class="border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
+                                class="w-full sm:w-auto border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
                                 <option value="" selected>All Statuses</option>
                                 <option value="pending">Pending (need action)</option>
                                 <option value="scheduled">Scheduled</option>
@@ -514,11 +565,11 @@
                         </div>
                         <div class="flex items-center gap-1.5 self-end">
                             <button onclick="clearDateFilter()"
-                                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
-                                Clear date
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
+                                Clear
                             </button>
                             <button onclick="loadGoogleSyncedTable()" title="Refresh Appointments"
-                                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
+                                class="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition shadow-xs">
                                 <i class="fa-solid fa-rotate-right mr-1"></i> Refresh
                             </button>
                         </div>
@@ -529,7 +580,10 @@
                 </div>
 
                 <!-- Google Synced Table Container -->
-                <div id="inbox-table" class="overflow-x-auto">
+                <div class="sm:hidden px-3 py-1 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                    <span class="flex items-center gap-1"><i class="fa-solid fa-arrows-left-right text-[9px] text-blue-500"></i> Scroll table to view all</span>
+                </div>
+                <div id="inbox-table" class="overflow-x-auto w-full">
                     <!-- Populated dynamically via renderGoogleSyncedTable() -->
                 </div>
             </div>
@@ -555,30 +609,27 @@
                 </div>
 
                 <!-- Sub-Tabs / Filter Chips -->
-                <div class="pt-1 pb-2 flex items-center gap-2 border-b border-slate-100 flex-wrap shrink-0">
+                <div class="pt-1 pb-2 flex items-center gap-1.5 sm:gap-2 border-b border-slate-100 overflow-x-auto no-scrollbar shrink-0">
                     <button onclick="setFilterChip('due_today')" id="chip-due_today"
-                        class="chip-btn active px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border border-slate-900 bg-slate-900 text-white transition shadow-sm">
+                        class="chip-btn active px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 sm:gap-2 border border-slate-900 bg-slate-900 text-white transition shadow-sm whitespace-nowrap shrink-0">
                         Due today <span id="count-due_today" class="bg-white/20 text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold">0</span>
                     </button>
                     <button onclick="setFilterChip('due_this_week')" id="chip-due_this_week"
-                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        class="chip-btn px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition whitespace-nowrap shrink-0">
                         Due this week <span id="count-due_this_week" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
                     </button>
                     <button onclick="setFilterChip('scheduled')" id="chip-scheduled"
-                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        class="chip-btn px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition whitespace-nowrap shrink-0">
                         Scheduled <span id="count-scheduled" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
                     </button>
                     <button onclick="setFilterChip('completed')" id="chip-completed"
-                        class="chip-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">
+                        class="chip-btn px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 sm:gap-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition whitespace-nowrap shrink-0">
                         Completed <span id="count-completed" class="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full text-[10px] font-bold">0</span>
                     </button>
-
-                    <div class="ml-auto flex items-center gap-2">
-                        <button onclick="setFilterChip('all')" id="chip-all"
-                            class="chip-btn px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition">
-                            All <span id="count-all" class="text-slate-500 font-bold ml-1">0</span>
-                        </button>
-                    </div>
+                    <button onclick="setFilterChip('all')" id="chip-all"
+                        class="chip-btn px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 transition whitespace-nowrap shrink-0 ml-auto">
+                        All <span id="count-all" class="text-slate-500 font-bold ml-1">0</span>
+                    </button>
                 </div>
 
                 <!-- Queue Explainer Banner -->
@@ -734,6 +785,12 @@
             }
             return res;
         }
+
+        function toggleMobileSidebar() {
+            const d = document.getElementById('mobile-sidebar-drawer');
+            if (d) d.classList.toggle('hidden');
+        }
+        window.toggleMobileSidebar = toggleMobileSidebar;
 
         let allAgents = [];
 
@@ -4628,7 +4685,7 @@ function renderGoogleSyncedTable() {
     const allChecked = _tableLeads.length > 0 && _tableLeads.every(l => _selectedTableLeads.has(l.id));
 
     let html = `
-    <table class="w-full text-left text-xs border-collapse">
+    <table class="w-full text-left text-xs border-collapse min-w-[680px]">
         <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-y border-slate-100">
             <tr>
                 <th class="py-2.5 px-4 w-10 text-center">
@@ -4930,15 +4987,15 @@ function renderWalkinCards() {
         }
 
         html += `
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition group flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+        <div class="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition group flex flex-col md:flex-row md:items-center justify-between gap-3">
             <!-- Left Info Section -->
-            <div class="flex items-center gap-3.5 flex-1 min-w-0">
-                <div class="w-11 h-11 rounded-2xl ${colorClass} font-extrabold text-sm flex items-center justify-center border shrink-0 shadow-xs">
+            <div class="flex items-center gap-3 sm:gap-3.5 flex-1 min-w-0">
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl ${colorClass} font-extrabold text-sm flex items-center justify-center border shrink-0 shadow-xs">
                     ${esc(initials)}
                 </div>
 
                 <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <span class="font-extrabold text-slate-900 text-sm hover:text-indigo-600 cursor-pointer" onclick="showLeadDetail('${esc(l.id)}')">
                             ${esc(l.patient_name || 'Patient')}
                         </span>
@@ -4962,21 +5019,21 @@ function renderWalkinCards() {
             </div>
 
             <!-- Right Actions Section: The 3 Doctor Buttons -->
-            <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+            <div class="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 w-full md:w-auto pt-2.5 md:pt-0 border-t md:border-t-0 border-slate-100 shrink-0">
                 <button onclick="snoozeLead('${esc(l.id)}')" title="Postpone to tomorrow"
-                    class="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5 shadow-xs">
+                    class="text-[11px] sm:text-xs font-semibold px-2 sm:px-3 py-2 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 transition flex items-center justify-center gap-1 shadow-xs">
                     <i class="fa-regular fa-clock text-amber-500 text-[11px]"></i>
-                    <span>Remind tomorrow</span>
+                    <span class="truncate">Remind tomorrow</span>
                 </button>
 
                 <button onclick="dismissLead('${esc(l.id)}')" title="No follow-up needed"
-                    class="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 text-slate-600 bg-white hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition flex items-center gap-1.5 shadow-xs">
+                    class="text-[11px] sm:text-xs font-semibold px-2 sm:px-3 py-2 rounded-xl border border-slate-200 text-slate-600 bg-white hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition flex items-center justify-center gap-1 shadow-xs">
                     <i class="fa-solid fa-xmark text-slate-400 text-[11px]"></i>
-                    <span>No follow-up needed</span>
+                    <span class="truncate">No follow-up</span>
                 </button>
 
                 <button onclick="callNowDirect('${esc(l.id)}')" title="Doctor click to review AI prompt and call patient"
-                    class="text-xs font-bold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    class="text-[11px] sm:text-xs font-bold px-2.5 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center justify-center gap-1 cursor-pointer">
                     <i class="fa-solid fa-phone text-[10px]"></i>
                     <span>Call now</span>
                 </button>
@@ -5416,8 +5473,8 @@ async function loadUpcoming() {
     }
 
     let html = `
-    <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-xs">
-    <table class="w-full text-left text-xs border-collapse">
+    <div class="border border-slate-200 rounded-2xl overflow-x-auto bg-white shadow-xs">
+    <table class="w-full text-left text-xs border-collapse min-w-[500px]">
         <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] font-bold border-b border-slate-100">
             <tr>
                 <th class="py-2.5 px-4">Patient / Phone</th>
@@ -5538,23 +5595,23 @@ setInterval(() => {
 
 <!-- INJECTED MODALS -->
 <!-- Realigned "Call Now" Run Modal -->
-<div id="run-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
-  <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+<div id="run-modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-2 sm:p-4">
+  <div class="bg-white rounded-2xl w-[96vw] max-w-2xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+    <div class="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
         <div>
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                 <i class="fa-solid fa-phone-volume text-emerald-600"></i>
                 Call Now — Configure AI Follow-up
             </h3>
-            <p id="run-modal-subtitle" class="text-xs text-slate-500 mt-0.5 font-medium">—</p>
+            <p id="run-modal-subtitle" class="text-[11px] sm:text-xs text-slate-500 mt-0.5 font-medium">—</p>
         </div>
         <button onclick="closeRunModal()" class="text-slate-400 hover:text-slate-700 w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 transition">
             <i class="fa-solid fa-xmark text-sm"></i>
         </button>
     </div>
 
-    <div class="p-6 overflow-y-auto space-y-4 custom-scrollbar">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="p-4 sm:p-6 overflow-y-auto space-y-3.5 sm:space-y-4 custom-scrollbar">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
                 <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Agent</label>
                 <select id="run-agent" class="w-full border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"></select>
@@ -5635,23 +5692,23 @@ setInterval(() => {
                 <span>Preview (for first selected lead)</span>
                 <span class="text-[10px] text-emerald-600 font-normal">Real-time merge</span>
             </label>
-            <div id="run-preview" class="border border-emerald-200 rounded-xl p-3.5 bg-emerald-50/50 text-xs text-slate-800 font-mono leading-relaxed shadow-inner min-h-[50px]">
+            <div id="run-preview" class="border border-emerald-200 rounded-xl p-3.5 bg-emerald-50/50 text-xs text-slate-800 font-mono leading-relaxed shadow-inner min-h-[50px] overflow-x-auto">
                 —
             </div>
         </div>
     </div>
 
-    <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50">
-        <p id="run-leadcount" class="text-xs font-semibold text-slate-500">—</p>
-        <div class="flex items-center gap-2.5">
+    <div class="px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-0 bg-slate-50">
+        <p id="run-leadcount" class="text-xs font-semibold text-slate-500 text-center sm:text-left">—</p>
+        <div class="flex items-center justify-end gap-2 sm:gap-2.5">
             <button type="button" onclick="closeRunModal()" class="text-slate-600 hover:text-slate-800 text-xs font-bold px-3 py-2 rounded-xl transition">Cancel</button>
             <button type="button" onclick="submitSendToWalkinsFromModal()" id="btn-modal-send-walkins"
-                class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-4 py-2.5 rounded-xl text-xs transition flex items-center gap-2 shadow-xs cursor-pointer">
+                class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs transition flex items-center gap-1.5 sm:gap-2 shadow-xs cursor-pointer">
                 <i class="fa-solid fa-person-walking-arrow-right text-emerald-600 text-sm"></i>
                 <span id="modal-walkins-text">Send to Walk-ins</span>
             </button>
             <button type="button" onclick="submitRun()" id="run-submit"
-                class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm cursor-pointer">
+                class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 sm:gap-2 shadow-sm cursor-pointer">
                 <i class="fa-solid fa-phone text-xs"></i>
                 <span id="run-submit-text">Start Call</span>
             </button>

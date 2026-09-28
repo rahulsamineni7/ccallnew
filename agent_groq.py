@@ -1398,6 +1398,14 @@ if os.environ.get("USE_BEDROCK", "0") == "1":
 
         print(f"[STARTUP] Bedrock preload failed: {_e}")
 
+_SPOKEN_TIME_RULE = (
+    "\n[NATURAL SPOKEN TIME RULE]: NEVER speak 24-hour military times (like 15:00, 16:00, 17:00) or raw colon times (like 15:00, 3:00, or 15: zero). "
+    "In Telugu, speak times naturally: e.g. 'మధ్యాహ్నం 3 గంటలకు', 'ఉదయం 10 గంటలకు', 'సాయంత్రం 5 గంటలకు', 'ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు'. "
+    "In Hindi, speak times naturally: e.g. 'दोपहर 3 बजे', 'सुबह 10 बजे', 'शाम 5 बजे', 'सुबह 10 बजे से शाम 6 बजे तक'. "
+    "In English, speak 12-hour times: '3 PM', '10 AM', '5 PM'."
+)
+_spoken_time_rule = _SPOKEN_TIME_RULE
+
 class GroqAgent:
 
     # Key pool — built once, shared across all agent instances
@@ -13220,6 +13228,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             f"If asked where it is located or for address/directions/landmarks, state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
             f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances."
         )
+        _spoken_time_rule = _SPOKEN_TIME_RULE
 
         if getattr(self, "_is_doctor_call", False):
             dynamic_ctx = (
