@@ -74,62 +74,99 @@
         .status-scheduled{ color:#1e40af; background:#dbeafe; }
         .status-dismissed{ color:#6b7280; background:#f3f4f6; }
         .modal-backdrop { background:rgba(0,0,0,0.5); }
+
+        /* Responsive & Collapsible Sidebar Styles */
+        #desktop-sidebar {
+            transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        #desktop-sidebar.collapsed {
+            width: 4.5rem !important; /* 72px icon bar */
+        }
+        #desktop-sidebar.collapsed .sidebar-text,
+        #desktop-sidebar.collapsed .sidebar-brand-text,
+        #desktop-sidebar.collapsed .sidebar-section-title,
+        #desktop-sidebar.collapsed #sidebarEmail {
+            display: none !important;
+        }
+        #desktop-sidebar.collapsed .sidebar-link {
+            justify-content: center !important;
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        #desktop-sidebar.collapsed .sidebar-brand-wrap {
+            justify-content: center !important;
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        #desktop-sidebar.collapsed #sidebar-collapse-icon {
+            transform: rotate(180deg);
+        }
+        .mobile-nav-link.active {
+            background-color: rgba(255, 255, 255, 0.15) !important;
+            color: #ffffff !important;
+            font-weight: 600;
+        }
     </style></head>
 <body class="flex h-screen overflow-hidden text-gray-800">
 <!-- BEGIN: Sidebar -->
-<aside class="w-64 bg-liberty-dark text-white flex flex-col justify-between hidden md:flex h-full flex-shrink-0">
+<aside id="desktop-sidebar" class="w-64 bg-liberty-dark text-white flex flex-col justify-between hidden lg:flex h-full flex-shrink-0 transition-all duration-300 ease-in-out select-none">
 <div>
-<div class="p-6 flex items-center gap-3">
-<div class="w-8 h-8 rounded bg-white flex items-center justify-center text-liberty-dark">
-<i class="fa-solid fa-chart-simple"></i>
+<div class="p-4 sm:p-5 flex items-center justify-between border-b border-white/10 sidebar-brand-wrap">
+  <div class="flex items-center gap-3 min-w-0">
+    <div class="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-liberty-dark shrink-0 shadow-sm">
+      <i class="fa-solid fa-chart-simple"></i>
+    </div>
+    <div class="sidebar-brand-text min-w-0">
+      <h1 class="font-bold text-base leading-tight tracking-wide truncate">Zyphra Labs</h1>
+      <p class="text-[10px] uppercase tracking-widest text-gray-300">Voice Console</p>
+    </div>
+  </div>
+  <button id="sidebar-collapse-btn" onclick="toggleDesktopSidebar()" class="w-7 h-7 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition flex items-center justify-center shrink-0 cursor-pointer" title="Adjust sidebar size (collapse/expand)">
+    <i class="fa-solid fa-chevron-left text-xs transition-transform duration-200" id="sidebar-collapse-icon"></i>
+  </button>
 </div>
-<div>
-<h1 class="font-bold text-lg leading-tight tracking-wide">Zyphra Labs</h1>
-<p class="text-[10px] uppercase tracking-widest text-gray-300">Voice Console</p>
-</div>
-</div>
-<nav class="mt-4 px-3 space-y-1">
-<div class="px-3 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Console</div>
-<a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="/agents" id="nav-agents" onclick="if(window.location.pathname === '/agents') { showPanel('agents'); return false; }">
-<i class="fa-solid fa-robot w-5 text-center"></i> Dashboard
+<nav class="mt-3 px-2 space-y-1">
+<div class="px-3 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider sidebar-section-title">Console</div>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="/agents" id="nav-agents" onclick="if(window.location.pathname === '/agents') { showPanel('agents'); return false; }" title="Dashboard">
+<i class="fa-solid fa-robot w-5 text-center shrink-0"></i> <span class="sidebar-text">Dashboard</span>
 </a>
-<a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-history" onclick="showPanel('history'); return false;">
-<i class="fa-solid fa-clock-rotate-left w-5 text-center"></i> Call History
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-appointments" onclick="showPanel('appointments'); return false;" title="Appointments & Follow-ups">
+<i class="fa-solid fa-calendar-check w-5 text-center shrink-0 text-emerald-400"></i> <span class="sidebar-text">Appointments</span>
 </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-escalation" onclick="showPanel('escalation'); return false;">
-        <i class="fa-solid fa-headset w-5 text-center"></i> Human Escalation
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-appointments" onclick="showPanel('appointments'); return false;">
-        <i class="fa-solid fa-calendar-check w-5 text-center"></i> Appointments
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-concierge" onclick="showPanel('concierge'); return false;">
-        <i class="fa-solid fa-concierge-bell w-5 text-center"></i> Concierge
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-analytics" onclick="showPanel('analytics'); return false;">
-        <i class="fa-solid fa-chart-line w-5 text-center"></i> Analytics
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-numbers" onclick="showPanel('numbers'); return false;">
-        <i class="fa-solid fa-phone w-5 text-center"></i> Phone Numbers
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-knowledge" onclick="showPanel('knowledge'); return false;">
-        <i class="fa-solid fa-book w-5 text-center"></i> Knowledge Base
-        </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-billing" onclick="showPanel('billing'); return false;">
-        <i class="fa-solid fa-wallet w-5 text-center"></i> Billing
-        </a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-history" onclick="showPanel('history'); return false;" title="Call History">
+<i class="fa-solid fa-clock-rotate-left w-5 text-center shrink-0 text-blue-400"></i> <span class="sidebar-text">Call History</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-escalation" onclick="showPanel('escalation'); return false;" title="Human Escalation">
+<i class="fa-solid fa-headset w-5 text-center shrink-0 text-amber-400"></i> <span class="sidebar-text">Human Escalation</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-concierge" onclick="showPanel('concierge'); return false;" title="Concierge">
+<i class="fa-solid fa-concierge-bell w-5 text-center shrink-0 text-pink-400"></i> <span class="sidebar-text">Concierge</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-analytics" onclick="showPanel('analytics'); return false;" title="Analytics">
+<i class="fa-solid fa-chart-line w-5 text-center shrink-0 text-purple-400"></i> <span class="sidebar-text">Analytics</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-numbers" onclick="showPanel('numbers'); return false;" title="Phone Numbers">
+<i class="fa-solid fa-phone w-5 text-center shrink-0 text-teal-400"></i> <span class="sidebar-text">Phone Numbers</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-knowledge" onclick="showPanel('knowledge'); return false;" title="Knowledge Base">
+<i class="fa-solid fa-book w-5 text-center shrink-0 text-amber-300"></i> <span class="sidebar-text">Knowledge Base</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-billing" onclick="showPanel('billing'); return false;" title="Billing">
+<i class="fa-solid fa-wallet w-5 text-center shrink-0 text-emerald-300"></i> <span class="sidebar-text">Billing</span>
+</a>
 </nav>
 </div>
-<div class="p-4 border-t border-white/10">
-<div class="flex items-center gap-3 justify-between">
-<div class="flex items-center gap-3">
-<div class="w-8 h-8 rounded-full bg-liberty-accent text-liberty-dark font-bold flex items-center justify-center text-xs">
-          U
-        </div>
-<div class="overflow-hidden">
-<p class="font-medium text-xs truncate w-32" id="sidebarEmail"></p>
+<div class="p-3 border-t border-white/10">
+<div class="flex items-center gap-2 justify-between">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-8 h-8 rounded-full bg-liberty-accent text-liberty-dark font-bold flex items-center justify-center text-xs shrink-0">
+  U
+</div>
+<div class="overflow-hidden min-w-0">
+<p class="font-medium text-xs truncate w-28" id="sidebarEmail"></p>
 </div>
 </div>
-<button class="text-gray-400 hover:text-white text-xs" onclick="logout()" title="Logout"><i class="fa-solid fa-right-from-bracket"></i></button>
+<button class="text-gray-400 hover:text-white text-xs p-1.5 rounded hover:bg-white/10 transition shrink-0 cursor-pointer" onclick="logout()" title="Logout"><i class="fa-solid fa-right-from-bracket"></i></button>
 </div>
 </div>
 </aside>
@@ -137,63 +174,95 @@
 <!-- BEGIN: Main Content -->
 <main class="flex-1 flex flex-col h-full overflow-hidden">
 <!-- BEGIN: Header -->
-<header class="bg-white border-b border-gray-200 px-3 sm:px-8 py-3 sm:py-4 flex items-center justify-between flex-shrink-0">
+<header class="bg-white border-b border-gray-200 px-3 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between flex-shrink-0">
 <div class="flex items-center gap-2.5">
-  <button class="md:hidden text-gray-700 hover:text-black p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 transition" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+  <!-- Mobile & Tablet Hamburger Toggle -->
+  <button class="lg:hidden text-gray-700 hover:text-black p-2 rounded-xl border border-gray-200 hover:bg-gray-100 transition shadow-2xs cursor-pointer flex items-center justify-center" onclick="toggleMobileSidebar(true)" aria-label="Open Navigation Drawer" title="Open Navigation Drawer">
     <i class="fa-solid fa-bars text-base"></i>
   </button>
-  <div class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-500 uppercase tracking-widest font-semibold">
-    <span class="truncate max-w-[130px] sm:max-w-none">Zyphra Clinics</span>
-    <span>·</span>
-    <span>Hyderabad</span>
+  <!-- Desktop Toggle / Adjust button -->
+  <button id="sidebar-desktop-expand-btn" class="hidden lg:flex text-gray-700 hover:text-black p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 transition shadow-2xs cursor-pointer items-center justify-center" onclick="toggleDesktopSidebar()" aria-label="Toggle Sidebar" title="Adjust Sidebar Width">
+    <i class="fa-solid fa-bars-staggered text-sm"></i>
+  </button>
+  <div class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-600 font-semibold">
+    <span class="truncate max-w-[130px] sm:max-w-none text-slate-900 font-bold">Zyphra Clinics</span>
+    <span class="text-gray-300">·</span>
+    <span class="text-gray-500 hidden xs:inline sm:inline">Hyderabad</span>
   </div>
 </div>
-<button class="flex items-center gap-1.5 sm:gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-colors">
-<i class="fa-regular fa-circle-user"></i>
-        <span class="hidden xs:inline sm:inline">Admin mode</span>
-      </button>
+<div class="flex items-center gap-2">
+  <a href="/scheduled-calls" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition shadow-2xs">
+    <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-blue-600"></i> Follow-ups View
+  </a>
+  <button class="flex items-center gap-1.5 sm:gap-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-colors">
+    <i class="fa-regular fa-circle-user"></i>
+    <span class="hidden xs:inline sm:inline">Admin mode</span>
+  </button>
+</div>
 </header>
 <!-- END: Header -->
 
 <!-- Mobile Sidebar Drawer -->
-<div id="mobile-sidebar-drawer" class="hidden fixed inset-0 z-50 md:hidden">
-  <div class="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity" onclick="toggleMobileSidebar()"></div>
-  <div class="relative w-64 max-w-[80vw] h-full bg-[#18181B] text-white flex flex-col justify-between shadow-2xl p-4 animate-in slide-in-from-left duration-200">
+<div id="mobile-sidebar-drawer" class="hidden fixed inset-0 z-[999] lg:hidden">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300" onclick="toggleMobileSidebar(false)"></div>
+  <div id="mobile-drawer-panel" class="relative w-72 max-w-[85vw] h-full bg-[#18181B] text-white flex flex-col justify-between shadow-2xl p-4 transform -translate-x-full transition-transform duration-300 ease-in-out select-none">
     <div>
-      <div class="flex items-center justify-between pb-4 border-b border-white/10">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-wand-magic-sparkles text-amber-400 text-lg"></i>
-          <span class="font-bold text-base tracking-tight">Zyphra</span>
+      <div class="flex items-center justify-between pb-3.5 border-b border-white/10">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-400 text-slate-900 flex items-center justify-center font-bold text-sm shadow-sm">
+            <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+          </div>
+          <div>
+            <span class="font-bold text-base tracking-tight block leading-tight">Zyphra Labs</span>
+            <span class="text-[10px] uppercase tracking-wider text-gray-400 leading-tight">Voice Console</span>
+          </div>
         </div>
-        <button onclick="toggleMobileSidebar()" class="text-gray-400 hover:text-white p-1">
+        <button onclick="toggleMobileSidebar(false)" class="text-gray-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer" aria-label="Close menu">
           <i class="fa-solid fa-xmark text-lg"></i>
         </button>
       </div>
       <nav class="mt-4 space-y-1">
-        <div class="px-2 pb-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Console</div>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="/agents" onclick="toggleMobileSidebar(); showPanel('agents'); return false;">
+        <div class="px-2 pb-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Console Navigation</div>
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="/agents" id="mob-nav-agents" onclick="navToPanel('agents'); return false;">
           <i class="fa-solid fa-robot w-5 text-center text-amber-400"></i> Dashboard
         </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('appointments'); return false;">
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-appointments" onclick="navToPanel('appointments'); return false;">
           <i class="fa-solid fa-calendar-check w-5 text-center text-emerald-400"></i> Appointments
         </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('history'); return false;">
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-history" onclick="navToPanel('history'); return false;">
           <i class="fa-solid fa-clock-rotate-left w-5 text-center text-blue-400"></i> Call History
         </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('escalation'); return false;">
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-escalation" onclick="navToPanel('escalation'); return false;">
           <i class="fa-solid fa-headset w-5 text-center text-amber-400"></i> Human Escalation
         </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('analytics'); return false;">
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-concierge" onclick="navToPanel('concierge'); return false;">
+          <i class="fa-solid fa-concierge-bell w-5 text-center text-pink-400"></i> Concierge
+        </a>
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-analytics" onclick="navToPanel('analytics'); return false;">
           <i class="fa-solid fa-chart-line w-5 text-center text-purple-400"></i> Analytics
         </a>
-        <a class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" onclick="toggleMobileSidebar(); showPanel('numbers'); return false;">
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-numbers" onclick="navToPanel('numbers'); return false;">
           <i class="fa-solid fa-phone w-5 text-center text-teal-400"></i> Phone Numbers
         </a>
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-knowledge" onclick="navToPanel('knowledge'); return false;">
+          <i class="fa-solid fa-book w-5 text-center text-amber-300"></i> Knowledge Base
+        </a>
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-billing" onclick="navToPanel('billing'); return false;">
+          <i class="fa-solid fa-wallet w-5 text-center text-emerald-300"></i> Billing
+        </a>
+        <div class="pt-2 border-t border-white/10">
+          <a class="flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-indigo-300 hover:bg-white/10 hover:text-white transition" href="/scheduled-calls">
+            <i class="fa-solid fa-phone-volume w-5 text-center text-indigo-400"></i> Standalone Follow-ups View &rarr;
+          </a>
+        </div>
       </nav>
     </div>
     <div class="pt-4 border-t border-white/10 flex items-center justify-between">
-      <span class="text-xs text-gray-400">Zyphra Clinics</span>
-      <button class="text-gray-400 hover:text-white text-xs flex items-center gap-1.5" onclick="logout()">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-full bg-liberty-accent text-liberty-dark font-bold flex items-center justify-center text-xs shrink-0">U</div>
+        <span class="text-xs text-gray-300 truncate w-28" id="mobSidebarEmail"></span>
+      </div>
+      <button class="text-gray-400 hover:text-white text-xs flex items-center gap-1.5 px-2 py-1 rounded hover:bg-white/10 transition cursor-pointer" onclick="logout()">
         <i class="fa-solid fa-right-from-bracket"></i> Logout
       </button>
     </div>
@@ -314,8 +383,8 @@
 </div><div class="hidden p-6 relative p-8" id="panel-history">
 <div class="absolute inset-0 flex items-center justify-center bg-white/80 z-10" id="loader-history"><i class="fa-solid fa-circle-notch fa-spin text-gray-300 text-xl"></i></div>
 <h1 class="text-xl font-bold text-slate-900 mb-6">Call History</h1>
-<div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-<table class="w-full">
+<div class="bg-white rounded-xl border border-gray-200 overflow-x-auto custom-scrollbar">
+<table class="w-full min-w-[620px]">
 <thead class="bg-gray-50 border-b border-gray-200">
 <tr>
 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
@@ -786,11 +855,67 @@
             return res;
         }
 
-        function toggleMobileSidebar() {
+        function toggleDesktopSidebar(force) {
+            const sb = document.getElementById('desktop-sidebar');
+            const expandBtn = document.getElementById('sidebar-desktop-expand-btn');
+            if (!sb) return;
+            const isCollapsed = sb.classList.contains('collapsed');
+            const shouldCollapse = force !== undefined ? force : !isCollapsed;
+            if (shouldCollapse) {
+                sb.classList.add('collapsed');
+                if (expandBtn) expandBtn.classList.remove('hidden');
+                localStorage.setItem('sidebar_collapsed', 'true');
+            } else {
+                sb.classList.remove('collapsed');
+                if (expandBtn) expandBtn.classList.add('hidden');
+                localStorage.setItem('sidebar_collapsed', 'false');
+            }
+        }
+        window.toggleDesktopSidebar = toggleDesktopSidebar;
+
+        function toggleMobileSidebar(force) {
             const d = document.getElementById('mobile-sidebar-drawer');
-            if (d) d.classList.toggle('hidden');
+            const panel = document.getElementById('mobile-drawer-panel');
+            if (!d) return;
+            const isHidden = d.classList.contains('hidden');
+            const show = force !== undefined ? force : isHidden;
+            if (show) {
+                d.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+                requestAnimationFrame(() => {
+                    if (panel) panel.classList.remove('-translate-x-full');
+                });
+            } else {
+                if (panel) panel.classList.add('-translate-x-full');
+                setTimeout(() => {
+                    d.classList.add('hidden');
+                    document.body.style.overflow = '';
+                }, 220);
+            }
         }
         window.toggleMobileSidebar = toggleMobileSidebar;
+
+        window.navToPanel = function(name) {
+            toggleMobileSidebar(false);
+            showPanel(name);
+        };
+
+        // Close mobile drawer on Escape key
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') toggleMobileSidebar(false);
+        });
+
+        // Initialize desktop sidebar collapse preference on load
+        (function() {
+            try {
+                if (localStorage.getItem('sidebar_collapsed') === 'true' && window.innerWidth >= 1024) {
+                    const sb = document.getElementById('desktop-sidebar');
+                    if (sb) sb.classList.add('collapsed');
+                    const expandBtn = document.getElementById('sidebar-desktop-expand-btn');
+                    if (expandBtn) expandBtn.classList.remove('hidden');
+                }
+            } catch(e) {}
+        })();
 
         let allAgents = [];
 
@@ -4299,7 +4424,7 @@
         const placeholder = document.getElementById('panel-placeholder');
         if (placeholder) placeholder.classList.add('hidden');
 
-        // 4. Update Sidebar visual states
+        // 4. Update Sidebar visual states (Desktop & Mobile)
         document.querySelectorAll('.sidebar-link').forEach(el => {
             el.classList.remove('bg-[#1f655d]', 'text-white');
             el.classList.add('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
@@ -4309,9 +4434,25 @@
             activeNav.classList.remove('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
             activeNav.classList.add('bg-[#1f655d]', 'text-white');
         }
+
+        // Also update mobile drawer active states
+        document.querySelectorAll('.mobile-nav-link').forEach(el => {
+            el.classList.remove('bg-white/20', 'text-white', 'font-bold');
+            el.classList.add('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
+        });
+        const activeMobNav = document.getElementById('mob-nav-' + name);
+        if (activeMobNav) {
+            activeMobNav.classList.remove('text-gray-300', 'hover:bg-white/10', 'hover:text-white');
+            activeMobNav.classList.add('bg-white/20', 'text-white', 'font-bold');
+        }
+
+        try {
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState(null, '', '#' + name);
+            }
+        } catch(e) {}
     }
 
-    </script>
     </script>
 
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script><script>
@@ -4321,6 +4462,8 @@
         const email = localStorage.getItem('user_email') || '';
         const el = document.getElementById('sidebarEmail');
         if (el && email) el.textContent = email;
+        const mobEl = document.getElementById('mobSidebarEmail');
+        if (mobEl && email) mobEl.textContent = email;
     })();
 
     if (window.location.pathname === '/agents' && typeof loadAgents === 'function') {

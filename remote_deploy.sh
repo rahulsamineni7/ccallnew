@@ -16,6 +16,7 @@ echo "Copying files from /tmp to /opt/zyphra..."
 [ -f /tmp/server.py ] && cp -f /tmp/server.py /opt/zyphra/server.py
 [ -f /tmp/scheduled_calls.html ] && cp -f /tmp/scheduled_calls.html /opt/zyphra/templates/scheduled_calls.html
 [ -f /tmp/agents.html ] && cp -f /tmp/agents.html /opt/zyphra/templates/agents.html
+[ -f /tmp/agent_dashboard.html ] && cp -f /tmp/agent_dashboard.html /opt/zyphra/templates/agent_dashboard.html
 [ -f /tmp/scheduled_calls_api.py ] && cp -f /tmp/scheduled_calls_api.py /opt/zyphra/routes/scheduled_calls_api.py
 [ -f /tmp/whatsapp_client.py ] && cp -f /tmp/whatsapp_client.py /opt/zyphra/backend/whatsapp_client.py
 [ -f /tmp/doctor_timings_store.py ] && cp -f /tmp/doctor_timings_store.py /opt/zyphra/backend/doctor_timings_store.py

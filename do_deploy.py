@@ -16,6 +16,7 @@ files_to_scp = [
     (os.path.join("routes", "scheduled_calls_api.py"), "/tmp/scheduled_calls_api.py"),
     (os.path.join("templates", "scheduled_calls.html"), "/tmp/scheduled_calls.html"),
     (os.path.join("templates", "agents.html"), "/tmp/agents.html"),
+    (os.path.join("templates", "agent_dashboard.html"), "/tmp/agent_dashboard.html"),
     (os.path.join("backend", "whatsapp_client.py"), "/tmp/whatsapp_client.py"),
     (os.path.join("backend", "doctor_timings_store.py"), "/tmp/doctor_timings_store.py"),
     (os.path.join("backend", "doctor_post_call_layer.py"), "/tmp/doctor_post_call_layer.py"),

@@ -95,8 +95,8 @@
 
     <!-- Top Bar -->
     <header class="bg-white rounded-[16px] border-b border-gray-100 shrink-0">
-        <div class="px-4 py-2.5 flex items-center justify-between">
-            <div class="flex items-center gap-3">
+        <div class="px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
                 <button onclick="goBack()" class="text-gray-400 hover:text-gray-700 text-sm flex items-center gap-1">
                     <i class="fa-solid fa-arrow-left text-xs"></i>
                 </button>
@@ -104,8 +104,8 @@
                 <span id="agent-title" class="text-sm font-medium text-gray-900">Loading...</span>
                 <span id="agent-type-badge" class="px-2 py-0.5 rounded text-[10px] font-medium"></span>
             </div>
-            <div class="flex items-center gap-3">
-                <select id="voice_select" onchange="_dirty=true" class="border border-gray-200 rounded-lg text-xs px-3 py-1.5 text-gray-600">
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <select id="voice_select" onchange="_dirty=true" class="border border-gray-200 rounded-lg text-xs px-2 sm:px-3 py-1.5 text-gray-600">
                     <option value="bec003e2-3cb3-429c-8468-206a393c67ad">Indian Female</option>
                     <option value="3b554273-4299-48b9-9aaf-eefd438e3941">Indian Female (Pro)</option>
                 </select>
@@ -114,18 +114,18 @@
                     <label class="flex items-center gap-1"><input type="checkbox" class="lang-cb rounded w-3 h-3" value="te" onchange="_dirty=true"><span>TE</span></label>
                     <label class="flex items-center gap-1"><input type="checkbox" class="lang-cb rounded w-3 h-3" value="hi" onchange="_dirty=true"><span>HI</span></label>
                 </div>
-                <button onclick="publish()" id="publishBtn" class="bg-black text-white px-4 py-1.5 rounded-lg text-xs font-medium hover:bg-gray-800 transition flex items-center gap-1.5">
+                <button onclick="publish()" id="publishBtn" class="bg-black text-white px-3 sm:px-4 py-1.5 rounded-lg text-xs font-medium hover:bg-gray-800 transition flex items-center gap-1.5 shadow-xs">
                     <i class="fa-solid fa-rocket text-[10px]"></i> Publish
                 </button>
             </div>
         </div>
     </header>
 
-    <!-- Main: Three Panel Layout -->
-    <div class="flex-1 flex overflow-hidden gap-2">
+    <!-- Main: Three Panel Layout (Responsive Stack on Mobile, Side-by-Side on Laptop) -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden gap-2">
 
         <!-- LEFT: System Prompt -->
-        <div class="flex-1 flex flex-col bg-white rounded-[16px] min-w-0 relative">
+        <div class="flex-1 flex flex-col bg-white rounded-[16px] min-w-0 min-h-[420px] lg:min-h-0 relative">
             <div id="prompt-loader" class="absolute inset-0 flex items-center justify-center bg-white z-10">
                 <i class="fa-solid fa-circle-notch fa-spin text-gray-300 text-2xl"></i>
             </div>
@@ -147,13 +147,13 @@
             <!-- Single Unified Document Canvas (1:1 Sarvam Style) -->
             <div id="prompt-editor" contenteditable="true" spellcheck="false"
                 oninput="onSarvamEditorInput()" onblur="onSarvamEditorBlur()"
-                class="flex-1 w-full p-6 text-sm text-gray-800 bg-white overflow-y-auto leading-relaxed outline-none focus:outline-none whitespace-pre-wrap select-text font-sans"
+                class="flex-1 w-full p-4 sm:p-6 text-sm text-gray-800 bg-white overflow-y-auto leading-relaxed outline-none focus:outline-none whitespace-pre-wrap select-text font-sans"
                 placeholder="Write your instructions here. Tools (e.g. check_availability_of_slots) and variables (e.g. {customer_phone}) auto-reference in real-time..."></div>
             <textarea id="system_prompt" class="hidden"></textarea>
         </div>
 
         <!-- RIGHT: Accordion Panels -->
-        <div class="w-[380px] shrink-0 overflow-y-auto bg-white rounded-[16px]">
+        <div class="w-full lg:w-[380px] shrink-0 overflow-y-auto bg-white rounded-[16px]">
 
             <!-- 🔧 Tools (1:1 Sarvam Amber Theme) -->
             <div class="border-b border-gray-200">
