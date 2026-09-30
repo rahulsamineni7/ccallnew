@@ -1399,10 +1399,15 @@ if os.environ.get("USE_BEDROCK", "0") == "1":
         print(f"[STARTUP] Bedrock preload failed: {_e}")
 
 _SPOKEN_TIME_RULE = (
-    "\n[NATURAL SPOKEN TIME RULE]: NEVER speak 24-hour military times (like 15:00, 16:00, 17:00) or raw colon times (like 15:00, 3:00, or 15: zero). "
-    "In Telugu, speak times naturally: e.g. 'మధ్యాహ్నం 3 గంటలకు', 'ఉదయం 10 గంటలకు', 'సాయంత్రం 5 గంటలకు', 'ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు'. "
-    "In Hindi, speak times naturally: e.g. 'दोपहर 3 बजे', 'सुबह 10 बजे', 'शाम 5 बजे', 'सुबह 10 बजे से शाम 6 बजे तक'. "
-    "In English, speak 12-hour times: '3 PM', '10 AM', '5 PM'."
+    "\n[NATURAL SPOKEN TIME & TIME-OF-DAY RULES - CRITICAL]:\n"
+    "1. STRICT AM vs. PM VOCABULARY — NEVER confuse morning, afternoon, evening, and night:\n"
+    "   - 12:00 PM to 3:59 PM is AFTERNOON: in Telugu use 'మధ్యాహ్నం' (e.g. 12:00 PM is 'మధ్యాహ్నం 12 గంటలకు', 1:00 PM is 'మధ్యాహ్నం ఒంటి గంటకు', 2:00 PM is 'మధ్యాహ్నం 2 గంటలకు', 3:00 PM is 'మధ్యాహ్నం 3 గంటలకు'); in Hindi use 'दोपहर' (e.g. 12 PM is 'दोपहर 12 बजे', 2 PM is 'दोपहर 2 बजे', 3 PM is 'दोपहर 3 बजे').\n"
+    "   - 4:00 PM to 7:59 PM is EVENING: in Telugu use 'సాయంత్రం' (e.g. 4:45 PM is 'సాయంత్రం 4 గంటల 45 నిమిషాలకు', 5:00 PM is 'సాయంత్రం 5 గంటలకు', 6:00 PM is 'సాయంత్రం 6 గంటలకు', 6:45 PM is 'సాయంత్రం 6 గంటల 45 నిమిషాలకు', 7:00 PM is 'సాయంత్రం 7 గంటలకు'); in Hindi use 'शाम' (e.g. 5 PM is 'शाम 5 बजे', 6:45 PM is 'शाम 6 बजकर 45 मिनट', 7 PM is 'शाम 7 बजे').\n"
+    "   - 8:00 PM onwards is NIGHT: in Telugu use 'రాత్రి' (e.g. 8:00 PM is 'రాత్రి 8 గంటలకు'); in Hindi use 'रात' (e.g. 8:00 PM is 'रात 8 बजे').\n"
+    "   - 6:00 AM to 11:59 AM is MORNING: in Telugu use 'ఉదయం' (e.g. 10:00 AM is 'ఉదయం 10 గంటలకు'); in Hindi use 'सुबह' (e.g. 10:00 AM is 'सुबह 10 बजे').\n"
+    "   - ABSOLUTE PROHIBITION: NEVER use 'ఉదయం' (morning) or 'सुबह' for 12 PM, 1 PM, 2 PM, 3 PM, 4 PM, 5 PM, 6 PM, 7 PM, or 8 PM! Any time from 12 PM to 3:59 PM MUST be 'మధ్యాహ్నం', and from 4 PM to 7:59 PM MUST be 'సాయంత్రం'.\n"
+    "2. NEVER speak 24-hour military times (like 15:00, 16:00, 17:00, 18:37, 19:00) or raw colon times (like 15:00, 7:00, or 15: zero). Always speak 12-hour natural time words.\n"
+    "3. CONCISE SLOT PRESENTATION: When offering slots, offer at most 1 or 2 specific slots directly in 1 short sentence (e.g. 'ఈ రోజు సాయంత్రం 6:45 లేదా 7:00 గంటలకు స్లాట్ ఖాళీగా ఉంది. ఏ సమయం బుక్ చేయమంటారు?'). Do NOT recite long lists of slots or long explanations."
 )
 _spoken_time_rule = _SPOKEN_TIME_RULE
 
@@ -3125,21 +3130,8 @@ class GroqAgent:
 
         return None
 
-    def _get_basic_hospital_info_response(self, text: str = None) -> str:
-        lang = getattr(self, "_detected_lang", None) or getattr(self, "language", None) or getattr(self, "lang", "te") or "te"
-        if text:
-            if re.search(r'[\u0C00-\u0C7F]', text):
-                lang = "te"
-            elif re.search(r'[\u0900-\u097F]', text):
-                lang = "hi"
-            elif re.search(r'\b(where|what|when|is|how|directions|location|timings|closed|open)\b', text, re.I) and not re.search(r'[\u0C00-\u0C7F\u0900-\u097F]', text):
-                lang = "en"
-        IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
-        now_ist = datetime.datetime.now(IST)
-        weekday = now_ist.weekday()  # 0=Monday, 6=Sunday
-        is_sunday = (weekday == 6)
-        today_date = now_ist.date()
-        # Resolve dynamic OPD timings
+    def _get_opd_schedule(self):
+        """Retrieve start_hour, start_min, end_hour, end_min, and hours_label from config, metadata, or disk cache."""
         try:
             from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
             doc_info = _get_timings_cached()
@@ -3157,6 +3149,24 @@ class GroqAgent:
         opd_start_min = int((hasattr(self, "config") and self.config.get("opd_start_min")) or (self.agent_metadata or {}).get("opd_start_min") or doc_info.get("start_m") or 0)
         opd_end_hour = int((hasattr(self, "config") and self.config.get("opd_end_hour")) or (self.agent_metadata or {}).get("opd_end_hour") or doc_info.get("end_h") or 18)
         opd_end_min = int((hasattr(self, "config") and self.config.get("opd_end_min")) or (self.agent_metadata or {}).get("opd_end_min") or doc_info.get("end_m") or 0)
+        return opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_label
+
+    def _get_basic_hospital_info_response(self, text: str = None) -> str:
+        lang = getattr(self, "_detected_lang", None) or getattr(self, "language", None) or getattr(self, "lang", "te") or "te"
+        if text:
+            if re.search(r'[\u0C00-\u0C7F]', text):
+                lang = "te"
+            elif re.search(r'[\u0900-\u097F]', text):
+                lang = "hi"
+            elif re.search(r'\b(where|what|when|is|how|directions|location|timings|closed|open)\b', text, re.I) and not re.search(r'[\u0C00-\u0C7F\u0900-\u097F]', text):
+                lang = "en"
+        IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        now_ist = datetime.datetime.now(IST)
+        weekday = now_ist.weekday()  # 0=Monday, 6=Sunday
+        is_sunday = (weekday == 6)
+        today_date = now_ist.date()
+        # Resolve dynamic OPD timings
+        opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_label = self._get_opd_schedule()
 
         opd_start_time = datetime.time(opd_start_hour, opd_start_min)
         opd_end_time = datetime.time(opd_end_hour, opd_end_min)
@@ -10230,12 +10240,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         }
         _lang_line = f"\n[CRITICAL LANG]: Reply ONLY in {_lang_instructions.get(curr_lang, _lang_instructions['te'])}"
 
-        _spoken_time_rule = (
-            "\n[NATURAL SPOKEN TIME RULE]: NEVER speak 24-hour military times (like 15:00, 16:00, 17:00) or raw colon times (like 15:00, 3:00, or 15: zero). "
-            "In Telugu, speak times naturally: e.g. 'మధ్యాహ్నం 3 గంటలకు', 'ఉదయం 10 గంటలకు', 'సాయంత్రం 5 గంటలకు', 'ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు'. "
-            "In Hindi, speak times naturally: e.g. 'दोपहर 3 बजे', 'सुबह 10 बजे', 'शाम 5 बजे', 'सुबह 10 बजे से शाम 6 बजे तक'. "
-            "In English, speak 12-hour times: '3 PM', '10 AM', '5 PM'."
-        )
+        _spoken_time_rule = _SPOKEN_TIME_RULE
 
         dynamic_ctx = (
             _enforce_hdr
@@ -17014,12 +17019,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 if weekday == 6:
                     return f"NOT AVAILABLE: The clinic is closed on Sunday ({start_dt.strftime('%Y-%m-%d')}). Doctor Lakshmi Konduru consults Monday to Saturday. Please suggest a different day."
 
-                opd_start_hour = int(self.config.get("opd_start_hour", 10))
-                opd_end_hour = int(self.config.get("opd_end_hour", 18))
-                opd_end_min = int(self.config.get("opd_end_min", 0))
-                opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
-
-                opd_start = datetime.time(opd_start_hour, 0)
+                opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
+                opd_start = datetime.time(opd_start_hour, opd_start_min)
                 opd_end = datetime.time(opd_end_hour, opd_end_min)
 
                 if not (opd_start <= start_dt.time() <= opd_end):
@@ -17168,12 +17169,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 if weekday == 6:
                     return "Booking FAILED: The clinic is closed on Sundays. Please choose Monday to Saturday."
 
-                opd_start_hour = int(self.config.get("opd_start_hour", 10))
-                opd_end_hour = int(self.config.get("opd_end_hour", 18))
-                opd_end_min = int(self.config.get("opd_end_min", 0))
-                opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
-
-                opd_start = datetime.time(opd_start_hour, 0)
+                opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
+                opd_start = datetime.time(opd_start_hour, opd_start_min)
                 opd_end = datetime.time(opd_end_hour, opd_end_min)
 
                 if not (opd_start <= start_dt.time() <= opd_end):
@@ -18309,12 +18306,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             # OPD hours from settings (Mon-Sat: 10:00 AM - 6:00 PM)
             now_ist = datetime.datetime.now(IST)
             today_date = now_ist.date()
-            opd_start_hour = int(self.config.get("opd_start_hour", 10))
-            opd_end_hour = int(self.config.get("opd_end_hour", 18))
-            opd_end_min = int(self.config.get("opd_end_min", 0))
-            opd_hours_label = self.config.get("opd_hours_label") or (self.agent_metadata or {}).get("opd_hours_label") or "10:00 AM - 6:00 PM"
-
-            opd_start = datetime.time(opd_start_hour, 0)
+            opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
+            opd_start = datetime.time(opd_start_hour, opd_start_min)
             opd_end = datetime.time(opd_end_hour, opd_end_min)
 
             if time_str and req_dt is not None:
@@ -18355,14 +18348,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                 
 
-                opd_start_hour = int(self.config.get("opd_start_hour", 10))
-                opd_end_hour = int(self.config.get("opd_end_hour", 18))
-                opd_end_min = int(self.config.get("opd_end_min", 0))
-
-                opd_start = datetime.time(opd_start_hour, 0)
-                opd_end = datetime.time(opd_end_hour, opd_end_min)
-
-                day_start = f"{date_str}T{opd_start_hour:02d}:00:00+05:30"
+                day_start = f"{date_str}T{opd_start_hour:02d}:{opd_start_min:02d}:00+05:30"
                 day_end = f"{date_str}T{opd_end_hour:02d}:{opd_end_min:02d}:00+05:30"
 
                 
@@ -18449,7 +18435,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 print(f"[AVAIL-DEBUG] final busy_ranges count={len(busy_ranges)}, all={busy_ranges}")
 
                 free_slots_hhmm = set()
-                base = datetime.datetime.fromisoformat(f"{date_str}T{opd_start_hour:02d}:00:00+05:30")
+                base = datetime.datetime.combine(date_only, opd_start, tzinfo=IST)
                 opd_end_dt = datetime.datetime.combine(date_only, opd_end, tzinfo=IST)
 
                 # Day over check for today
