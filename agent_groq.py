@@ -8834,7 +8834,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             f"2. Hospital Address & Location: Dr. Lakshmi Konduru consults at Vislon Hospital, located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
             f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
             f"CRITICAL: If asked for location, address, route, or landmarks, ALWAYS state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
-            f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances!\n\n"
+            f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances!\n"
+            f"3. CRITICAL TIMING VS FEE DISTINCTION IN TELUGU:\n"
+            f"   - When caller asks 'ఎన్నింటికి వస్తుంది మేడం?' or 'ఎన్ని గంటలకు వస్తారు?' or 'ఎప్పుడు వస్తారు?' ('At what time does the doctor come / arrive?'), this is a TIMING question! You MUST answer with doctor consulting hours ({opd_label}), e.g.: 'డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు అందుబాటులో ఉంటారు.' NEVER quote the fee (650 rupees) when asked 'ఎన్నింటికి' or 'ఎన్ని గంటలకు'!\n"
+            f"   - Consultation fee (650 rupees) is ONLY quoted when caller explicitly asks about fee/money ('ఫీజు ఎంత', 'డబ్బులు ఎంత').\n\n"
         )
         full_prompt = live_date_header + BASE_SYSTEM_PROMPT + prompt
 
@@ -12876,13 +12879,36 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     day_names_te = ["సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఆదివారం"]
                     w_en = day_names_en[dt_obj.weekday()]
                     w_te = day_names_te[dt_obj.weekday()]
-                    _resolved_date_line = (
-                        f"\n[DATE RESOLUTION]: The caller's requested date resolves to: {user_date} ({w_en} / {w_te}). "
-                        f"DO NOT ask the caller which date they want. "
-                        f"Immediately check availability or book the appointment for this exact date: {user_date}."
-                    )
+                    if dt_obj.weekday() == 6:
+                        _opd_sh, _opd_sm, _opd_eh, _opd_em, _opd_lbl = self._get_opd_schedule()
+                        _resolved_date_line = (
+                            f"\n[SUNDAY CLOSED]: The caller requested Sunday ({user_date}). "
+                            f"The clinic is CLOSED on Sundays. Doctor Lakshmi Konduru consults Monday to Saturday ({_opd_lbl}). "
+                            f"Inform the caller in their language that the clinic is closed on Sundays and ask if they would like an appointment on Monday or another weekday."
+                        )
+                    else:
+                        _resolved_date_line = (
+                            f"\n[DATE RESOLUTION]: The caller's requested date resolves to: {user_date} ({w_en} / {w_te}). "
+                            f"DO NOT ask the caller which date they want. "
+                            f"Immediately check availability or book the appointment for this exact date: {user_date}."
+                        )
                     print(f"[DATE RESOLUTION] Injected: {_resolved_date_line.strip()}")
                 except Exception as _de:
+                    pass
+
+            if user_time:
+                try:
+                    _parts = [int(p) for p in user_time.split(":")[:2]]
+                    _req_t = datetime.time(_parts[0], _parts[1])
+                    _opd_sh, _opd_sm, _opd_eh, _opd_em, _opd_lbl = self._get_opd_schedule()
+                    if not (datetime.time(_opd_sh, _opd_sm) <= _req_t <= datetime.time(_opd_eh, _opd_em)):
+                        _outside_line = (
+                            f"\n[REQUESTED TIME OUTSIDE OPD HOURS]: The caller requested {raw_time or user_time} which is OUTSIDE clinic hours ({_opd_lbl}). "
+                            f"DO NOT ask for caller name and DO NOT confirm this slot. Inform the caller in their language that doctor consultations are only between {_opd_lbl}, and ask them what time between {_opd_lbl} they would like."
+                        )
+                        _resolved_date_line = (_resolved_date_line or "") + _outside_line
+                        print(f"[OPD RESOLUTION] Injected outside hours notice: {_outside_line.strip()}")
+                except Exception as _te:
                     pass
 
             # Exclude pure confirmations (shared matcher — see _AFFIRM_RX)
@@ -15143,7 +15169,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         _sentences_spoken += 1
 
                     # ONE SENTENCE AT A TIME: Stop immediately as soon as 1 full sentence has been spoken
-                    if _is_question or _is_terminal or _sentences_spoken >= 1:
+                    # Do NOT stop early if it's just a 1-word greeting/salutation like "నమస్కారం!" or "Hello!"
+                    _is_just_greeting = clean.strip(" !.,?").lower() in (
+                        "నమస్కారం", "నమస్తే", "హలో", "hello", "hi", "hey", "namaste", "namaskaram"
+                    ) or len(clean.strip().split()) <= 1
+                    if not _is_just_greeting and (_is_question or _is_terminal or _sentences_spoken >= 1):
                         print(f"[TURN COMPLETE] Exactly 1 sentence spoken: {clean[:60]!r} — stopping stream to wait for caller")
                         _turn_stopped_early = True
                         sentence_buf = ""
