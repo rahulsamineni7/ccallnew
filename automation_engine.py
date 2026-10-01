@@ -306,7 +306,7 @@ async def process_call_background(call_id, user_id: str, target_table: str = "ca
         from backend.doctor_post_call_layer import is_doctor_phone, process_doctor_post_call
         if is_doctor_phone(phone_number):
             print(f"[AUTO] 🩺 Detected doctor call from {phone_number} - initiating doctor post-call processing")
-            doc_id = user_id or "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+            doc_id = user_id or "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
             await process_doctor_post_call(
                 call_id=call_id,
                 call_uuid=str(call_id),

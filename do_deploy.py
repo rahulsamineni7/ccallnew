@@ -25,6 +25,9 @@ files_to_scp = [
     ("smallest_tts.py", "/tmp/smallest_tts.py"),
     ("dr_konduru_prompt.md", "/tmp/dr_konduru_prompt.md"),
     ("update_konduru_prompt.py", "/tmp/update_konduru_prompt.py"),
+    (os.path.join("backend", "bahmni_openmrs_client.py"), "/tmp/bahmni_openmrs_client.py"),
+    (os.path.join("routes", "concierge_api.py"), "/tmp/concierge_api.py"),
+    (os.path.join("static", "prompt_flow_panel.js"), "/tmp/prompt_flow_panel.js"),
 ]
 
 print("=== 1. Uploading files via SCP ===")

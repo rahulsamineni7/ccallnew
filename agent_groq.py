@@ -9477,7 +9477,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     _exec_queue_outbound_call, _exec_queue_bulk_calls,
                     _exec_add_to_walkins, _exec_flag_for_review
                 )
-                doc_uid = str(getattr(self, "user_id", None) or (self.config or {}).get("user_id") or "6c05d526-8b2f-4f29-b3a0-902ba0c59e30")
+                doc_uid = str(getattr(self, "user_id", None) or (self.config or {}).get("user_id") or "28ee2d31-1cb3-4c56-aec5-dfba573b51bb")
 
                 if tool_name == "get_schedule":
                     res = _exec_get_schedule(doc_uid, date=fn_args.get("date"), date_range=fn_args.get("date_range"))

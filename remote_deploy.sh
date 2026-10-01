@@ -26,6 +26,9 @@ echo "Copying files from /tmp to /opt/zyphra..."
 [ -f /tmp/smallest_tts.py ] && cp -f /tmp/smallest_tts.py /opt/zyphra/smallest_tts.py
 [ -f /tmp/dr_konduru_prompt.md ] && cp -f /tmp/dr_konduru_prompt.md /opt/zyphra/dr_konduru_prompt.md
 [ -f /tmp/update_konduru_prompt.py ] && cp -f /tmp/update_konduru_prompt.py /opt/zyphra/update_konduru_prompt.py
+[ -f /tmp/bahmni_openmrs_client.py ] && cp -f /tmp/bahmni_openmrs_client.py /opt/zyphra/backend/bahmni_openmrs_client.py
+[ -f /tmp/concierge_api.py ] && cp -f /tmp/concierge_api.py /opt/zyphra/routes/concierge_api.py
+[ -f /tmp/prompt_flow_panel.js ] && cp -f /tmp/prompt_flow_panel.js /opt/zyphra/static/prompt_flow_panel.js
 
 echo "Updating SARVAM_PACE=1.10 and SARVAM_STT_MODEL=saaras:v4 in /opt/zyphra/.env..."
 if [ -f /opt/zyphra/.env ]; then
@@ -45,6 +48,8 @@ fi
 
 $PY_BIN -m py_compile /opt/zyphra/routes/scheduled_calls_worker.py
 $PY_BIN -m py_compile /opt/zyphra/routes/scheduled_calls_api.py
+$PY_BIN -m py_compile /opt/zyphra/routes/concierge_api.py
+$PY_BIN -m py_compile /opt/zyphra/backend/bahmni_openmrs_client.py
 $PY_BIN -m py_compile /opt/zyphra/vobiz_sdk_routes.py
 $PY_BIN -m py_compile /opt/zyphra/agent_groq.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_pipeline.py

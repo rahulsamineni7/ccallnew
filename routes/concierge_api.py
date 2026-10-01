@@ -464,7 +464,7 @@ async def _sync_calendar_bookings(user_id: str):
         pass
 
     if not agent_id:
-        agent_id = "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+        agent_id = "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
 
     # 1. Sync from Bahmni / OpenMRS EHR
     try:
@@ -490,8 +490,58 @@ async def _sync_calendar_bookings(user_id: str):
             uhid = appt.get("uhid") or ""
 
             try:
-                existing = sb.table("follow_up_leads").select("id").eq("source_uid", b_id).limit(1).execute()
-                if not existing.data:
+                # Check if lead exists by source_uid first
+                existing = sb.table("follow_up_leads").select("id,source,source_uid,patient_name,context_json").eq("user_id", str(user_id)).eq("source_uid", b_id).limit(1).execute()
+                matched_lead_id = None
+                existing_ctx = {}
+                
+                if existing.data:
+                    matched_lead_id = existing.data[0]["id"]
+                    existing_ctx = existing.data[0].get("context_json") or {}
+                else:
+                    # Check by matching phone (last 10 digits) and appointment time within 15 minutes
+                    c_p10 = clean_p[-10:] if len(clean_p) >= 10 else clean_p
+                    if c_p10 and start_iso:
+                        try:
+                            a_dt = dt.datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+                            win_start = (a_dt - dt.timedelta(minutes=15)).isoformat()
+                            win_end = (a_dt + dt.timedelta(minutes=15)).isoformat()
+                            cand_res = sb.table("follow_up_leads").select("id,source,source_uid,phone,patient_name,context_json")\
+                                .eq("user_id", str(user_id))\
+                                .gte("appointment_at", win_start)\
+                                .lte("appointment_at", win_end)\
+                                .execute()
+                            for cand in (cand_res.data or []):
+                                cand_p = re.sub(r'\D', '', str(cand.get("phone") or ""))[-10:]
+                                if cand_p == c_p10:
+                                    matched_lead_id = cand["id"]
+                                    existing_ctx = cand.get("context_json") or {}
+                                    break
+                        except Exception:
+                            pass
+
+                merged_ctx = dict(existing_ctx) if isinstance(existing_ctx, dict) else {}
+                merged_ctx.update({
+                    "doctor_name": doc_name,
+                    "token": appt.get("token") or merged_ctx.get("token"),
+                    "uhid": uhid or merged_ctx.get("uhid"),
+                    "booking_id": b_id,
+                    "service": appt.get("service", "ENT Consultation"),
+                    "is_concierge": False
+                })
+
+                if matched_lead_id:
+                    upd_data = {
+                        "source_uid": b_id,
+                        "source": "bahmni_ehr",
+                        "status": "scheduled",
+                        "reason": appt.get("reason") or "OPD Consultation",
+                        "context_json": merged_ctx
+                    }
+                    if p_name and p_name != "Patient":
+                        upd_data["patient_name"] = p_name
+                    sb.table("follow_up_leads").update(upd_data).eq("id", matched_lead_id).execute()
+                else:
                     sb.table("follow_up_leads").insert({
                         "user_id": str(user_id),
                         "agent_id": str(agent_id),
@@ -502,14 +552,7 @@ async def _sync_calendar_bookings(user_id: str):
                         "phone": p_phone,
                         "appointment_at": start_iso,
                         "status": "scheduled",
-                        "context_json": {
-                            "doctor_name": doc_name,
-                            "token": appt.get("token"),
-                            "uhid": uhid,
-                            "booking_id": b_id,
-                            "service": appt.get("service", "ENT Consultation"),
-                            "is_concierge": False
-                        }
+                        "context_json": merged_ctx
                     }).execute()
             except Exception as _sync_err:
                 pass
@@ -620,9 +663,42 @@ async def _sync_calendar_bookings(user_id: str):
             ev_id = ev.get("id")
             start_time = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date")
 
-            # Check if lead already exists in follow_up_leads
-            existing = sb.table("follow_up_leads").select("id").eq("user_id", str(user_id)).eq("source_uid", ev_id).execute()
-            if not existing.data:
+            # Check if lead already exists in follow_up_leads by source_uid or phone + appointment time
+            existing = sb.table("follow_up_leads").select("id,source,source_uid,patient_name,phone,appointment_at,context_json").eq("user_id", str(user_id)).eq("source_uid", ev_id).limit(1).execute()
+            matched_lead = None
+            if existing.data:
+                matched_lead = existing.data[0]
+            else:
+                c_p10 = clean_phone[-10:] if len(clean_phone) >= 10 else clean_phone
+                if c_p10 and start_time:
+                    try:
+                        a_dt = dt.datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+                        win_start = (a_dt - dt.timedelta(minutes=15)).isoformat()
+                        win_end = (a_dt + dt.timedelta(minutes=15)).isoformat()
+                        cand_res = sb.table("follow_up_leads").select("id,source,source_uid,phone,patient_name,context_json")\
+                            .eq("user_id", str(user_id))\
+                            .gte("appointment_at", win_start)\
+                            .lte("appointment_at", win_end)\
+                            .execute()
+                        for cand in (cand_res.data or []):
+                            cand_p = re.sub(r'\D', '', str(cand.get("phone") or ""))[-10:]
+                            if cand_p == c_p10:
+                                matched_lead = cand
+                                break
+                    except Exception:
+                        pass
+
+            if matched_lead:
+                ctx = matched_lead.get("context_json") or {}
+                if not isinstance(ctx, dict):
+                    ctx = {}
+                ctx["_gcal_event_id"] = ev_id
+                ctx["_gcal_calendar_id"] = ev.get("_source_calendar_id") or "primary"
+                try:
+                    sb.table("follow_up_leads").update({"context_json": ctx}).eq("id", matched_lead["id"]).execute()
+                except Exception:
+                    pass
+            else:
                 sb.table("follow_up_leads").insert({
                     "user_id": str(user_id),
                     "agent_id": str(agent_id),
@@ -634,6 +710,8 @@ async def _sync_calendar_bookings(user_id: str):
                     "appointment_at": start_time,
                     "status": "scheduled",
                     "context_json": {
+                        "_gcal_event_id": ev_id,
+                        "_gcal_calendar_id": ev.get("_source_calendar_id") or "primary",
                         "doctor_name": "Dr. Srinivas Kishore",
                         "event_summary": summary,
                         "is_concierge": False

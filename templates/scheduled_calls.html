@@ -989,7 +989,40 @@ async function loadGoogleSyncedTable() {
         return;
     }
 
-    _tableLeads = r.leads || [];
+    // Deduplicate leads client-side by normalized phone (last 10 digits) + appointment time (15-min slot)
+    const rawList = r.leads || [];
+    const dedupedMap = new Map();
+    for (const lead of rawList) {
+        const cleanP = (lead.phone || '').replace(/\D/g, '').slice(-10);
+        let slotKey = lead.id;
+        if (cleanP && lead.appointment_at) {
+            try {
+                const t = new Date(lead.appointment_at).getTime();
+                const slot15m = Math.round(t / (15 * 60 * 1000));
+                slotKey = `${cleanP}_${slot15m}`;
+            } catch(e) {
+                slotKey = `${cleanP}_${lead.appointment_at}`;
+            }
+        }
+        if (dedupedMap.has(slotKey)) {
+            const existing = dedupedMap.get(slotKey);
+            if (lead.status === 'scheduled' && existing.status !== 'scheduled') {
+                lead.context_json = { ...(existing.context_json || {}), ...(lead.context_json || {}) };
+                if (existing.patient_name && existing.patient_name !== 'Patient' && (!lead.patient_name || lead.patient_name === 'Patient')) {
+                    lead.patient_name = existing.patient_name;
+                }
+                dedupedMap.set(slotKey, lead);
+            } else {
+                existing.context_json = { ...(existing.context_json || {}), ...(lead.context_json || {}) };
+                if (lead.patient_name && lead.patient_name !== 'Patient' && (!existing.patient_name || existing.patient_name === 'Patient')) {
+                    existing.patient_name = lead.patient_name;
+                }
+            }
+        } else {
+            dedupedMap.set(slotKey, lead);
+        }
+    }
+    _tableLeads = Array.from(dedupedMap.values());
     _selectedTableLeads = new Set([..._selectedTableLeads].filter(id => _tableLeads.find(l => l.id === id)));
 
     const summaryEl = document.getElementById('inbox-summary');
@@ -1568,7 +1601,7 @@ async function submitAddWalkin() {
         _agents = (a && a.agents) || [];
     }
     const lakshmiAgent = _agents.find(a => (a.name || '').includes('Lakshmi Konduru'));
-    const agentId = (lakshmiAgent && lakshmiAgent.id) || (_agents[0] && _agents[0].id) || '6c05d526-8b2f-4f29-b3a0-902ba0c59e30';
+    const agentId = (lakshmiAgent && lakshmiAgent.id) || (_agents[0] && _agents[0].id) || '28ee2d31-1cb3-4c56-aec5-dfba573b51bb';
 
     const btn = document.getElementById('btn-submit-walkin');
     if (btn) btn.disabled = true;

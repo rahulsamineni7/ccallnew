@@ -809,25 +809,73 @@ class BahmniOpenMRSClient:
             
             # Default user_id or system owner
             u_id = "655b1b48-66b6-4455-9a92-3fcac8c377eb"
-            sb.table("follow_up_leads").insert({
-                "user_id": u_id,
-                "source": "bahmni_ehr",
-                "reason": reason or "OPD Consultation",
-                "source_uid": booking_id,
-                "patient_name": patient_name,
-                "phone": lead_phone,
-                "appointment_at": start_iso,
-                "status": "scheduled",
-                "context_json": {
-                    "doctor_name": clean_doc,
-                    "token": token_num,
-                    "uhid": uhid,
-                    "booking_id": booking_id,
-                    "gcal_event_id": gcal_event_id,
-                    "service": service_type,
-                    "is_concierge": False
-                }
-            }).execute()
+            c_p10 = clean_p[-10:] if len(clean_p) >= 10 else clean_p
+
+            matched_id = None
+            existing_ctx = {}
+
+            # 1. Check if row exists with booking_id or gcal_event_id
+            if booking_id:
+                try:
+                    ex_b = sb.table("follow_up_leads").select("id,context_json").eq("source_uid", booking_id).limit(1).execute()
+                    if ex_b.data:
+                        matched_id = ex_b.data[0]["id"]
+                        existing_ctx = ex_b.data[0].get("context_json") or {}
+                except Exception:
+                    pass
+
+            # 2. Check by phone + start_iso within 15 mins
+            if not matched_id and c_p10 and start_iso:
+                try:
+                    a_dt = datetime.datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+                    win_start = (a_dt - datetime.timedelta(minutes=15)).isoformat()
+                    win_end = (a_dt + datetime.timedelta(minutes=15)).isoformat()
+                    cand_res = sb.table("follow_up_leads").select("id,phone,context_json")\
+                        .gte("appointment_at", win_start)\
+                        .lte("appointment_at", win_end)\
+                        .execute()
+                    for cand in (cand_res.data or []):
+                        cand_p = re.sub(r'\D', '', str(cand.get("phone") or ""))[-10:]
+                        if cand_p == c_p10:
+                            matched_id = cand["id"]
+                            existing_ctx = cand.get("context_json") or {}
+                            break
+                except Exception:
+                    pass
+
+            merged_ctx = dict(existing_ctx) if isinstance(existing_ctx, dict) else {}
+            merged_ctx.update({
+                "doctor_name": clean_doc,
+                "token": token_num or merged_ctx.get("token"),
+                "uhid": uhid or merged_ctx.get("uhid"),
+                "booking_id": booking_id,
+                "gcal_event_id": gcal_event_id or merged_ctx.get("gcal_event_id") or merged_ctx.get("_gcal_event_id"),
+                "_gcal_event_id": gcal_event_id or merged_ctx.get("_gcal_event_id") or merged_ctx.get("gcal_event_id"),
+                "service": service_type,
+                "is_concierge": False
+            })
+
+            if matched_id:
+                sb.table("follow_up_leads").update({
+                    "source": "bahmni_ehr",
+                    "reason": reason or "OPD Consultation",
+                    "source_uid": booking_id,
+                    "patient_name": patient_name,
+                    "status": "scheduled",
+                    "context_json": merged_ctx
+                }).eq("id", matched_id).execute()
+            else:
+                sb.table("follow_up_leads").insert({
+                    "user_id": u_id,
+                    "source": "bahmni_ehr",
+                    "reason": reason or "OPD Consultation",
+                    "source_uid": booking_id,
+                    "patient_name": patient_name,
+                    "phone": lead_phone,
+                    "appointment_at": start_iso,
+                    "status": "scheduled",
+                    "context_json": merged_ctx
+                }).execute()
         except Exception as _sb_err:
             pass
 

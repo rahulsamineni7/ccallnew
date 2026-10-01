@@ -473,6 +473,67 @@ async def get_scheduled_call_prompt(kind: str, lang: str = "en", clinic: str = "
     }
 
 
+def _dedupe_lead_list(raw_leads: list) -> list:
+    """Deduplicates appointments by normalized phone number and appointment time slot (+/- 15 mins)."""
+    if not raw_leads:
+        return []
+    seen = {}
+    deduped = []
+    for l in raw_leads:
+        phone_digits = re.sub(r'\D', '', str(l.get("phone") or ""))
+        p10 = phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits
+        appt_str = l.get("appointment_at")
+        slot_key = None
+        if p10 and appt_str:
+            try:
+                t = dt.datetime.fromisoformat(appt_str.replace("Z", "+00:00"))
+                # 15-minute slot index
+                slot_mins = int(t.timestamp() // 900)
+                slot_key = (p10, slot_mins)
+            except Exception:
+                slot_key = (p10, appt_str)
+        
+        if not slot_key:
+            deduped.append(l)
+            continue
+            
+        if slot_key in seen:
+            existing = seen[slot_key]
+            # Preference criteria:
+            # 1. 'scheduled' status over 'pending'
+            # 2. 'bahmni_ehr' source over other sources
+            prefer_new = False
+            if l.get("status") == "scheduled" and existing.get("status") != "scheduled":
+                prefer_new = True
+            elif l.get("source") == "bahmni_ehr" and existing.get("source") != "bahmni_ehr":
+                prefer_new = True
+            
+            merged_ctx = {}
+            if isinstance(existing.get("context_json"), dict):
+                merged_ctx.update(existing["context_json"])
+            if isinstance(l.get("context_json"), dict):
+                merged_ctx.update(l["context_json"])
+                
+            if prefer_new:
+                l["context_json"] = merged_ctx
+                if existing.get("patient_name") and existing["patient_name"] != "Patient" and (not l.get("patient_name") or l["patient_name"] == "Patient"):
+                    l["patient_name"] = existing["patient_name"]
+                try:
+                    idx = deduped.index(existing)
+                    deduped[idx] = l
+                except ValueError:
+                    deduped.append(l)
+                seen[slot_key] = l
+            else:
+                existing["context_json"] = merged_ctx
+                if l.get("patient_name") and l["patient_name"] != "Patient" and (not existing.get("patient_name") or existing["patient_name"] == "Patient"):
+                    existing["patient_name"] = l["patient_name"]
+        else:
+            seen[slot_key] = l
+            deduped.append(l)
+    return deduped
+
+
 @router.get("/follow_ups")
 async def list_follow_ups(
     date: Optional[str] = Query(None, description="YYYY-MM-DD; filter leads whose appointment_at falls on this date"),
@@ -512,7 +573,7 @@ async def list_follow_ups(
                 if ag_r.data:
                     user_agent_id = ag_r.data[0]["id"]
                 else:
-                    user_agent_id = "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+                    user_agent_id = "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
 
             # 1. Sync appointments
             ehr_appts = bahmni_client.list_appointments(date_str)
@@ -533,8 +594,59 @@ async def list_follow_ups(
                 uhid = appt.get("uhid") or ""
 
                 try:
-                    existing = sb.table("follow_up_leads").select("id").eq("source_uid", b_id).limit(1).execute()
-                    if not existing.data:
+                    # Check if lead exists by source_uid first
+                    existing = sb.table("follow_up_leads").select("id,source,source_uid,patient_name,context_json").eq("user_id", str(user_id)).eq("source_uid", b_id).limit(1).execute()
+                    matched_lead_id = None
+                    existing_ctx = {}
+                    
+                    if existing.data:
+                        matched_lead_id = existing.data[0]["id"]
+                        existing_ctx = existing.data[0].get("context_json") or {}
+                    else:
+                        # Check by matching phone (last 10 digits) and appointment time within 15 minutes
+                        c_p10 = clean_p[-10:] if len(clean_p) >= 10 else clean_p
+                        if c_p10 and start_iso:
+                            try:
+                                a_dt = dt.datetime.fromisoformat(start_iso.replace("Z", "+00:00"))
+                                win_start = (a_dt - dt.timedelta(minutes=15)).isoformat()
+                                win_end = (a_dt + dt.timedelta(minutes=15)).isoformat()
+                                cand_res = sb.table("follow_up_leads").select("id,source,source_uid,phone,patient_name,context_json")\
+                                    .eq("user_id", str(user_id))\
+                                    .gte("appointment_at", win_start)\
+                                    .lte("appointment_at", win_end)\
+                                    .execute()
+                                for cand in (cand_res.data or []):
+                                    cand_p = re.sub(r'\D', '', str(cand.get("phone") or ""))[-10:]
+                                    if cand_p == c_p10:
+                                        matched_lead_id = cand["id"]
+                                        existing_ctx = cand.get("context_json") or {}
+                                        break
+                            except Exception:
+                                pass
+
+                    merged_ctx = dict(existing_ctx) if isinstance(existing_ctx, dict) else {}
+                    merged_ctx.update({
+                        "doctor_name": doc_name,
+                        "token": appt.get("token") or merged_ctx.get("token"),
+                        "uhid": uhid or merged_ctx.get("uhid"),
+                        "booking_id": b_id,
+                        "service": appt.get("service", "ENT Consultation"),
+                        "is_concierge": False
+                    })
+
+                    if matched_lead_id:
+                        # Update existing appointment lead with Bahmni clinical details and ensure scheduled status
+                        upd_data = {
+                            "source_uid": b_id,
+                            "source": "bahmni_ehr",
+                            "status": "scheduled",
+                            "reason": appt.get("reason") or "OPD Consultation",
+                            "context_json": merged_ctx
+                        }
+                        if p_name and p_name != "Patient":
+                            upd_data["patient_name"] = p_name
+                        sb.table("follow_up_leads").update(upd_data).eq("id", matched_lead_id).execute()
+                    else:
                         sb.table("follow_up_leads").insert({
                             "user_id": str(user_id),
                             "agent_id": str(user_agent_id),
@@ -545,14 +657,7 @@ async def list_follow_ups(
                             "phone": p_phone,
                             "appointment_at": start_iso,
                             "status": "scheduled",
-                            "context_json": {
-                                "doctor_name": doc_name,
-                                "token": appt.get("token"),
-                                "uhid": uhid,
-                                "booking_id": b_id,
-                                "service": appt.get("service", "ENT Consultation"),
-                                "is_concierge": False
-                            }
+                            "context_json": merged_ctx
                         }).execute()
                 except Exception as _ins_e:
                     pass
@@ -733,20 +838,63 @@ async def list_follow_ups(
 
                         print(f"[AUTO-SYNC] Fetched {len(bookings)} bookings from Google Calendar")
                         if bookings:
-                            existing = sb.table("follow_up_leads").select("source_uid,context_json").eq("user_id", user.id).execute()
+                            existing = sb.table("follow_up_leads").select("id,source,source_uid,phone,appointment_at,context_json").eq("user_id", str(user.id)).execute()
+                            existing_rows = existing.data or []
                             existing_uids = set()
-                            for row in (existing.data or []):
+                            for row in existing_rows:
                                 if row.get("source_uid"):
-                                    existing_uids.add(row["source_uid"])
-                                elif row.get("context_json") and isinstance(row["context_json"], dict):
-                                    uid = row["context_json"].get("_calcom_uid") or row["context_json"].get("_gcal_event_id")
-                                    if uid:
-                                        existing_uids.add(uid)
-                                        
+                                    existing_uids.add(str(row["source_uid"]))
+                                ctx = row.get("context_json")
+                                if isinstance(ctx, dict):
+                                    for k in ("_gcal_event_id", "gcal_event_id", "_calcom_uid", "calcom_uid"):
+                                        val = ctx.get(k)
+                                        if val:
+                                            existing_uids.add(str(val))
+                                            
                             inserts = []
                             for b in bookings:
-                                uid = b["uid"]
+                                uid = str(b["uid"])
                                 if uid in existing_uids:
+                                    continue
+                                
+                                # Check if lead already exists for same patient phone and time (+/- 15 mins)
+                                b_phone_10 = re.sub(r'\D', '', str(b.get("patient_phone") or ""))[-10:]
+                                b_time_str = b.get("start_time")
+                                b_dt = None
+                                if b_time_str:
+                                    try:
+                                        b_dt = dt.datetime.fromisoformat(b_time_str.replace("Z", "+00:00"))
+                                    except Exception:
+                                        b_dt = None
+
+                                matched_lead = None
+                                if b_phone_10 and b_dt:
+                                    for row in existing_rows:
+                                        r_phone_10 = re.sub(r'\D', '', str(row.get("phone") or ""))[-10:]
+                                        if r_phone_10 == b_phone_10 and row.get("appointment_at"):
+                                            try:
+                                                r_dt = dt.datetime.fromisoformat(row["appointment_at"].replace("Z", "+00:00"))
+                                                if abs((r_dt - b_dt).total_seconds()) <= 900:  # 15 minutes window
+                                                    matched_lead = row
+                                                    break
+                                            except Exception:
+                                                pass
+
+                                if matched_lead:
+                                    # Lead already exists (e.g. from Bahmni EHR or prior booking)
+                                    # Merge GCal event ID and calendar ID into context_json without duplicating row
+                                    ctx = matched_lead.get("context_json") or {}
+                                    if not isinstance(ctx, dict):
+                                        ctx = {}
+                                    ctx["_gcal_event_id"] = uid
+                                    ctx["_gcal_calendar_id"] = b.get("calendar_id") or "primary"
+                                    if b.get("doctor_name") and not ctx.get("doctor_name"):
+                                        ctx["doctor_name"] = b["doctor_name"]
+                                    try:
+                                        sb.table("follow_up_leads").update({"context_json": ctx}).eq("id", matched_lead["id"]).execute()
+                                    except Exception as _upd_e:
+                                        pass
+                                    existing_uids.add(uid)
                                     continue
                                     
                                 inserts.append({
@@ -779,7 +927,7 @@ async def list_follow_ups(
     # Order and execute query
     q = q.order("appointment_at", desc=False).limit(limit)
     r = q.execute()
-    leads = r.data or []
+    leads = _dedupe_lead_list(r.data or [])
 
     # Calculate live counts across the full user leads pool for filter chips
     ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -790,8 +938,8 @@ async def list_follow_ups(
     w_end_ist = dt.datetime.combine(now_ist.date() + dt.timedelta(days=7 - now_ist.weekday()), dt.time(0, 0), tzinfo=ist)
 
     # Fetch pool for accurate counts
-    all_q = sb.table("follow_up_leads").select("id,appointment_at,status,source,reason,context_json").eq("user_id", str(user_id)).limit(1000).execute()
-    all_rows = all_q.data or []
+    all_q = sb.table("follow_up_leads").select("id,phone,appointment_at,status,source,reason,context_json").eq("user_id", str(user_id)).limit(1000).execute()
+    all_rows = _dedupe_lead_list(all_q.data or [])
 
     def _is_walkin_lead(l: dict) -> bool:
         if not isinstance(l, dict):
@@ -1196,7 +1344,7 @@ async def call_lead_now(lead_id: str, body: Optional[DirectCallBody] = None, use
         elif agents:
             agent_id = agents[0]["id"]
         else:
-            agent_id = "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+            agent_id = "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
 
     now_utc = dt.datetime.now(dt.timezone.utc)
     ctx = dict(lead.get("context_json") or {})

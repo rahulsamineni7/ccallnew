@@ -629,7 +629,7 @@ async def _exec_block_slot(doctor_id: str, start_time: str, end_time: str, date:
 
     # Also persist to agents.metadata.unavailability in Supabase
     try:
-        ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+        ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
         r_ag = supabase.table("agents").select("metadata").eq("id", ag_id).execute()
         if r_ag.data and len(r_ag.data) > 0:
             cur_meta = r_ag.data[0].get("metadata") or {}
@@ -687,7 +687,7 @@ async def _exec_unblock_slot(doctor_id: str, unavail_id: Optional[str] = None, d
 
     # Also check Supabase agent metadata for unavail record & gcal_event_id
     gcal_event_id = (matched_unavail or {}).get("gcal_event_id")
-    ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "6c05d526-8b2f-4f29-b3a0-902ba0c59e30"
+    ag_id = doctor_id if (doctor_id and "-" in doctor_id) else "28ee2d31-1cb3-4c56-aec5-dfba573b51bb"
     try:
         r_ag = supabase.table("agents").select("metadata").eq("id", ag_id).execute()
         if r_ag.data and len(r_ag.data) > 0:
