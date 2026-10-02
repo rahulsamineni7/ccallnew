@@ -945,16 +945,23 @@ class BahmniOpenMRSClient:
 
         return None
 
-    def reschedule_appointment(self, query_or_booking_id: str = "", new_start_time: str = "", doctor_name: str = "", booking_id: str = "", new_date_str: str = "", new_time_str: str = "", gcal_event_id: str = "") -> Dict[str, Any]:
+    def reschedule_appointment(self, query_or_booking_id: str = "", new_start_time: str = "", doctor_name: str = "", booking_id: str = "", new_date_str: str = "", new_time_str: str = "", gcal_event_id: str = "", phone: str = "", patient_name: str = "") -> Dict[str, Any]:
         """
         Reschedule an existing Bahmni EHR appointment to a new date and time.
         """
         target_id = gcal_event_id or booking_id or query_or_booking_id
-        appt = self.find_appointment(target_id)
+        appt = None
+        if target_id:
+            appt = self.find_appointment(target_id)
+        if not appt and phone:
+            appt = self.find_appointment(phone)
+        if not appt and patient_name:
+            appt = self.find_appointment(patient_name)
+
         if not appt:
             return {
                 "status": "FAILED",
-                "message": f"Reschedule FAILED: No active appointment found for '{target_id}'."
+                "message": f"Reschedule FAILED: No active appointment found for '{target_id or phone or patient_name}'."
             }
 
         # Parse new date and time
@@ -998,6 +1005,47 @@ class BahmniOpenMRSClient:
 
         self._save_persisted_store()
         print(f"[BAHMNI-EHR] Rescheduled appointment {appt.get('booking_id')} to {new_date} at {new_time}")
+
+        # Synchronize reschedule to Supabase follow_up_leads table
+        try:
+            from backend.supabase_client import supabase as sb
+            b_booking_id = appt.get("booking_id")
+            b_gcal_id = appt.get("gcal_event_id") or gcal_event_id
+            b_phone = appt.get("phone") or phone
+            lead_row = None
+            if b_booking_id:
+                lr = sb.table("follow_up_leads").select("id, context_json").eq("source_uid", b_booking_id).limit(1).execute()
+                if lr.data:
+                    lead_row = lr.data[0]
+            if not lead_row and b_gcal_id:
+                lr = sb.table("follow_up_leads").select("id, context_json").eq("source_uid", b_gcal_id).limit(1).execute()
+                if lr.data:
+                    lead_row = lr.data[0]
+            if not lead_row and b_phone:
+                digits = re.sub(r'\D', '', str(b_phone))
+                p10 = digits[-10:] if len(digits) >= 10 else digits
+                if p10:
+                    lr = sb.table("follow_up_leads").select("id, context_json").ilike("phone", f"%{p10}%").neq("status", "cancelled").order("appointment_at", desc=True).limit(1).execute()
+                    if lr.data:
+                        lead_row = lr.data[0]
+
+            if lead_row:
+                lead_id = lead_row["id"]
+                ctx = dict(lead_row.get("context_json") or {})
+                ctx["rescheduled_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                ctx["date"] = new_date
+                ctx["time"] = new_time
+                ctx["appointment_time"] = appt["start_time"]
+                if b_gcal_id:
+                    ctx["_gcal_event_id"] = b_gcal_id
+                sb.table("follow_up_leads").update({
+                    "appointment_at": appt["start_time"],
+                    "status": "scheduled",
+                    "context_json": ctx
+                }).eq("id", lead_id).execute()
+                print(f"[BAHMNI-EHR] Updated follow_up_leads {lead_id} to new appointment time {appt['start_time']}")
+        except Exception as _sb_err:
+            print(f"[BAHMNI-EHR] Notice: follow_up_leads update skipped: {_sb_err}")
 
         return {
             "status": "SUCCESSFUL",

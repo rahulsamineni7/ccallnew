@@ -1004,7 +1004,43 @@ async def _dial_one(row: dict) -> None:
         _raw_prompt = bool(_has_code_prompt) and campaign_type not in _BOOKING_KINDS
         pre_agent.update_system_prompt(merged_prompt, raw=_raw_prompt)
         pre_agent._is_outbound_campaign = True
-        
+        pre_agent._outbound_ctx = ctx
+        pre_agent._campaign_type = campaign_type
+        pre_agent._lead_id = row.get("lead_id") or ctx.get("lead_id") or row.get("id")
+
+        # Pre-seed existing appointment data so rescheduling is seamless without failed lookups
+        gcal_id = ctx.get("_gcal_event_id") or ctx.get("gcal_event_id")
+        cal_id = ctx.get("_gcal_calendar_id") or (pre_agent.agent_metadata or {}).get("calendar_id") or "dr.laxmi.zyphra@gmail.com"
+        b_id = ctx.get("booking_id") or ctx.get("source_uid") or ctx.get("_calcom_uid") or ""
+        appt_time = ctx.get("appointment_time") or ctx.get("appointment_at") or ""
+        p_name = ctx.get("patient_name") or ctx.get("name") or "Patient"
+        d_name = ctx.get("doctor_name") or "Dr. Lakshmi Konduru"
+
+        if gcal_id or b_id or appt_time:
+            pre_agent._found_event = {
+                "id": gcal_id or b_id,
+                "calendar_event_id": gcal_id or "",
+                "booking_id": b_id,
+                "calendar_id": cal_id,
+                "start": {"dateTime": appt_time} if appt_time else {},
+                "summary": f"Appointment - {p_name}",
+                "extendedProperties": {
+                    "private": {
+                        "caller_phone": phone,
+                        "customer_name": p_name,
+                        "doctor_name": d_name,
+                        "booking_id": b_id,
+                        "lead_id": pre_agent._lead_id,
+                    }
+                }
+            }
+            pre_agent._found_event_cal = cal_id
+            pre_agent._found_lead_id = pre_agent._lead_id
+            pre_agent._found_booking_id = b_id
+            if campaign_type in ("reminder", "no_show", "doctor_unavailable", "cancelled", "reschedule"):
+                pre_agent._reschedule_requested = True
+                pre_agent._workflow_state = "reschedule"
+
         # Force Groq for scheduled calls to match inbound performance and quality
         pre_agent._use_bedrock = False
         pre_agent._use_groq_primary = True

@@ -3928,10 +3928,14 @@ class GroqAgent:
         "move my appointment", "move the appointment", "move my existing appointment",
         "change my appointment", "change my appointment date", "change the date of my appointment",
         "change appointment date", "change my booking", "reschedule my appointment",
-        "change my existing appointment",
+        "change my existing appointment", "change date", "change time", "change the time",
+        "different day", "different time", "another day", "another time", "next day",
+        "can we do tomorrow", "can i do tomorrow", "can we change", "can i change",
         "మార్చాలి", "మార్చుకోవాలి", "రీషెడ్యూల్", "రీ షెడ్యూల్", "రీస్కెడ్యూల్", "రీ స్కెడ్యూల్",
-        "అపాయింట్మెంట్ మార్చ", "ఉన్న అపాయింట్మెంట్",
-        "रीशेड्यूल", "अपॉइंटमेंट बदल", "तारीख बदल", "मौजूदा अपॉइंटमेंट"
+        "అపాయింట్మెంట్ మార్చ", "ఉన్న అపాయింట్మెంట్", "మార్చండి", "మార్పు", "మార్చేయండి",
+        "వేరే రోజు", "వేరే సమయం", "వేరే టైమ్", "మరో రోజు", "రేపు మార్చ", "ఎల్లుండి మార్చ",
+        "పోస్ట్‌పోన్", "పోస్ట్ పోన్", "పోస్ట్పోన్", "సమయం మార్చ", "తేదీ మార్చ",
+        "रीशेड्यूल", "अपॉइंटमेंट बदल", "तारीख बदल", "मौजूदा अपॉइंटमेंट", "समय बदलना", "तारीख बदलना", "पोस्टपोन"
     )
     _INTENT_CANCEL = (
         "cancel", "delete my appointment", "remove my appointment", "delete",
@@ -3955,15 +3959,13 @@ class GroqAgent:
     def _detect_intent(cls, text: str):
         """'reschedule' | 'cancel' | 'book' | None for one utterance."""
         l = (text or "").lower()
-        if any(p in l for p in cls._INTENT_BOOK_EXPLICIT) or "book" in l:
-            if not any(r in l for r in ("reschedule", "రీషెడ్యూల్", "రీస్కెడ్యూల్", "रीशेड्यूल")):
-                return "book"
         if any(p in l for p in cls._INTENT_RESCHEDULE):
             return "reschedule"
         if any(p in l for p in cls._INTENT_CANCEL):
             return "cancel"
-        if any(p in l for p in cls._INTENT_BOOK_EXPLICIT):
-            return "book"
+        if any(p in l for p in cls._INTENT_BOOK_EXPLICIT) or "book" in l:
+            if not any(r in l for r in ("reschedule", "రీషెడ్యూల్", "రీస్కెడ్యూల్", "रीशेड्यूल", "మార్చ")):
+                return "book"
         if (any(p in l for p in cls._INTENT_BOOK_NOUN)
                 and any(p in l for p in cls._INTENT_BOOK_WANT)):
             return "book"
@@ -3971,6 +3973,9 @@ class GroqAgent:
 
     def _active_workflow(self):
         """Infer the caller's current intent so the backend can correctly handle tool routing."""
+        if getattr(self, "_reschedule_requested", False):
+            return "reschedule"
+
         s_intent = getattr(self, "session_intent", None)
         if s_intent in ("RESCHEDULE", "CANCEL", "BOOK"):
             return s_intent.lower()
@@ -3982,7 +3987,11 @@ class GroqAgent:
             c = str(m.get("content") or "").lower()
             if role == "user" or (role == "system" and "[summary]" in c):
                 detected = self._detect_intent(c)
-                if detected:
+                if detected == "reschedule":
+                    self._reschedule_requested = True
+                    self._workflow_state = "reschedule"
+                    return "reschedule"
+                elif detected:
                     self._workflow_state = detected
                     return detected
         return getattr(self, "_workflow_state", None) or "book"
