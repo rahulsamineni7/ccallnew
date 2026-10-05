@@ -426,6 +426,7 @@ class ManualLead(BaseModel):
     appointment_at: Optional[str] = None
     category: Optional[str] = "post_surgery"
     context: Optional[dict] = None
+    status: Optional[str] = "scheduled"
 
 
 class RunBody(BaseModel):
@@ -1037,6 +1038,69 @@ async def list_follow_ups(
     return {"leads": leads, "counts": counts}
 
 
+@router.get("/appointments/stats")
+async def get_appointments_stats(
+    date: Optional[str] = Query(None, description="YYYY-MM-DD; defaults to current date in IST"),
+    user = Depends(get_current_user),
+):
+    user_id = getattr(user, 'id', None) or (user.get('id') if isinstance(user, dict) else str(user))
+    ist = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    now_ist = dt.datetime.now(ist)
+    target_date_str = date.strip() if date else now_ist.strftime("%Y-%m-%d")
+
+    # 1. Total Calls Received (Inbound)
+    total_calls_received = 0
+    today_calls_received = 0
+    try:
+        calls_res = sb.table("calls").select("id,created_at,direction").eq("user_id", str(user_id)).execute()
+        all_calls = calls_res.data or []
+        inbound_calls = [c for c in all_calls if c.get("direction") == "inbound"]
+        total_calls_received = len(inbound_calls)
+        for c in inbound_calls:
+            c_at = c.get("created_at") or ""
+            if not c_at:
+                continue
+            try:
+                c_dt = dt.datetime.fromisoformat(c_at.replace("Z", "+00:00")).astimezone(ist)
+                if c_dt.strftime("%Y-%m-%d") == target_date_str:
+                    today_calls_received += 1
+            except Exception:
+                if c_at.startswith(target_date_str):
+                    today_calls_received += 1
+    except Exception as e:
+        print(f"[Appointments Stats] Calls error: {e}")
+
+    # 2. Total Appointments Booked (Follow-up Leads not cancelled or dismissed)
+    total_appointments_booked = 0
+    today_appointments_booked = 0
+    try:
+        leads_res = sb.table("follow_up_leads").select("id,appointment_at,status").eq("user_id", str(user_id)).execute()
+        all_leads = leads_res.data or []
+        valid_leads = [l for l in all_leads if (l.get("status") or "").lower() not in ("cancelled", "dismissed")]
+        total_appointments_booked = len(valid_leads)
+        for l in valid_leads:
+            l_at = l.get("appointment_at") or ""
+            if not l_at:
+                continue
+            try:
+                l_dt = dt.datetime.fromisoformat(l_at.replace("Z", "+00:00")).astimezone(ist)
+                if l_dt.strftime("%Y-%m-%d") == target_date_str:
+                    today_appointments_booked += 1
+            except Exception:
+                if l_at.startswith(target_date_str):
+                    today_appointments_booked += 1
+    except Exception as e:
+        print(f"[Appointments Stats] Leads error: {e}")
+
+    return {
+        "date": target_date_str,
+        "total_calls_received": total_calls_received,
+        "today_calls_received": today_calls_received,
+        "total_appointments_booked": total_appointments_booked,
+        "today_appointments_booked": today_appointments_booked,
+    }
+
+
 @router.get("/follow_ups/monthly_stats")
 async def get_monthly_follow_up_stats(
     month: Optional[str] = Query(None, description="YYYY-MM; defaults to current month"),
@@ -1244,6 +1308,29 @@ async def create_manual_lead(body: ManualLead, user = Depends(get_current_user))
     if "department" not in ctx:
         ctx["department"] = "ENT Dept."
     appt_at = body.appointment_at or dt.datetime.now(dt.timezone.utc).isoformat()
+    lead_status = body.status or "scheduled"
+    
+    # Check if lead already exists for same user, phone, and appointment_at
+    p_clean = re.sub(r'\D', '', str(body.phone or ''))
+    p_last10 = p_clean[-10:] if len(p_clean) >= 10 else p_clean
+    existing_id = None
+    existing = sb.table("follow_up_leads").select("id,phone").eq("user_id", str(user_id)).eq("appointment_at", appt_at).execute()
+    for row in (existing.data or []):
+        r_clean = re.sub(r'\D', '', str(row.get("phone") or ""))
+        r_last10 = r_clean[-10:] if len(r_clean) >= 10 else r_clean
+        if r_last10 and r_last10 == p_last10:
+            existing_id = row["id"]
+            break
+
+    if existing_id:
+        sb.table("follow_up_leads").update({
+            "patient_name": body.patient_name,
+            "reason": body.reason or "Walk-in consultation",
+            "context_json": ctx,
+            "status": lead_status,
+        }).eq("id", existing_id).execute()
+        return {"ok": True, "id": existing_id, "updated": True}
+
     ins = sb.table("follow_up_leads").insert({
         "user_id": str(user_id),
         "agent_id": body.agent_id,
@@ -1253,7 +1340,7 @@ async def create_manual_lead(body: ManualLead, user = Depends(get_current_user))
         "phone": body.phone,
         "context_json": ctx,
         "appointment_at": appt_at,
-        "status": "pending",
+        "status": lead_status,
     }).execute()
     return {"ok": True, "id": (ins.data or [{}])[0].get("id")}
 
