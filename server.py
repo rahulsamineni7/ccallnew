@@ -301,7 +301,7 @@ async def log_requests(request: Request, call_next):
 # Keeping these commented prevents duplicate Groq clients and route shadowing.
 
 # Vobiz SDK webhook routes (inbound/outbound/post-call via Vobiz Python SDK)
-from vobiz_sdk_routes import vobiz_sdk_router
+from vobiz_sdk_routes import vobiz_sdk_router, _resolve_current_language, _get_silence_prompt_text
 app.include_router(vobiz_sdk_router)
 
 from routes.agents import agents_router
@@ -2124,7 +2124,7 @@ async def twilio_ws_endpoint(websocket: WebSocket):
                         inbound_buffer = bytearray()
                         silence_frames = 0
                 
-                # --- AUTO-HANGUP / SILENCE PROBE LOGIC ---
+                # --- MULTI-STAGE SILENCE WATCHDOG LOGIC (7s -> 5s -> 3s -> Cut Call) ---
                 is_agent_speaking = (current_response_task and not current_response_task.done())
                 is_audio_playing = (time.time() < agent_finish_time)
 
@@ -2134,22 +2134,36 @@ async def twilio_ws_endpoint(websocket: WebSocket):
                 else:
                     # Agent is truly idle - check for user silence
                     silence_duration = time.time() - last_activity_time
-                    
-                    if silence_duration > 4.0:
-                        if probe_count >= 2:
-                            print(f"[TWILIO] Silence duration {silence_duration:.1f}s after {probe_count} probes. Hanging up.", flush=True)
-                            if call_sid_extracted:
-                                try:
-                                    provisioner = get_provisioner()
-                                    t_client = provisioner.client
-                                    t_client.calls(call_sid_extracted).update(status='completed')
-                                except Exception as e: print(f"Auto-Hangup Error: {e}")
-                            break
-                        else:
-                            print(f"[TWILIO] Silence detected for {silence_duration:.1f}s. Probing user (Attempt {probe_count + 1})...", flush=True)
-                            probe_count += 1
-                            last_activity_time = time.time() 
-                            current_response_task = asyncio.create_task(play_agent_response(text="Hello, are you still there?"))
+
+                    # Stage 0: 7s of initial silence -> Probe 1 in active language
+                    if probe_count == 0 and silence_duration >= 7.0:
+                        probe_count = 1
+                        last_activity_time = time.time()
+                        curr_lang = _resolve_current_language(agent=agent)
+                        p_text = _get_silence_prompt_text(1, curr_lang)
+                        print(f"[TWILIO] 7s silence detected. Probing user (Stage 1, lang={curr_lang}): '{p_text}'", flush=True)
+                        current_response_task = asyncio.create_task(play_agent_response(text=p_text))
+
+                    # Stage 1: 5s of silence after Probe 1 -> Probe 2 in active language
+                    elif probe_count == 1 and silence_duration >= 5.0:
+                        probe_count = 2
+                        last_activity_time = time.time()
+                        curr_lang = _resolve_current_language(agent=agent)
+                        p_text = _get_silence_prompt_text(2, curr_lang)
+                        print(f"[TWILIO] 5s silence after Stage 1. Probing user (Stage 2, lang={curr_lang}): '{p_text}'", flush=True)
+                        current_response_task = asyncio.create_task(play_agent_response(text=p_text))
+
+                    # Stage 2: 3 additional seconds of silence after Probe 2 -> CUT THE CALL
+                    elif probe_count >= 2 and silence_duration >= 3.0:
+                        print(f"[TWILIO] Silence duration {silence_duration:.1f}s after 7s + 5s + 3s probes. Cutting call now.", flush=True)
+                        if call_sid_extracted:
+                            try:
+                                provisioner = get_provisioner()
+                                t_client = provisioner.client
+                                t_client.calls(call_sid_extracted).update(status='completed')
+                            except Exception as e:
+                                print(f"Auto-Hangup Error: {e}")
+                        break
 
             elif event_type == "stop":
                 print(f"[TWILIO] Stream Stopped: {stream_sid}", flush=True)

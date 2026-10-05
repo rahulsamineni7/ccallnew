@@ -225,6 +225,101 @@ def _vobiz_client(provider: str = None, call_uuid: str = None):
     except ImportError:
         return None
 
+# ── Multi-stage Silence Watchdog Helpers & Constants (7s -> 5s -> 3s -> Cut Call) ──
+SILENCE_STAGE1_SECS  = 7.0   # 7 seconds of initial silence -> Ask "Are you still here?" in active language
+SILENCE_STAGE2_SECS  = 5.0   # 5 seconds of silence after 1st probe -> Ask again in active language
+SILENCE_STAGE3_SECS  = 3.0   # 3 additional seconds of silence after 2nd probe -> Cut the call immediately
+
+def _resolve_current_language(agent=None, meta=None, greeting_text=""):
+    """
+    Determines the current language being spoken on the call:
+    1. Caller's active detected language from agent._detected_lang
+    2. DTMF / metadata language choice
+    3. Agent configured language
+    4. Inferred from clinic greeting
+    5. Default: Telugu ("te")
+    """
+    def _norm(l):
+        if not l or not isinstance(l, str):
+            return ""
+        l = l.strip().lower()
+        if l.startswith("te") or "telugu" in l:
+            return "te"
+        if l.startswith("hi") or "hindi" in l:
+            return "hi"
+        if l.startswith("en") or "english" in l:
+            return "en"
+        return l[:2]
+
+    if agent:
+        lang = getattr(agent, "_detected_lang", None)
+        if lang and isinstance(lang, str) and lang.strip():
+            nl = _norm(lang)
+            if nl:
+                return nl
+
+    if meta and isinstance(meta, dict):
+        for m_key in ("dtmf_lang", "language", "preferred_language", "lang"):
+            if meta.get(m_key):
+                nl = _norm(str(meta[m_key]))
+                if nl:
+                    return nl
+
+    if agent:
+        for attr in ("language", "default_language", "lang", "language_code"):
+            l_val = getattr(agent, attr, None)
+            if l_val and isinstance(l_val, str) and l_val.strip():
+                nl = _norm(l_val)
+                if nl:
+                    return nl
+
+    if greeting_text:
+        # Check if greeting contains Telugu script (U+0C00 - U+0C7F)
+        if any(0x0C00 <= ord(c) <= 0x0C7F for c in greeting_text):
+            return "te"
+        # Check if greeting contains Devanagari script (U+0900 - U+097F)
+        if any(0x0900 <= ord(c) <= 0x097F for c in greeting_text):
+            return "hi"
+        # Check if greeting is in English
+        if any(('a' <= c <= 'z' or 'A' <= c <= 'Z') for c in greeting_text):
+            return "en"
+
+    return "te"
+
+
+def _get_silence_prompt_text(stage: int, lang_code: str = "te") -> str:
+    """
+    Returns courteous, localized prompts for silence detection stages:
+    Stage 1: Ask 'Are you still here?' after 7 seconds of silence.
+    Stage 2: Ask again after 5 seconds of silence, stating call will end if no response.
+    """
+    lang = (lang_code or "te").lower()
+    if lang.startswith("te"):
+        if stage == 1:
+            return "హలో, మీరు ఇంకా లైన్ లో ఉన్నారా?"
+        else:
+            return "మీరు లైన్ లో ఉన్నారా? మీ సమాధానం రాకపోతే కాల్ ముగుస్తుంది."
+    elif lang.startswith("hi"):
+        if stage == 1:
+            return "नमस्ते, क्या आप अभी भी लाइन पर हैं?"
+        else:
+            return "क्या आप लाइन पर हैं? कोई उत्तर न मिलने पर कॉल समाप्त हो जाएगी।"
+    elif lang.startswith("kn"):
+        if stage == 1:
+            return "ಹಲೋ, ನೀವು ಇನ್ನೂ ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಾ?"
+        else:
+            return "ನೀವು ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಾ? ಉತ್ತರವಿಲ್ಲದಿದ್ದರೆ ಕರೆ ಸಂಪರ್ಕ ಕಡಿತಗೊಳ್ಳುತ್ತದೆ."
+    elif lang.startswith("ta"):
+        if stage == 1:
+            return "ஹலோ, நீங்கள் இன்னும் இணைப்பில் இருக்கிறீர்களா?"
+        else:
+            return "நீங்கள் இணைப்பில் இருக்கிறீர்களா? பதில் இல்லை என்றால் அழைப்பு துண்டிக்கப்படும்."
+    else:  # English / default
+        if stage == 1:
+            return "Hello, are you still there?"
+        else:
+            return "Are you there? If there's no response, I will disconnect the call."
+
 def _hangup_call(call_uuid: str, provider: str = None):
     if not call_uuid:
         return
@@ -2120,16 +2215,17 @@ async def _handle_ws(websocket: WebSocket):
     INPUT_GAIN           = 1.0
     AGENT_VOLUME         = 1.0
 
-    # ── Silence watchdog (auto-hangup) ────────────────────────────────────
-    _hangup_secs_key = "SILENCE_HANGUP_SECS_OUTBOUND" if call_type == "outbound" else "SILENCE_HANGUP_SECS_INBOUND"
-    SILENCE_HANGUP_SECS  = float(os.environ.get(_hangup_secs_key, "28.0"))
-    SILENCE_FINAL_SECS   = 6.0   # generous window after prompt before hanging up
+    # ── Multi-stage Silence Watchdog (7s -> 5s -> 3s -> Cut Call) ─────────
+    SILENCE_STAGE1_SECS  = 7.0   # 7 seconds of initial silence -> Ask "Are you still here?" in active language
+    SILENCE_STAGE2_SECS  = 5.0   # 5 seconds of silence after 1st probe -> Ask again in active language
+    SILENCE_STAGE3_SECS  = 3.0   # 3 additional seconds of silence after 2nd probe -> Cut the call immediately
+    watchdog_stage       = 0     # 0: waiting for 7s silence; 1: probe 1 sent, waiting 5s; 2: probe 2 sent, waiting 3s
+    watchdog_paused_until = 0.0  # suppressed while user explicitly asks agent to wait
     last_speech_time     = 0.0   # updated when user speech RMS > threshold
     greeting_start_time  = 0.0   # when the greeting task was launched
-    watchdog_prompted    = False  # True after we've asked "are you there?"
-    watchdog_prompt_time = 0.0   # when the prompt was sent
-    watchdog_paused_until = 0.0  # suppressed while user is checking something
-    watchdog_suppressed  = False # set True below after base_prompt is built
+    greeting_finished_at = 0.0   # when greeting audio finished playing out to caller
+    call_cut_by_watchdog = False # set True when stage 3 silence triggers hangup
+    last_watchdog_eval   = 0.0   # rate-limits evaluation to at most once per 100ms
 
     # ── Resolve session → user_id ─────────────────────────────────────────
     _wl_session = _get_sessions().get(session_id) if session_id else None
@@ -2332,11 +2428,6 @@ async def _handle_ws(websocket: WebSocket):
         r'take\s+(their|your|his|her)\s+time', r'whenever\s+(they\'?re?|ready)',
         r'let\s+them\s+check', r'patience',
     ]
-    _prompt_lower = base_prompt.lower()
-    watchdog_suppressed = any(re.search(p, _prompt_lower) for p in _patience_patterns)
-    if watchdog_suppressed:
-        SILENCE_HANGUP_SECS = 45.0
-        SILENCE_FINAL_SECS  = 90.0
 
     # ── Resolve agent_id from metadata ──────────────────────────────────
     call_agent_id = meta.get("agent_id", "") if meta else ""
@@ -2752,6 +2843,97 @@ async def _handle_ws(websocket: WebSocket):
             print(f"[VOBIZ WS] Greeting error: {e}")
         finally:
             greeting_finished_at = max(time.time(), agent_finish_time)
+            last_speech_time = greeting_finished_at
+            watchdog_stage = 0
+
+    # ── Multi-stage Silence Watchdog Logic ─────────────────────────────
+    async def check_silence_watchdog(now: float = None):
+        nonlocal watchdog_stage, watchdog_paused_until, last_speech_time, greeting_finished_at
+        nonlocal current_task, call_ended, call_cut_by_watchdog, last_watchdog_eval
+
+        if call_ended or call_cut_by_watchdog:
+            return
+
+        if now is None:
+            now = time.time()
+
+        # Throttle evaluation to at most once per 100ms
+        if now - last_watchdog_eval < 0.10:
+            return
+        last_watchdog_eval = now
+
+        # Wait until greeting has fired and actually completed playing
+        if not greeting_fired or greeting_finished_at <= 0.0:
+            return
+
+        # Check if agent audio is still playing out on caller's phone
+        if now < agent_finish_time:
+            return
+
+        # Check if LLM generation or task is currently in flight
+        if current_task and not current_task.done():
+            return
+
+        # Check if caller asked agent to wait
+        if now < watchdog_paused_until:
+            return
+
+        # Reference time: time since either agent or caller last made sound
+        last_activity = max(last_speech_time, agent_finish_time, greeting_finished_at)
+        if last_activity <= 0.0:
+            return
+
+        silence_elapsed = now - last_activity
+
+        # ── STAGE 0: Initial 7 seconds of silence ──
+        if watchdog_stage == 0:
+            if silence_elapsed >= SILENCE_STAGE1_SECS:
+                watchdog_stage = 1
+                curr_lang = _resolve_current_language(agent, meta, pre_greeting_text)
+                probe_text = _get_silence_prompt_text(1, curr_lang)
+                print(f"[SILENCE WATCHDOG] 7s silence detected on {call_uuid} (elapsed={silence_elapsed:.1f}s, lang={curr_lang}). Playing Stage 1 probe: '{probe_text}'")
+                if current_task and not current_task.done():
+                    current_task.cancel()
+                current_task = asyncio.create_task(play_response(text=probe_text))
+                _bg_tasks.append(current_task)
+
+        # ── STAGE 1: 5 seconds of silence after Stage 1 probe ──
+        elif watchdog_stage == 1:
+            if silence_elapsed >= SILENCE_STAGE2_SECS:
+                watchdog_stage = 2
+                curr_lang = _resolve_current_language(agent, meta, pre_greeting_text)
+                probe_text = _get_silence_prompt_text(2, curr_lang)
+                print(f"[SILENCE WATCHDOG] 5s silence after Stage 1 probe on {call_uuid} (elapsed={silence_elapsed:.1f}s, lang={curr_lang}). Playing Stage 2 probe: '{probe_text}'")
+                if current_task and not current_task.done():
+                    current_task.cancel()
+                current_task = asyncio.create_task(play_response(text=probe_text))
+                _bg_tasks.append(current_task)
+
+        # ── STAGE 2: 3 additional seconds of silence after Stage 2 probe -> CUT THE CALL ──
+        elif watchdog_stage == 2:
+            if silence_elapsed >= SILENCE_STAGE3_SECS:
+                call_cut_by_watchdog = True
+                call_ended = True
+                print(f"[SILENCE WATCHDOG] ⚠️ No response after 7s + 5s + 3s probes! CUTTING CALL {call_uuid} immediately. (provider={provider})")
+                _hangup_call(call_uuid, provider=provider)
+                try:
+                    await websocket.close()
+                except Exception:
+                    pass
+
+    async def silence_watchdog_ticker():
+        try:
+            while not call_ended and not call_cut_by_watchdog:
+                await asyncio.sleep(0.20)
+                await check_silence_watchdog()
+        except asyncio.CancelledError:
+            pass
+        except Exception as _we:
+            print(f"[SILENCE WATCHDOG] Ticker error: {_we}")
+
+    # Launch background silence ticker task
+    watchdog_ticker_task = asyncio.create_task(silence_watchdog_ticker())
+    _bg_tasks.append(watchdog_ticker_task)
 
     # ── Greeting fires on 'start' event, not immediately ─────────────────
     # Firing immediately caused audio to be sent before Vobiz's stream was
@@ -2760,38 +2942,15 @@ async def _handle_ws(websocket: WebSocket):
     # ── Main loop ─────────────────────────────────────────────────────────
     try:
         while True:
+            if call_cut_by_watchdog or call_ended:
+                break
             try:
                 raw = await asyncio.wait_for(websocket.receive_text(), timeout=0.05)
             except asyncio.TimeoutError:
-                # ── Silence watchdog check (runs every 50ms during idle) ──
-                if greeting_fired and last_speech_time > 0 and not watchdog_suppressed:
-                    now = time.time()
-                    agent_talking = now < agent_finish_time
-                    if not agent_talking:  # only check when agent is NOT speaking
-                        # Silence = time since EITHER party last made sound
-                        last_activity = max(last_speech_time, agent_finish_time)
-                        elapsed = now - last_activity
-                        if watchdog_prompted:
-                            # Already asked "are you there?" — check final timeout
-                            if now - watchdog_prompt_time > SILENCE_FINAL_SECS:
-                                _hangup_call(call_uuid, provider=provider)
-                                try: await websocket.close()
-                                except: pass
-                                break
-                        elif elapsed > SILENCE_HANGUP_SECS:
-                            now_ts = time.time()
-                            if now_ts < watchdog_paused_until:
-                                pass  # silently wait, watchdog paused
-                            else:
-                                # Standard watchdog — ask then hang up
-                                watchdog_prompted = True
-                                watchdog_prompt_time = time.time()
-                                if current_task and not current_task.done():
-                                    current_task.cancel()
-                                current_task = asyncio.create_task(
-                                    play_response(text="Are you still there? I'll hang up if there's no response.")
-                                )
-                                _bg_tasks.append(current_task)
+                # ── Silence watchdog check ──
+                await check_silence_watchdog()
+                if call_cut_by_watchdog or call_ended:
+                    break
                 await asyncio.sleep(0.01)
                 continue
             except WebSocketDisconnect:
@@ -2940,7 +3099,7 @@ async def _handle_ws(websocket: WebSocket):
                         preroll_buffer.clear()
                         silence_frames = 0
                         last_speech_time = time.time()
-                        watchdog_prompted = False
+                        watchdog_stage = 0
 
                         # Feed the opening speech frames directly to STT
                         await agent.stream_audio(pcm_16k)
@@ -2963,7 +3122,7 @@ async def _handle_ws(websocket: WebSocket):
                             inbound_buffer.extend(pre_frame)
                     silence_frames = 0
                     last_speech_time = time.time()
-                    watchdog_prompted = False
+                    watchdog_stage = 0
                     inbound_buffer.extend(pcm_16k)
                 else:
                     # Silence / pause frame
@@ -2972,6 +3131,11 @@ async def _handle_ws(websocket: WebSocket):
                     else:
                         silence_frames += 1
                         inbound_buffer.extend(pcm_16k)
+
+                # Check silence watchdog during media stream
+                await check_silence_watchdog()
+                if call_cut_by_watchdog or call_ended:
+                    break
 
                 # Endpointing: End of user turn
                 if silence_frames > SILENCE_LIMIT_FRAMES and len(inbound_buffer) > MIN_AUDIO_BYTES:
@@ -3017,6 +3181,8 @@ async def _handle_ws(websocket: WebSocket):
                             print(f"[VAD] Preserving in-flight response task — minor disturbance ({len(pcm_16k_chunk)}B, rms={avg_rms:.1f})")
                             continue
 
+                    last_speech_time = time.time()
+                    watchdog_stage = 0
                     current_task = asyncio.create_task(
                         play_response(audio_bytes=pcm_16k_chunk, pcm_16k_bytes=pcm_16k_chunk)
                     )
