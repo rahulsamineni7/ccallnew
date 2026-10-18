@@ -29,16 +29,13 @@ You are Aarti, front-desk assistant for Dr. Lakshmi Konduru, Gynaecologist at Vi
 greeting_text = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్‌ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
 
 cal_id = os.environ.get("CALENDAR_ID", "dr.laxmi.zyphra@gmail.com")
+lakshmi_user_id = "cce22694-72fc-46fe-8426-0441697cdb99"
 
-res = sb.table('agents').select('id, name, metadata').execute()
-print(f"Found {len(res.data)} agents to update.")
+res = sb.table('agents').select('id, name, user_id, system_prompt, greeting_text, metadata').eq('user_id', lakshmi_user_id).execute()
+print(f"Found {len(res.data)} Dr. Lakshmi agents.")
 
 for agent in res.data:
     aid = agent['id']
-    aname = agent.get('name') or ""
-    if "finedent" in aname.lower():
-        print(f"Skipping non-Konduru agent {aid} ({aname})")
-        continue
     meta = agent.get('metadata') or {}
     meta['business_name'] = "Dr. Lakshmi Konduru's Clinic"
     meta['doctor_name'] = "Dr. Lakshmi Konduru"
@@ -61,14 +58,21 @@ for agent in res.data:
     update_data = {
         'name': "Dr. Lakshmi Konduru's Clinic",
         'agent_type': 'both',
-        'system_prompt': dr_konduru_prompt,
-        'greeting_text': greeting_text,
         'calendar_id': cal_id,
         'enable_calendar': True,
         'transfer_number': '+919849298992',
         'metadata': meta
     }
+    # Only set system_prompt and greeting if not already configured in dashboard
+    if not agent.get('system_prompt'):
+        update_data['system_prompt'] = dr_konduru_prompt
+        print(f"Initialized prompt for agent {aid}")
+    else:
+        print(f"Preserved existing dashboard prompt for agent {aid} ({len(agent['system_prompt'])} chars)")
+    if not agent.get('greeting_text'):
+        update_data['greeting_text'] = greeting_text
+
     sb.table('agents').update(update_data).eq('id', aid).execute()
     print(f"Updated agent {aid} -> Dr. Lakshmi Konduru's Clinic")
 
-print("SUCCESSFULLY SYNCED DR. LAKSHMI KONDURU CLINIC PROMPT & METADATA ACROSS ALL AGENTS!")
+print("SUCCESS: Dr. Lakshmi Konduru agent synchronized without overwriting dashboard prompt!")

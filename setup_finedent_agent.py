@@ -23,6 +23,7 @@ with open(prompt_path, "r", encoding="utf-8") as f:
 
 greeting = "నమస్కారం! ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడకు స్వాగతం. నేను అనన్య, క్లినిక్ యొక్క AI అసిస్టెంట్‌ని. ఈ రోజు మీకు ఎలా సహాయపడగలను? మెరుగైన సేవల కొరకు ఈ కాల్ రికార్డ్ చేయబడవచ్చు."
 
+rahul_user_id = "655b1b48-66b6-4455-9a92-3fcac8c377eb" # rahulsamineni1234@gmail.com
 vineel_user_id = "d2c59666-24b4-400a-9e6e-c01880695e75"
 vineel_calendar_id = "vineelrenigunta8143@gmail.com"
 
@@ -100,7 +101,7 @@ metadata = {
 }
 
 agent_data = {
-    "user_id": vineel_user_id,
+    "user_id": rahul_user_id,
     "name": "Finedent Dental Clinics - Nanakramguda",
     "agent_type": "both",
     "system_prompt": prompt_content,
@@ -119,11 +120,18 @@ agent_data = {
 }
 
 # Check if agent already exists
-res = sb.table("agents").select("id").eq("name", "Finedent Dental Clinics - Nanakramguda").execute()
+res = sb.table("agents").select("id, system_prompt, greeting_text").eq("name", "Finedent Dental Clinics - Nanakramguda").execute()
 if res.data and len(res.data) > 0:
     agent_id = res.data[0]["id"]
-    sb.table("agents").update(agent_data).eq("id", agent_id).execute()
-    print(f"Updated existing Finedent agent: {agent_id}")
+    existing_row = res.data[0]
+    # Preserve prompt and greeting if already configured in dashboard
+    update_payload = dict(agent_data)
+    if existing_row.get("system_prompt"):
+        del update_payload["system_prompt"]
+    if existing_row.get("greeting_text"):
+        del update_payload["greeting_text"]
+    sb.table("agents").update(update_payload).eq("id", agent_id).execute()
+    print(f"Updated existing Finedent agent {agent_id} (preserved dashboard prompt: {bool(existing_row.get('system_prompt'))})")
 else:
     insert_res = sb.table("agents").insert(agent_data).execute()
     agent_id = insert_res.data[0]["id"]

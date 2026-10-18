@@ -79,9 +79,8 @@ $PY_BIN -m py_compile /opt/zyphra/smallest_tts.py
 $PY_BIN -m py_compile /opt/zyphra/automation_engine.py
 echo "All Python files compiled successfully on EC2!"
 
-echo "6. Running prompt and agent sync on EC2..."
-$PY_BIN /opt/zyphra/update_konduru_prompt.py
-$PY_BIN /opt/zyphra/setup_finedent_agent.py
+echo "6. Skipping automatic prompt overwrites (prompts are managed via dashboard)..."
+# Prompts are managed directly via dashboard config and preserved across deploys.
 
 echo "7. Restarting zyphra.service..."
 sudo systemctl restart zyphra.service
