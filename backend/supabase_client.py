@@ -544,7 +544,7 @@ class SupabaseAdapter:
     def get_agent_phone_mappings(self, agent_id: str):
         if not self.client: return []
         try:
-            res = self.client.table("agent_phone_mappings").select("*").eq("agent_id", agent_id).execute()
+            res = self.client.table("agent_phone_mappings").select("*").eq("agent_id", agent_id).order("is_default", desc=True).execute()
             return res.data or []
         except Exception:
             return []

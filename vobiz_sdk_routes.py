@@ -57,8 +57,8 @@ _ACTIVE_CALL_PROVIDER: dict = {}
 _ACTIVE_CALL_NUMBER: dict = {}
 
 # ── Provider Configuration (Dual Telephony: Plivo + Vobiz) ───────────────────
-# Active provider defaults or explicitly configured providers
-TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
+# Active provider defaults or explicitly configured providers (defaults to vobiz for Dr. Lakshmi)
+TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "vobiz").lower()
 
 # Plivo credentials (ACTIVE)
 PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID", "REDACTED_PLIVO_AUTH_ID")
@@ -112,12 +112,12 @@ def _detect_provider(request: Request = None, params: dict = None) -> str:
 
     if "8065481676" in all_nums or "REDACTED_VOBIZ_AUTH_ID" in parent_auth or "vobiz" in ua or "x-vobiz-signature-v3" in headers:
         return "vobiz"
-    if "2269852012" in all_nums or "8065491422" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
+    if "8065491422" in all_nums or "2269852012" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
         return "plivo"
 
     # Default fallback
-    prov = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
-    return "plivo" if prov in ("dual", "plivo") else "vobiz"
+    prov = os.environ.get("TELEPHONY_PROVIDER", "vobiz").lower()
+    return "plivo" if prov == "plivo" else "vobiz"
 
 
 def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number: str = None) -> dict:
@@ -135,12 +135,12 @@ def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number:
         p_str = str(phone_number)
         if "8065481676" in p_str:
             provider = "vobiz"
-        elif "2269852012" in p_str or "8065491422" in p_str:
+        elif "8065491422" in p_str or "2269852012" in p_str:
             provider = "plivo"
 
     if not provider:
-        p_env = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
-        provider = "plivo" if p_env in ("dual", "plivo") else "vobiz"
+        p_env = os.environ.get("TELEPHONY_PROVIDER", "vobiz").lower()
+        provider = "plivo" if p_env == "plivo" else "vobiz"
 
     if provider == "vobiz":
         auth_id = os.environ.get("VOBIZ_AUTH_ID", VOBIZ_AUTH_ID)
@@ -4091,22 +4091,23 @@ async def make_vobiz_outbound(
     if caller_id and not outbound_provider:
         if "8065481676" in caller_id:
             outbound_provider = "vobiz"
-        elif "2269852012" in caller_id:
+        elif "8065491422" in caller_id or "2269852012" in caller_id:
             outbound_provider = "plivo"
 
     # Check agent's assigned phone number if not explicitly specified
     if agent_id and (not outbound_provider or not caller_id):
         try:
             agent_phones = supabase_adapter.get_agent_phone_mappings(agent_id) or []
+            agent_phones.sort(key=lambda p: 0 if p.get("is_default") else 1)
             for p in agent_phones:
                 p_num = str(p.get("phone_number", ""))
-                if "2269852012" in p_num:
-                    if not outbound_provider: outbound_provider = "plivo"
-                    if not caller_id: caller_id = PLIVO_VIRTUAL_NUMBER
-                    break
-                elif "8065481676" in p_num:
+                if "8065481676" in p_num:
                     if not outbound_provider: outbound_provider = "vobiz"
                     if not caller_id: caller_id = VOBIZ_FROM_NUMBER
+                    break
+                elif "8065491422" in p_num:
+                    if not outbound_provider: outbound_provider = "plivo"
+                    if not caller_id: caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
                     break
         except Exception as _e_map:
             print(f"[OUTBOUND] Mapping lookup error: {_e_map}")
@@ -4479,21 +4480,22 @@ async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Dep
     if batch_caller_id and not batch_provider:
         if "8065481676" in batch_caller_id:
             batch_provider = "vobiz"
-        elif "2269852012" in batch_caller_id:
+        elif "8065491422" in batch_caller_id or "2269852012" in batch_caller_id:
             batch_provider = "plivo"
 
     if req.agent_id and (not batch_provider or not batch_caller_id):
         try:
             agent_phones = supabase_adapter.get_agent_phone_mappings(req.agent_id) or []
+            agent_phones.sort(key=lambda p: 0 if p.get("is_default") else 1)
             for p in agent_phones:
                 p_num = str(p.get("phone_number", ""))
-                if "2269852012" in p_num:
-                    if not batch_provider: batch_provider = "plivo"
-                    if not batch_caller_id: batch_caller_id = PLIVO_VIRTUAL_NUMBER
-                    break
-                elif "8065481676" in p_num:
+                if "8065481676" in p_num:
                     if not batch_provider: batch_provider = "vobiz"
                     if not batch_caller_id: batch_caller_id = VOBIZ_FROM_NUMBER
+                    break
+                elif "8065491422" in p_num:
+                    if not batch_provider: batch_provider = "plivo"
+                    if not batch_caller_id: batch_caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
                     break
         except Exception:
             pass

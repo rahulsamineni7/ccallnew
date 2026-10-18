@@ -1142,7 +1142,7 @@ async def _dial_one(row: dict) -> None:
     carrier_ctx = vsr.get_telephony_ctx()
     try:
         if agent_id:
-            m_res = sb.table("agent_phone_mappings").select("phone_number").eq("agent_id", agent_id).execute()
+            m_res = sb.table("agent_phone_mappings").select("phone_number, is_default").eq("agent_id", agent_id).order("is_default", desc=True).execute()
             if m_res.data and m_res.data[0].get("phone_number"):
                 carrier_ctx = vsr.get_telephony_ctx(phone_number=m_res.data[0].get("phone_number"))
     except Exception as _e:

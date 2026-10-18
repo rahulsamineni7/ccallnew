@@ -3505,8 +3505,9 @@ def _execute_chat_tool(tool_name, args, user_id):
             # Also fetch available pool
             available = []
             try:
-                from vobiz_sdk_routes import _vobiz_client, VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER
-                for pool_num in [VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER]:
+                from vobiz_sdk_routes import _vobiz_client, VOBIZ_FROM_NUMBER
+                finedent_num = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
+                for pool_num in [VOBIZ_FROM_NUMBER, finedent_num]:
                     if pool_num and pool_num not in assigned_numbers and not any(a["phone"] == pool_num for a in available):
                         available.append({"phone": pool_num, "status": "unassigned"})
             except Exception:
@@ -3729,8 +3730,9 @@ async def chat_endpoint(payload: dict, user: dict = Depends(get_current_user)):
 
         # Available phone pool
         try:
-            from vobiz_sdk_routes import VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER
-            pool_nums = [n for n in [VOBIZ_FROM_NUMBER, PLIVO_VIRTUAL_NUMBER] if n]
+            from vobiz_sdk_routes import VOBIZ_FROM_NUMBER
+            finedent_num = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
+            pool_nums = [n for n in [VOBIZ_FROM_NUMBER, finedent_num] if n]
             if pool_nums:
                 user_data += f"\n### Available Phone Pool:\n" + "".join([f"- {n}\n" for n in pool_nums])
         except Exception:
