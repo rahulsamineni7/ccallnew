@@ -3667,24 +3667,16 @@ async def whisper_audio_endpoint(request: Request):
     text = f"Incoming call transfer for {doctor} at {clinic}. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
     print(f"[WHISPER AUDIO WAV] Synthesizing audio for staff: {text}")
     try:
-        from smallest_tts import smallest_key, _SMALLEST_HTTP_SESSION, SMALLEST_REST_URL
-        key = smallest_key()
-        if key:
-            resp = _SMALLEST_HTTP_SESSION.post(
-                SMALLEST_REST_URL,
-                json={
-                    "text": text,
-                    "voice_id": "manohar",
-                    "sample_rate": 8000,
-                    "speed": 0.88,
-                    "add_wav_header": False
-                },
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                timeout=4.0
-            )
-            if resp.status_code == 200 and resp.content:
-                wav_bytes = _pcm_to_wav(resp.content, 8000)
-                return Response(content=wav_bytes, media_type="audio/wav")
+        from sarvam_tts import sarvam_tts_sync
+        mulaw_bytes = sarvam_tts_sync(text, "en-IN")
+        if mulaw_bytes:
+            try:
+                import audioop
+                pcm_bytes = audioop.ulaw2lin(mulaw_bytes, 2)
+            except Exception:
+                pcm_bytes = mulaw_bytes
+            wav_bytes = _pcm_to_wav(pcm_bytes, 8000)
+            return Response(content=wav_bytes, media_type="audio/wav")
     except Exception as e:
         print(f"[WHISPER AUDIO WAV] Synthesis error: {e}")
     return Response(content=b"", media_type="audio/wav")

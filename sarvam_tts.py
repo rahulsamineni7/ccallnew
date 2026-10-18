@@ -15,7 +15,7 @@ import httpx
 import numpy as np
 
 try:
-    from smallest_tts import normalize_for_tts
+    from tts_normalizer import normalize_for_tts
 except Exception:
     def normalize_for_tts(text: str) -> str:
         return text

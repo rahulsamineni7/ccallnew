@@ -26,7 +26,6 @@ from pydantic import BaseModel, Field
 
 from backend.supabase_client import supabase as sb, supabase_adapter
 from dependencies import get_current_user
-from cal_com_integration import calcom
 from auth_config import CLIENT_ID, CLIENT_SECRET, TOKEN_URI
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request

@@ -440,7 +440,7 @@ def _format_appointment_time(ctx: dict, lang: str = "en") -> str:
     if not dt_val:
         # Fallback: if raw_str has 15:00 or time strings, normalize to spoken words
         try:
-            from smallest_tts import normalize_for_tts
+            from tts_normalizer import normalize_for_tts
             return normalize_for_tts(raw_str)
         except Exception:
             return raw_str

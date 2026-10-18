@@ -1,6 +1,4 @@
 from sarvam_tts import SarvamTTS, sarvam_tts_sync, sarvam_tts_enabled, sarvam_speaker, sarvam_model
-from smallest_tts import SmallestTTS, smallest_tts_sync, smallest_tts_enabled, smallest_voice_id
-from fish_tts import FishTTS, fish_tts_sync, fish_tts_enabled, fish_voice_id
 import os
 
 
@@ -14,49 +12,29 @@ _PRECACHED_FILLER_AUDIO = {}
 
 
 import re
-
 import random
-
 import io
-
 import time
-
 import wave
-
 import base64
-
 import asyncio
-
 import json
-
 import datetime
-
 import threading
-
 import queue
-
 import requests
-
 from requests.adapters import HTTPAdapter
-
 from concurrent.futures import ThreadPoolExecutor
-
 import numpy as np
-
 from groq import AsyncGroq
-
 from cerebras.cloud.sdk import Cerebras
-
 from openai import OpenAI as SyncOpenAI
-
 from cartesia import AsyncCartesia
-
 from sarvamai import SarvamAI
-
 from backend.supabase_client import supabase_adapter
 
 try:
-    from smallest_tts import normalize_for_tts
+    from tts_normalizer import normalize_for_tts
 except Exception:
     def normalize_for_tts(text: str) -> str:
         return text
@@ -6598,16 +6576,6 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         self._cartesia_volume = float(os.environ.get("CARTESIA_VOLUME", "0.85"))
 
-        # Fish Audio TTS — EXPERIMENT, English only, OFF unless FISH_TTS=1. Tried first for
-
-        # English utterances; if it yields no audio we fall through to the untouched
-
-        # Cartesia -> Sarvam chain, so it cannot silence a call. Lazily constructed so a
-
-        # missing module/dependency can't break agent construction.
-
-        self._fish = None
-
         self.voice_id = self.config.get("voice_id")
 
         if not self.voice_id or len(self.voice_id) < 10 or "debug" in self.voice_id or "cartesia_uuid" in self.voice_id:
@@ -6919,19 +6887,6 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     pass
             except Exception as _pe:
                 print(f"[INIT] SarvamTTS pre-warm error: {_pe}")
-
-        # Pre-warm SmallestTTS persistent WebSocket connection as fallback
-        if smallest_tts_enabled():
-            try:
-                _s_vid = getattr(self, "voice_id", None) or smallest_voice_id()
-                self._smallest_tts_instance = SmallestTTS(voice_id=_s_vid)
-                try:
-                    _loop = asyncio.get_running_loop()
-                    _loop.create_task(self._smallest_tts_instance._ensure_ws())
-                except RuntimeError:
-                    pass
-            except Exception:
-                pass
 
     _TELUGU_WORDS = re.compile(
         r'\b(namaskaram|namaskar|emi|undi|nenu|meeru|ela|cheppandi|avunu|ledu|kavali|chestunam|'
@@ -19344,88 +19299,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             "language": lang_code,
 
             "stream": True,
-
         }
-
-    def _fish_client(self):
-
-        """The per-call FishTTS client, or None if the experiment is off/unavailable.
-
-        Lazy + defensive on purpose: fish_tts.py is experimental, so an import error must
-
-        degrade to the normal Cartesia path rather than break a call.
-
-        """
-
-        try:
-
-            import fish_tts
-
-            if not fish_tts.fish_tts_enabled():
-
-                return None
-
-            if self._fish is None:
-
-                self._fish = fish_tts.FishTTS()
-
-                print(f"[FISH-TTS] enabled for this call (model={fish_tts.fish_model()}, "
-
-                      f"voice={fish_tts.fish_voice_id() or 'default'}) — English only")
-
-            return self._fish
-
-        except Exception as e:
-
-            print(f"[FISH-TTS] unavailable ({str(e)[:120]}) — using Cartesia")
-
-            return None
-
-    async def _fish_speak(self, text, lang_code):
-
-        """Yield mu-law chunks from Fish for ENGLISH text. Yields nothing otherwise.
-
-        Callers must treat "no chunks" as failure and continue to Cartesia — see
-
-        fish_tts.stream_mulaw. Non-English is never routed here (fish_handles), so the
-
-        tuned Telugu/Hindi flows are untouched by the experiment.
-
-        Fish only emits mu-law@8k, which is the Vobiz wire format and what the rest of the
-
-        pipeline expects when CARTESIA_NATIVE_MULAW=1 (the default). If someone runs with
-
-        the PCM16@24k format instead, mixing in mu-law would play as static, so skip.
-
-        """
-
-        if not self._cartesia_native_mulaw:
-
-            return
-
-        try:
-
-            import fish_tts
-
-            if False:
-
-                return
-
-        except Exception:
-
-            return
-
-        client = self._fish_client()
-
-        if client is None:
-
-            return
-
-        async for chunk in client.stream_mulaw(text):
-
-            if chunk:
-
-                yield chunk
 
     async def _speak_or_fallback(self, text):
         """Yield mu-law audio for `text` via Sarvam Bulbul:v3 as primary (lowest latency native mu-law streaming)."""
@@ -19479,26 +19353,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 if _got_chunk:
                     return
             except Exception as _sve:
-                print(f"[TTS-STREAM] Sarvam Bulbul:v3 streaming error: {_sve} — attempting Smallest.ai fallback")
-
-        # ── SECONDARY: Smallest.ai Lightning WebSocket Streaming ──
-        if smallest_tts_enabled():
-            try:
-                _s_vid = voice_id or getattr(self, "voice_id", None) or smallest_voice_id()
-                _smallest = getattr(self, "_smallest_tts_instance", None)
-                if _smallest is None or getattr(_smallest, "voice_id", None) != _s_vid:
-                    _smallest = SmallestTTS(voice_id=_s_vid)
-                    self._smallest_tts_instance = _smallest
-                _got_chunk = False
-                async for _chunk in _smallest.stream_mulaw(text):
-                    if _chunk:
-                        _got_chunk = True
-                        self._tts_unspoken = None
-                        yield _chunk
-                if _got_chunk:
-                    return
-            except Exception as _sme:
-                print(f"[TTS-STREAM] Smallest.ai fallback error: {_sme}")
+                print(f"[TTS-STREAM] Sarvam Bulbul:v4-flash streaming error: {_sve}")
 
         print(f"[TTS] stream SILENT — no audio generated for: {text[:60]!r}")
         self._tts_unspoken = text
@@ -19569,25 +19424,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     if _yielded_sar:
                         return
                 except Exception as _sve:
-                    print(f"[TTS-SAY] Sarvam Bulbul:v3 streaming error: {_sve} — attempting Smallest.ai fallback")
-
-            # ── SECONDARY: Smallest.ai Lightning WebSocket Streaming ──
-            if smallest_tts_enabled():
-                try:
-                    _s_vid = voice_id or getattr(self, "voice_id", None) or smallest_voice_id()
-                    _smallest = getattr(self, "_smallest_tts_instance", None)
-                    if _smallest is None or getattr(_smallest, "voice_id", None) != _s_vid:
-                        _smallest = SmallestTTS(voice_id=_s_vid)
-                        self._smallest_tts_instance = _smallest
-                    _yielded_sm = False
-                    async for _chunk in _smallest.stream_mulaw(_tts_text):
-                        if _chunk:
-                            _yielded_sm = True
-                            yield None, _chunk
-                    if _yielded_sm:
-                        return
-                except Exception as _sme:
-                    print(f"[TTS-SAY] Smallest.ai streaming error: {_sme}")
+                    print(f"[TTS-SAY] Sarvam Bulbul:v4-flash streaming error: {_sve}")
 
         except Exception as e:
             print(f"[TTS] Say error: {e}")
@@ -19609,13 +19446,6 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 await _sarvam.reset()
             except Exception as _re:
                 print(f"[INTERRUPT] Sarvam reset error: {_re}")
-
-        _smallest = getattr(self, "_smallest_tts_instance", None)
-        if _smallest and hasattr(_smallest, "reset"):
-            try:
-                await _smallest.reset()
-            except Exception as _re:
-                print(f"[INTERRUPT] Smallest reset error: {_re}")
 
         # 2. Neutralize obsolete tool rejection / confirmation instructions in recent history
         if self.history:
@@ -19657,20 +19487,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 await _sarvam.aclose()
             except Exception:
                 pass
-        _smallest = getattr(self, "_smallest_tts_instance", None)
-        if _smallest and hasattr(_smallest, "aclose"):
-            try:
-                await _smallest.aclose()
-            except Exception:
-                pass
 
 
 async def pregenerate_greeting_audio(pre_agent, greeting, *, attempts=3, sarvam_lang=None):
-    """Synthesize initial greeting ahead of time via Sarvam Bulbul:v3 SOTA REST -> Smallest.ai."""
+    """Synthesize initial greeting ahead of time via Sarvam Bulbul:v4-flash."""
     if not greeting or not pre_agent:
         return None
 
-    # ── PRIMARY: Sarvam Bulbul:v3 Instant Pregen (8kHz native PCM -> mu-law) ──
+    # ── PRIMARY: Sarvam Bulbul:v4-flash Instant Pregen (8kHz native PCM -> mu-law) ──
     if sarvam_tts_enabled():
         _target_l = sarvam_lang
         if not _target_l:
@@ -19693,18 +19517,7 @@ async def pregenerate_greeting_audio(pre_agent, greeting, *, attempts=3, sarvam_
                 print(f"[PREGEN] Sarvam Bulbul:v4-flash ({_spk}, {_target_l}) pregenerated {len(_aud)}B greeting")
                 return _aud
         except Exception as _se:
-            print(f"[PREGEN] Sarvam Bulbul:v4-flash pregen failed: {_se} — falling back")
-
-    # ── SECONDARY: Smallest.ai Instant Pregen ──
-    if smallest_tts_enabled():
-        try:
-            _s_vid = getattr(pre_agent, "voice_id", None) or smallest_voice_id()
-            _aud = await asyncio.to_thread(smallest_tts_sync, greeting, voice_id=_s_vid, timeout=5.0)
-            if _aud:
-                print(f"[PREGEN] Smallest.ai pregenerated {len(_aud)}B greeting for {_s_vid}")
-                return _aud
-        except Exception as _sme:
-            print(f"[PREGEN] Smallest.ai greeting failed: {_sme}")
+            print(f"[PREGEN] Sarvam Bulbul:v4-flash pregen failed: {_se}")
 
     return None
 

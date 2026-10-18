@@ -28,6 +28,9 @@ echo "3. Cleaning up obsolete or conflicting files from other projects..."
 [ -f /opt/zyphra/routes/waitlist_poller.py ] && rm -f /opt/zyphra/routes/waitlist_poller.py
 [ -f /opt/zyphra/agent_scheduled.py ] && rm -f /opt/zyphra/agent_scheduled.py
 [ -f /opt/zyphra/aws_agent_scheduled.py ] && rm -f /opt/zyphra/aws_agent_scheduled.py
+rm -f /opt/zyphra/fish_tts.py /opt/zyphra/smallest_tts.py /opt/zyphra/cal_com_integration.py /opt/zyphra/twilio_audio_interface.py
+rm -f /opt/zyphra/routes/calcom_webhook.py /opt/zyphra/backend/twilio_subaccount.py
+
 
 echo "4. Ensuring .env settings..."
 if [ -f /opt/zyphra/.env ]; then
@@ -95,7 +98,7 @@ $PY_BIN -m py_compile /opt/zyphra/agent_groq.py
 $PY_BIN -m py_compile /opt/zyphra/vobiz_sdk_routes.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_pipeline.py
 $PY_BIN -m py_compile /opt/zyphra/sarvam_tts.py
-$PY_BIN -m py_compile /opt/zyphra/smallest_tts.py
+$PY_BIN -m py_compile /opt/zyphra/tts_normalizer.py
 $PY_BIN -m py_compile /opt/zyphra/automation_engine.py
 echo "All Python files compiled successfully on EC2!"
 
