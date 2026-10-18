@@ -94,24 +94,36 @@ def resolve_relative_date(date_str: str) -> str:
         _val_token = _rel_match.group(1).lower()
         _offset_days = int(_val_token) if _val_token.isdigit() else _words_to_num.get(_val_token, 0)
         if _offset_days > 0:
-            return (today + datetime.timedelta(days=_offset_days)).isoformat()
-
-    # 3 days later / ఆవల ఎల్లుండి
-    if any(w in date_str for w in ["ఆవల ఎల్లుండి", "ఆవలేలుండి", "ఆవలేల్లుండి", "aavala ellundi", "aavala elundi", "avala ellundi"]):
+            return (today + datetime.timedelta(days=_offset_days)).isoformat()    # 3 days later / ఆవల ఎల్లుండి / ఆవల ఎలుడు
+    _three_days_rx = re.compile(
+        r'\b(?:3\s+days?\s+(?:later|after|from\s+now)|three\s+days?\s+(?:later|after))\b'
+        r'|\b(?:aavala|avala|ఆవల|ఆవలే)\s*(?:[y|e]l{1,2}u(?:nd|d)[iuae]?|[ఎయె]ల(?:్ల)?ు(?:ం|న్)?డ[ిుా]?)'
+        r'|ఆవల\s*ఎల్లుండి|ఆవల\s*ఎలుండి|ఆవల\s*ఎలుడు|ఆవల\s*ఎల్లుడు|ఆవలేలుండి|ఆవలేల్లుండి|ఆవలేలుడు|ఆవలేల్లుడు',
+        re.IGNORECASE
+    )
+    if _three_days_rx.search(date_str) or any(w in date_str for w in [
+        "ఆవల ఎల్లుండి", "ఆవలేలుండి", "ఆవలేల్లుండి", "ఆవల ఎలుడు", "ఆవల ఎలుండి", "ఆవల ఎల్లుడు",
+        "aavala ellundi", "aavala elundi", "aavala elundu", "aavala eludu", "avala ellundi", "avala elundi", "avala eludu"
+    ]):
         return (today + datetime.timedelta(days=3)).isoformat()
 
-    # Day after tomorrow / ఎల్లుండి / ఎలుండి / elundu / ellundi / परसों / parso
+    # Day after tomorrow / ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / elundu / ellundi / eludu / elludu / परसों / parso
     _day_after_rx = re.compile(
-        r'\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|day\s+after|parso[n]?|ell?und[iua](?:ki)?|yel[l]?und[iua](?:ki)?)\b'
-        r'|[ఎయె]ల(?:్ల)?ుండ[ిు]?(?:కి)?'
+        r'\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|day\s+after\s+tomm|day\s+after\s+tomorow|day\s+after\s+tommorrow|day\s+after|parso[n]?)\b'
+        r'|\b(?:y?el{1,2}u(?:nd|d)[iuae]?(?:ee|ey|h[iua])?(?:ki|ku|na|lo|roju|rojuna|rojuki)?)\b'
+        r'|[ఎయె]ల(?:్ల)?ు(?:ం|న్)?డ[ిుా]?(?:కి|కు|న|లో|రోజు|రోజున|రోజుకి)?'
         r'|పర్సో|परसों?',
         re.IGNORECASE
     )
     if _day_after_rx.search(date_str) or any(w in date_str for w in [
-        "day after tomorrow", "day-after-tomorrow", "day after", "parso", "parson", "పర్సో", "परसों", "परसो",
-        "ellundi", "elundi", "ellundu", "elundu", "ellundiki", "elundiki", "ellunda", "elunda",
-        "yellundi", "yelundi", "yellundu", "yelundu", "ఎల్లుండి", "ఎలుండి", "ఎల్లుండికి", "ఎలుండికి",
-        "ఎల్లుండ", "ఎలుండ", "యెల్లుండి", "యెలుండి"
+        "day after tomorrow", "day-after-tomorrow", "day after tomm", "day after", "parso", "parson", "పర్సో", "परसों", "परसो",
+        "ellundi", "elundi", "ellundu", "elundu", "eludu", "elludu", "eludi", "elludi",
+        "elundhi", "eludhi", "ellundhi", "elludhi", "ellundiki", "elundiki", "eludiki", "elludiki",
+        "ellunda", "elunda", "elundina", "eludina", "elundiroju", "ellundiroju",
+        "yellundi", "yelundi", "yellundu", "yelundu", "yeludu", "yelludu", "yeludi", "yelludi", "yelundhi", "yeludhi",
+        "ఎల్లుండి", "ఎలుండి", "ఎలుడు", "ఎల్లుడు", "ఎలుడి", "ఎల్లుడి", "ఎలున్డి", "ఎల్లున్డి",
+        "ఎల్లుండికి", "ఎలుండికి", "ఎలుడుకి", "ఎలుడికి", "ఎల్లుండ", "ఎలుండ", "యెల్లుండి", "యెలుండి", "యెలుడు", "యెల్లుడు",
+        "ఎలుండి రోజు", "ఎల్లుండి రోజు", "ఎలుడు రోజు"
     ]):
         return (today + datetime.timedelta(days=2)).isoformat()
 
@@ -8065,24 +8077,36 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             _val_token = _rel_match.group(1).lower()
             _offset_days = int(_val_token) if _val_token.isdigit() else _words_to_num.get(_val_token, 0)
             if _offset_days > 0:
-                return (today + datetime.timedelta(days=_offset_days)).isoformat()
-
-        # Relative — 3 days later / ఆవల ఎల్లుండి
-        if any(w in low or w in original for w in ("ఆవల ఎల్లుండి", "ఆవలేలుండి", "ఆవలేల్లుండి", "aavala ellundi", "aavala elundi", "avala ellundi")):
+                return (today + datetime.timedelta(days=_offset_days)).isoformat()        # Relative — 3 days later / ఆవల ఎల్లుండి / ఆవల ఎలుడు
+        _three_days_rx = re.compile(
+            r'\b(?:3\s+days?\s+(?:later|after|from\s+now)|three\s+days?\s+(?:later|after))\b'
+            r'|\b(?:aavala|avala|ఆవల|ఆవలే)\s*(?:[y|e]l{1,2}u(?:nd|d)[iuae]?|[ఎయె]ల(?:్ల)?ు(?:ం|న్)?డ[ిుా]?)'
+            r'|ఆవల\s*ఎల్లుండి|ఆవల\s*ఎలుండి|ఆవల\s*ఎలుడు|ఆవల\s*ఎల్లుడు|ఆవలేలుండి|ఆవలేల్లుండి|ఆవలేలుడు|ఆవలేల్లుడు',
+            re.IGNORECASE
+        )
+        if _three_days_rx.search(low) or _three_days_rx.search(original) or any(w in low or w in original for w in (
+            "ఆవల ఎల్లుండి", "ఆవలేలుండి", "ఆవలేల్లుండి", "ఆవల ఎలుడు", "ఆవల ఎలుండి", "ఆవల ఎల్లుడు",
+            "aavala ellundi", "aavala elundi", "aavala elundu", "aavala eludu", "avala ellundi", "avala elundi", "avala eludu"
+        )):
             return (today + datetime.timedelta(days=3)).isoformat()
 
-        # Relative — Day after tomorrow / ఎల్లుండి / ఎలుండి / elundu / ellundi / परसों / parso
+        # Relative — Day after tomorrow / ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / elundu / ellundi / eludu / elludu / परसों / parso
         _day_after_rx = re.compile(
-            r'\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|day\s+after|parso[n]?|ell?und[iua](?:ki)?|yel[l]?und[iua](?:ki)?)\b'
-            r'|[ఎయె]ల(?:్ల)?ుండ[ిు]?(?:కి)?'
+            r'\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|day\s+after\s+tomm|day\s+after\s+tomorow|day\s+after\s+tommorrow|day\s+after|parso[n]?)\b'
+            r'|\b(?:y?el{1,2}u(?:nd|d)[iuae]?(?:ee|ey|h[iua])?(?:ki|ku|na|lo|roju|rojuna|rojuki)?)\b'
+            r'|[ఎయె]ల(?:్ల)?ు(?:ం|న్)?డ[ిుా]?(?:కి|కు|న|లో|రోజు|రోజున|రోజుకి)?'
             r'|పర్సో|परसों?',
             re.IGNORECASE
         )
         if _day_after_rx.search(low) or _day_after_rx.search(original) or any(w in low or w in original for w in (
-            "day after tomorrow", "day-after-tomorrow", "day after", "parso", "parson", "పర్సో", "परसों", "परसो",
-            "ellundi", "elundi", "ellundu", "elundu", "ellundiki", "elundiki", "ellunda", "elunda",
-            "yellundi", "yelundi", "yellundu", "yelundu", "ఎల్లుండి", "ఎలుండి", "ఎల్లుండికి", "ఎలుండికి",
-            "ఎల్లుండ", "ఎలుండ", "యెల్లుండి", "యెలుండి"
+            "day after tomorrow", "day-after-tomorrow", "day after tomm", "day after", "parso", "parson", "పర్సో", "परसों", "परसो",
+            "ellundi", "elundi", "ellundu", "elundu", "eludu", "elludu", "eludi", "elludi",
+            "elundhi", "eludhi", "ellundhi", "elludhi", "ellundiki", "elundiki", "eludiki", "elludiki",
+            "ellunda", "elunda", "elundina", "eludina", "elundiroju", "ellundiroju",
+            "yellundi", "yelundi", "yellundu", "yelundu", "yeludu", "yelludu", "yeludi", "yelludi", "yelundhi", "yeludhi",
+            "ఎల్లుండి", "ఎలుండి", "ఎలుడు", "ఎల్లుడు", "ఎలుడి", "ఎల్లుడి", "ఎలున్డి", "ఎల్లున్డి",
+            "ఎల్లుండికి", "ఎలుండికి", "ఎలుడుకి", "ఎలుడికి", "ఎల్లుండ", "ఎలుండ", "యెల్లుండి", "యెలుండి", "యెలుడు", "యెల్లుడు",
+            "ఎలుండి రోజు", "ఎల్లుండి రోజు", "ఎలుడు రోజు"
         )):
             return (today + datetime.timedelta(days=2)).isoformat()
 
@@ -8969,11 +8993,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 f"CURRENT REAL-WORLD DATE & TIME (IST): {now_ist.strftime('%A, %Y-%m-%d %I:%M %p')}\n"
                 f"- Today (ఈ రోజు / ఈరోజు / ఇవాళ / आज / today): {_today_str}\n"
                 f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
-                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
+                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / ellundi / elundi / elundu / eludu / ellundu / elludu / elundhi / eludhi / परसों / parso / day after tomorrow): {_day_after_str}\n"
                 f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
                 f"- Clinic Hours: Mon-Sat 10:00 AM - 9:00 PM, Sun 10:00 AM - 6:00 PM (OPEN on Sundays!)\n"
                 f"CRITICAL RULES:\n"
-                f"1. When caller says 'ఎల్లుండి' or 'day after tomorrow', it ALWAYS means {_day_after_str}. Immediately check availability or propose slots for {_day_after_str}.\n"
+                f"1. When caller says 'ఎల్లుండి' or 'ఎలుడు' or 'elundi' or 'elundu' or 'eludu' or 'day after tomorrow', it ALWAYS means {_day_after_str}. Immediately check availability or propose slots for {_day_after_str}.\n"
                 f"2. Clinic Address & Location: Finedent Dental Clinics Nanakramguda is located at: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, above Pure O Natural, Hyderabad 500008.\n"
                 f"Address in Telugu: 3వ అంతస్తు, రాజ్‌పురోహిత్ టవర్స్, నానక్‌రామ్‌గూడ సర్కిల్, ప్యూర్ ఓ నేచురల్ పైన, హైదరాబాద్ 500008.\n"
                 f"3. Consultation fee is ₹500. Only quote when explicitly asked about fees.\n"
@@ -8984,11 +9008,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 f"CURRENT REAL-WORLD DATE & TIME (IST): {now_ist.strftime('%A, %Y-%m-%d %I:%M %p')}\n"
                 f"- Today (ఈ రోజు / ఈరోజు / ఇవాళ / आज / today): {_today_str}\n"
                 f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
-                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
+                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / ellundi / elundi / elundu / eludu / ellundu / elludu / elundhi / eludhi / परसों / parso / day after tomorrow): {_day_after_str}\n"
                 f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
                 f"- Doctor Consulting / OPD Hours: {opd_label} (Monday to Saturday, closed Sundays)\n"
                 f"CRITICAL RULES:\n"
-                f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'elundu' or 'ellundi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
+                f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'ఎలుడు' or 'elundu' or 'elundi' or 'eludu' or 'ellundi' or 'elundhi' or 'eludhi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
                 f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
                 f"2. Hospital Address & Location: Dr. Lakshmi Konduru consults at Vislon Hospital, located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
                 f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
@@ -13439,8 +13463,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         _day_after_str = (now_ist + datetime.timedelta(days=2)).strftime('%A, %Y-%m-%d')
         _relative_date_reminder = (
             f"\n[RELATIVE DATES]: Today is {_today_str}. Tomorrow (రేపు) is {_tomorrow_str}. "
-            f"Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundu) is {_day_after_str}. "
-            f"If caller mentions 'ఎల్లుండి' or 'elundu' or 'ellundi' or 'day after tomorrow', it ALWAYS means {_day_after_str}. "
+            f"Day after tomorrow (ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / ellundi / elundi / elundu / eludu / elundhi / eludhi) is {_day_after_str}. "
+            f"If caller mentions 'ఎల్లుండి', 'ఎలుండి', 'ఎలుడు', 'elundu', 'elundi', 'eludu', 'ellundi', 'elundhi', 'parso', or 'day after tomorrow', it ALWAYS means {_day_after_str}. "
             f"NEVER ask which date again, and NEVER confuse it with tomorrow!"
         )
         if getattr(self, "is_finedent", False):
