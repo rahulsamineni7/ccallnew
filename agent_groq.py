@@ -556,7 +556,7 @@ CEREBRAS_TOOLS = [
                     },
                     "doctor_name": {
                         "type": "string",
-                        "description": "The exact name of the doctor the caller wants to see, e.g. 'Dr. Lakshmi Konduru'."
+                        "description": "The exact name of the doctor the caller wants to see."
                     }
                 },
                 "required": ["booking_intent_confirmed", "date", "doctor_name"],
@@ -587,7 +587,7 @@ CEREBRAS_TOOLS = [
                     },
                     "doctor_name": {
                         "type": "string",
-                        "description": "The exact name of the doctor the caller wants to see, e.g. 'Dr. Lakshmi Konduru'."
+                        "description": "The exact name of the doctor the caller wants to see."
                     }
                 },
                 "required": ["booking_intent_confirmed", "date", "doctor_name"],
@@ -600,7 +600,7 @@ CEREBRAS_TOOLS = [
         "function": {
             "name": "book_appointment",
             "strict": False,
-            "description": "Use this tool to book an appointment with Dr. Lakshmi Konduru once the slot date/time is established and the caller has agreed to book. Use this only after: (1) slot was confirmed free, (2) the caller provided their name, (3) you read back name, date, and time and the caller confirmed. Phone number is auto-filled from caller ID. Do NOT ask for patient type or demand a reason.",
+            "description": "Use this tool to book an appointment with the doctor once the slot date/time is established and the caller has agreed to book. Use this only after: (1) slot was confirmed free, (2) the caller provided their name, (3) you read back name, date, and time and the caller confirmed. Phone number is auto-filled from caller ID. Do NOT ask for patient type or demand a reason.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -618,7 +618,7 @@ CEREBRAS_TOOLS = [
                     },
                     "doctor_name": {
                         "type": "string",
-                        "description": "Doctor name. Defaults to 'Dr. Lakshmi Konduru'."
+                        "description": "Doctor name."
                     },
                     "reason": {
                         "type": ["string", "null"],
@@ -673,7 +673,7 @@ CEREBRAS_TOOLS = [
 
             "strict": True,
 
-            "description": "Transfers the call to a human staff member. Use ONLY AND EXCLUSIVELY when the caller explicitly asks to speak to a human or transfer the call (e.g., 'transfer me', 'talk to staff', 'human please'). NEVER call this on normal conversation, questions, booking steps, confirmation, or when the caller repeats themselves. If the caller did not explicitly ask for a human or transfer, calling this tool is strictly prohibited.",
+            "description": "Transfers the call to the front desk coordinator or staff. Use when the caller asks to speak to a human, staff, receptionist, or explicitly asks to speak directly with the doctor. NEVER ask the caller for a phone number to transfer to — the system automatically routes the call. Call this tool immediately upon the request.",
 
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False}
 
@@ -2676,8 +2676,28 @@ class GroqAgent:
 
         return self._readback_rejects[tool]
 
+    @property
+    def is_finedent(self) -> bool:
+        if getattr(self, "_is_finedent", False):
+            return True
+        b_str = (
+            str((getattr(self, "agent_metadata", None) or {}).get("business_name", ""))
+            + " " + str((getattr(self, "config", None) or {}).get("business_name", ""))
+            + " " + str(getattr(self, "system_instruction", ""))
+        ).lower()
+        res = (
+            "finedent" in b_str
+            or (getattr(self, "agent_metadata", None) or {}).get("id") == "3754c7a0-8cb8-40d8-b302-3c22256483ec"
+            or (getattr(self, "config", None) or {}).get("agent_id") == "3754c7a0-8cb8-40d8-b302-3c22256483ec"
+        )
+        if res:
+            self._is_finedent = True
+        return res
+
     def _is_visilon_query(self, text: str = None) -> bool:
         """Returns True if user asks about Visilon / Vizlon / Vislan / Bizlon / Vigilante or similar variants."""
+        if getattr(self, "is_finedent", False):
+            return False
         texts_to_check = []
         if text:
             texts_to_check.append(str(text))
@@ -2693,6 +2713,8 @@ class GroqAgent:
 
     def _get_visilon_relocation_response(self) -> str:
         """Standard explanation when caller asks about Visilon / Freedom Hospitals / DIA Clinic."""
+        if getattr(self, "is_finedent", False):
+            return self._get_basic_hospital_info_response()
         self._visilon_mentioned = True
         lang = getattr(self, "_detected_lang", None) or getattr(self, "language", None) or getattr(self, "lang", "te") or "te"
         if lang == "te":
@@ -2728,18 +2750,36 @@ class GroqAgent:
             r'|\b(స్టాఫ్‌|మనిషి|మాట్లాడాలి|ట్రాన్స్‌ఫర్|ట్రాన్స్ఫర్|రిసెప్షన్|రిసెప్షనిస్ట్)\b'
             r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर)\b'
         )
+        doctor_speak_pattern = (
+            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(doctor|doc|dr\.?|dr|lakshmi|laxmi|lakshi|konduru)\b'
+            r'|\b(talk\s+to\s+(the\s+)?doctor|speak\s+to\s+(the\s+)?doctor|speak\s+with\s+(the\s+)?doctor|talk\s+with\s+(the\s+)?doctor)\b'
+            r'|\b(talk\s+to\s+dr|speak\s+to\s+dr|talk\s+to\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru)|speak\s+to\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru)|speak\s+with\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru))\b'
+            r'|\b(doctor|dr|lakshmi|laxmi|lakshi|konduru)\s*(tho|to|garitho|madamtho)\s*(matladali|matladalani|matladacha|matladuthara)\b'
+            r'|\b(డాక్టర్‌తో|డాక్టరుతో|డాక్టర్\s*గారితో|లక్ష్మి\s*గారితో|డాక్టర్\s*లక్ష్మి|కొండూరు\s*గారితో|మేడంతో|మేడం\s*గారితో)\s*(మాట్లాడాలి|కలపండి|కనెక్ట్\s*చేయండి|మాట్లాడిస్తారా|ఇవ్వండి|మాట్లాడొచ్చా)\b'
+            r'|\b(డాక్టర్‌తో\s*మాట్లాడాలి|డాక్టర్\s*గారితో\s*మాట్లాడాలి|డాక్టర్\s*లక్ష్మి\s*గారితో\s*మాట్లాడాలి|డాక్టర్\s*గారికి\s*ఇవ్వండి|డాక్టర్\s*గారికి\s*కలపండి|లక్ష్మి\s*గారితో\s*మాట్లాడాలి)\b'
+            r'|\b(डॉक्टर\s*से\s*बात|डॉक्टर\s*से\s*कनेक्ट|डॉक्टर\s*लक्ष्मी\s*से\s*बात|डॉक्टर\s*से\s*बात\s*करवा|लक्ष्मी\s*जी\s*से\s*बात)\b'
+            r'|\b(doctor\s*se\s*baat|dr\s*lakshmi\s*se\s*baat|lakshmi\s*se\s*baat|doctor\s*se\s*connect)\b'
+        )
         other_doc_pattern = (
             r'\b(other\s+doctor|other\s+doctors|different\s+doctor|who\s+else|which\s+other\s+doctor|general\s+physician|pediatrician|ortho|cardiologist|neurologist|dermatologist|radiologist)\b'
             r'|\b(వేరే\s*డాక్టర్|ఇతర\s*డాక్టర్లు|మరో\s*డాక్టర్)\b'
             r'|\b(दूसरे\s*डॉक्टर|अन्य\s*डॉक्टर|कोई\s*और\s*डॉक्टर)\b'
         )
-        return bool(re.search(transfer_pattern, l, re.IGNORECASE) or re.search(other_doc_pattern, l, re.IGNORECASE))
+        return bool(
+            re.search(transfer_pattern, l, re.IGNORECASE) or 
+            re.search(doctor_speak_pattern, l, re.IGNORECASE) or 
+            re.search(other_doc_pattern, l, re.IGNORECASE)
+        )
 
 
     def _is_explicit_transfer_requested(self):
         """Returns True if the caller explicitly asked for a human/staff/transfer,
+        or asked to speak with the doctor / Dr. Lakshmi,
         OR if repeated clarification/lookup failures reached their retry limit,
         OR if caller asked about other hospital doctors/departments."""
+        if getattr(self, "_is_doctor_call", False):
+            return True
+
         # Never transfer if caller is inquiring about Visilon / Vizlon
         if self._is_visilon_query():
             return False
@@ -2778,6 +2818,20 @@ class GroqAgent:
             r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर)\b'
         )
         if re.search(transfer_pattern, combined_text, re.IGNORECASE):
+            return True
+
+        doctor_speak_pattern = (
+            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(doctor|doc|dr\.?|dr|lakshmi|laxmi|lakshi|konduru)\b'
+            r'|\b(talk\s+to\s+(the\s+)?doctor|speak\s+to\s+(the\s+)?doctor|speak\s+with\s+(the\s+)?doctor|talk\s+with\s+(the\s+)?doctor)\b'
+            r'|\b(talk\s+to\s+dr|speak\s+to\s+dr|talk\s+to\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru)|speak\s+to\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru)|speak\s+with\s+(?:dr\s+)?(?:lakshmi|laxmi|lakshi|konduru))\b'
+            r'|\b(doctor|dr|lakshmi|laxmi|lakshi|konduru)\s*(tho|to|garitho|madamtho)\s*(matladali|matladalani|matladacha|matladuthara)\b'
+            r'|\b(డాక్టర్‌తో|డాక్టరుతో|డాక్టర్\s*గారితో|లక్ష్మి\s*గారితో|డాక్టర్\s*లక్ష్మి|కొండూరు\s*గారితో|మేడంతో|మేడం\s*గారితో)\s*(మాట్లాడాలి|కలపండి|కనెక్ట్\s*చేయండి|మాట్లాడిస్తారా|ఇవ్వండి|మాట్లాడొచ్చా)\b'
+            r'|\b(డాక్టర్‌తో\s*మాట్లాడాలి|డాక్టర్\s*గారితో\s*మాట్లాడాలి|డాక్టర్\s*లక్ష్మి\s*గారితో\s*మాట్లాడాలి|డాక్టర్\s*గారికి\s*ఇవ్వండి|డాక్టర్\s*గారికి\s*కలపండి|లక్ష్మి\s*గారితో\s*మాట్లాడాలి)\b'
+            r'|\b(डॉक्टर\s*से\s*बात|डॉक्टर\s*से\s*कनेक्ट|डॉक्टर\s*लक्ष्मी\s*से\s*बात|डॉक्टर\s*से\s*बात\s*करवा|लक्ष्मी\s*जी\s*से\s*बात)\b'
+            r'|\b(doctor\s*se\s*baat|dr\s*lakshmi\s*se\s*baat|lakshmi\s*se\s*baat|doctor\s*se\s*connect)\b'
+        )
+        if re.search(doctor_speak_pattern, combined_text, re.IGNORECASE):
+            print("[GUARD] call_transfer ALLOWED — caller asked to speak with doctor")
             return True
 
         # 4. Out-of-scope inquiries: other doctors or departments at hospital
@@ -2867,6 +2921,14 @@ class GroqAgent:
             print(f"[GUARD] Date parse for readback failed: {e}")
 
         lang = getattr(self, "_detected_lang", "te") or "te"
+        if getattr(self, "is_finedent", False):
+            doc_name = (self._collected or {}).get("doctor") or getattr(self, "_matched_doctor", None) or "డాక్టర్"
+            if lang == "te":
+                return f"{rel_date_te} నాడు {time_str} కి {name} గారికి ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్‌లో {doc_name} గారితో అపాయింట్‌మెంట్ ఖరారు చేయమంటారా అండి?"
+            elif lang == "hi":
+                return f"{rel_date_hi} को {time_str} पर {name} जी के लिए फाइनडेंट डेंटल क्लिनिक्स में {doc_name} के साथ अपॉइंटमेंट कन्फर्म कर दें?"
+            else:
+                return f"So that's for {name}, on {rel_date_en} at {time_str} with {doc_name} at Finedent Dental Clinics — should I go ahead and book that?"
         if lang == "te":
             return f"{rel_date_te} నాడు {time_str} కి {name} గారికి విస్లాన్ హాస్పిటల్‌లో డాక్టర్ లక్ష్మి కొండూరు గారితో అపాయింట్‌మెంట్ ఖరారు చేయమంటారా అండి?"
         elif lang == "hi":
@@ -3052,6 +3114,13 @@ class GroqAgent:
 
     def _get_marketing_decline_response(self) -> str:
         lang = getattr(self, "_detected_lang", "te") or "te"
+        if getattr(self, "is_finedent", False):
+            responses = {
+                "en": "No thank you, this is Finedent Dental Clinics for patient appointments only. We do not require any loans or services. Thank you.",
+                "te": "వద్దండి ధన్యవాదాలు, ఇది ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ పేషెంట్ అపాయింట్‌మెంట్స్ లైన్ మాత్రమే. మాకు ఎలాంటి లోన్స్ అవసరం లేదు. ధన్యవాదాలు!",
+                "hi": "जी नहीं धन्यवाद, यह फाइनडेंट डेंटल क्लिनिक्स के मरीज़ों के अपॉइंटमेंट की लाइन है। हमें किसी लोन की आवश्यकता नहीं है। धन्यवाद।"
+            }
+            return responses.get(lang, responses["te"])
         responses = {
             "en": "No thank you, this is Dr. Lakshmi Konduru's office for patient appointments only. We do not require any loans or services. Thank you.",
             "te": "వద్దండి ధన్యవాదాలు, ఇది డాక్టర్ లక్ష్మి కొండూరు గారి పేషెంట్ అపాయింట్‌మెంట్స్ లైన్ మాత్రమే. మాకు ఎలాంటి లోన్స్ అవసరం లేదు. ధన్యవాదాలు!",
@@ -3225,6 +3294,47 @@ class GroqAgent:
         is_asking_now = (bool(re.search(r'\b(now|right\s+now|currently|at\s+present)\b', t_low)) or any(w in t_low for w in ("ఇప్పుడు", "ఈ సమయం", "अभी", "filhaal"))) and not is_asking_calling_from
         is_asking_sunday = (bool(re.search(r'\b(sunday|weekend)\b', t_low)) or ("ఆదివారం" in t_low or "సండే" in t_low or "रविवार" in t_low)) and not is_asking_calling_from
 
+        if getattr(self, "is_finedent", False):
+            if lang == "te":
+                if is_asking_fee:
+                    return "మా డెంటల్ కన్సల్టేషన్ ఫీజు ₹500 అండి. మీరు అపాయింట్‌మెంట్ బుక్ చేయమంటారా?"
+                elif is_asking_calling_from:
+                    return "నేను ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడ నుంచి మాట్లాడుతున్నాను అండి. చెప్పండి, మీకు ఎలా సహాయపడగలను?"
+                elif is_asking_directions or is_asking_location:
+                    return "ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ అడ్రస్: 3వ అంతస్తు, రాజ్‌పురోహిత్ టవర్స్, నానక్‌రామ్‌గూడ సర్కిల్, ప్యూర్ ఓ నేచురల్ పైన, హైదరాబాద్ 500008 అండి."
+                elif is_asking_sunday:
+                    return "అవునండి, మా క్లినిక్ ఆదివారం కూడా ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు తెరిచి ఉంటుంది."
+                elif is_asking_doctor:
+                    return "మా క్లినిక్‌లో డాక్టర్ అశ్విన్ దేశ్‌పాండే (ఆర్థోడాంటిస్ట్), డాక్టర్ వేణుగోపాల్ రావు నదెళ్ల (ఇంప్లాంటాలజిస్ట్), మరియు డాక్టర్ వంశీ దీపక్ (జనరల్ డెంటిస్ట్) అందుబాటులో ఉన్నారు అండి."
+                else:
+                    return "ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడ సమయాలు సోమవారం నుండి శనివారం వరకు ఉదయం 10:00 నుండి రాత్రి 9:00 వరకు, మరియు ఆదివారం ఉదయం 10:00 నుండి సాయంత్రం 6:00 వరకు ఉంటాయి అండి."
+            elif lang == "hi":
+                if is_asking_fee:
+                    return "डॉक्टर का कंसल्टेशन फीस ₹500 है। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?"
+                elif is_asking_calling_from:
+                    return "यह फाइनडेंट डेंटल क्लिनिक नानकरामगुडा है। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+                elif is_asking_directions or is_asking_location:
+                    return "फाइनडेंट डेंटल क्लिनिक का पता: तीसरी मंजिल, राजपुरोहित टावर्स, नानकरामगुडा सर्कल, प्योर ओ नेचुरल के ऊपर, हैदराबाद 500008 है।"
+                elif is_asking_sunday:
+                    return "जी हाँ, हमारा क्लिनिक रविवार को भी सुबह 10:00 से शाम 6:00 बजे तक खुला रहता है।"
+                elif is_asking_doctor:
+                    return "यहाँ डॉ. अश्विन देशपांडे, डॉ. वेणुगोपाल राव नाडेल्ला और डॉ. वामसी दीपक उपलब्ध हैं।"
+                else:
+                    return "फाइनडेंट डेंटल क्लिनिक का समय सोमवार से शनिवार सुबह 10:00 से रात 9:00 बजे तक और रविवार सुबह 10:00 से शाम 6:00 बजे तक है।"
+            else:
+                if is_asking_fee:
+                    return "The consultation fee is ₹500. Would you like to book an appointment?"
+                elif is_asking_calling_from:
+                    return "This is Finedent Dental Clinics Nanakramguda. How can I help you today?"
+                elif is_asking_directions or is_asking_location:
+                    return "Finedent Dental Clinics is located at: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, above Pure O Natural, Hyderabad 500008."
+                elif is_asking_sunday:
+                    return "Yes, our clinic is open on Sundays from 10:00 AM to 6:00 PM."
+                elif is_asking_doctor:
+                    return "We have Dr. Ashwin Deshpande (Orthodontist), Dr. Venugopal Rao Nadella (Prosthodontist & Implantologist), and Dr. Vamsi Deepak B (General Dentist) available."
+                else:
+                    return "Finedent Dental Clinics Nanakramguda is open Monday to Saturday from 10:00 AM to 9:00 PM, and Sunday from 10:00 AM to 6:00 PM."
+
         if lang == "te":
             if is_asking_vislon:
                 return "విస్లాన్ హాస్పిటల్ ఇప్పుడు తెరిచి ఉంది అండి. డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లోనే పేషెంట్లను చూస్తున్నారు. మీకు అపాయింట్‌మెంట్ బుక్ చేయమంటారా అండి?"
@@ -3369,6 +3479,13 @@ class GroqAgent:
 
     def _get_general_booking_capability_response(self) -> str:
         lang = getattr(self, "_detected_lang", None) or getattr(self, "language", None) or getattr(self, "lang", "te") or "te"
+        if getattr(self, "is_finedent", False):
+            if lang == "te":
+                return "అవునండి, నేను ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్‌లో అపాయింట్‌మెంట్ బుక్ చేయగలను. మీకు ఏ రోజు లేదా ఏ తేదీన వీలవుతుంది?"
+            elif lang == "hi":
+                return "जी हाँ, मैं फाइनडेंट डेंटल क्लिनिक्स में अपॉइंटमेंट बुक कर सकती हूँ। आप किस दिन या तारीख को आना चाहेंगे?"
+            else:
+                return "Yes, absolutely! I can help you schedule an appointment at Finedent Dental Clinics. What date or day works best for you?"
         if lang == "te":
             return "అవునండి, నేను డాక్టర్ లక్ష్మి కొండూరు గారికి అపాయింట్‌మెంట్ బుక్ చేయగలను. మీకు ఏ రోజు లేదా ఏ తేదీన వీలవుతుంది?"
         elif lang == "hi":
@@ -6538,6 +6655,23 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         # TERMINATION POLICY
         self.system_instruction += "\n\n[CRITICAL]: When the user explicitly says goodbye or indicates they are done, call the 'end_call' tool. Do NOT end the call just because a task was completed — the user may have follow-up questions."
+        # CALL TRANSFER POLICY
+        tx_dest = (
+            self.config.get("transfer_number")
+            or ((self.agent_metadata or {}).get("transfer_number"))
+            or "+919849298992"
+        )
+        is_finedent = bool(
+            "finedent" in (str(self.config.get("business_name", "")) + str((self.agent_metadata or {}).get("business_name", "")) + str(self.system_instruction)).lower()
+            or (self.agent_metadata or {}).get("id") == "3754c7a0-8cb8-40d8-b302-3c22256483ec"
+            or (self.config or {}).get("agent_id") == "3754c7a0-8cb8-40d8-b302-3c22256483ec"
+        )
+        self._is_finedent = is_finedent
+        if is_finedent:
+            self.system_instruction += f"\n\n[CALL TRANSFER POLICY]: When the caller asks to transfer the call (e.g. 'transfer the call', 'call transfer please', 'కాల్ ట్రాన్స్‌ఫర్ చేయండి', 'transfer me', 'talk to human/staff/coordinator/doctor'), OR asks to speak with the clinic staff, front desk, or a doctor, acknowledge briefly (e.g. 'Sure, let me connect you with our front desk team.') and IMMEDIATELY call the 'call_transfer' tool in the exact same turn. NEVER ask the caller for a phone number or department. The transfer destination ({tx_dest}) is already preset in the system."
+        else:
+            self.system_instruction += f"\n\n[CALL TRANSFER POLICY]: When the caller asks to transfer the call (e.g. 'transfer the call', 'call transfer please', 'కాల్ ట్రాన్స్‌ఫర్ చేయండి', 'transfer me', 'talk to human/staff/coordinator'), OR explicitly asks to speak with the doctor, Dr. Lakshmi, or Dr. Lakshmi Konduru (e.g. 'డాక్టర్‌తో మాట్లాడాలి', 'లక్ష్మి గారితో మాట్లాడాలి', 'I want to speak with doctor / Dr. Lakshmi Konduru', 'doctor se baat karni hai'), acknowledge briefly (e.g. 'ఖచ్చితంగా అండి, నేను మిమ్మల్ని కనెక్ట్ చేస్తున్నాను, దయచేసి లైన్లో ఉండండి.') and IMMEDIATELY call the 'call_transfer' tool in the exact same turn. NEVER ask the caller for a phone number or department. The transfer destination ({tx_dest}) is already preset in the system."
+        self.system_instruction += "\n\n[PAYMENT & BILLING POLICY]: If the caller asks about payments, hospital bills, paying consultation fees, payment modes (UPI, card, cash), or billing inquiries, tell them politely that all payment and billing matters must be inquired and settled IN PERSON at the hospital / front desk ('పేమెంట్ లేదా బిల్లింగ్ వివరాల కోసం దయచేసి హాస్పిటల్‌కు వచ్చినప్పుడు నేరుగా అడగండి అండి' / 'For payment and billing details, please ask in person at the hospital'). NEVER attempt to take, process, or negotiate payments over the phone."
 
         # Custom dynamic API tools guide
 
@@ -6761,10 +6895,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         print(f"[INIT] Agent ready | STT: Sarvam {self.model_stt} | LLM: {_llm_provider} {_llm_model} | Calendar: {enable_calendar}")
 
-        # Pre-warm SarvamTTS persistent WebSocket connection immediately
         if sarvam_tts_enabled():
             try:
-                _s_spk = sarvam_speaker(getattr(self, "voice_id", None))
+                _def_l = self.config.get("default_language", "te") if hasattr(self, "config") and isinstance(self.config, dict) else "te"
+                _s_spk = sarvam_speaker(getattr(self, "voice_id", None), lang_code=_def_l)
                 self._sarvam_tts_instance = SarvamTTS(speaker=_s_spk)
                 try:
                     _loop = asyncio.get_running_loop()
@@ -8830,24 +8964,40 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         _tomorrow_str = (now_ist + datetime.timedelta(days=1)).strftime('%A, %Y-%m-%d')
         _day_after_str = (now_ist + datetime.timedelta(days=2)).strftime('%A, %Y-%m-%d')
         _three_days_str = (now_ist + datetime.timedelta(days=3)).strftime('%A, %Y-%m-%d')
-        live_date_header = (
-            f"CURRENT REAL-WORLD DATE & TIME (IST): {now_ist.strftime('%A, %Y-%m-%d %I:%M %p')}\n"
-            f"- Today (ఈ రోజు / ఈరోజు / ఇవాళ / आज / today): {_today_str}\n"
-            f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
-            f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
-            f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
-            f"- Doctor Consulting / OPD Hours: {opd_label} (Monday to Saturday, closed Sundays)\n"
-            f"CRITICAL RULES:\n"
-            f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'elundu' or 'ellundi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
-            f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
-            f"2. Hospital Address & Location: Dr. Lakshmi Konduru consults at Vislon Hospital, located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
-            f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
-            f"CRITICAL: If asked for location, address, route, or landmarks, ALWAYS state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
-            f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances!\n"
-            f"3. CRITICAL TIMING VS FEE DISTINCTION IN TELUGU:\n"
-            f"   - When caller asks 'ఎన్నింటికి వస్తుంది మేడం?' or 'ఎన్ని గంటలకు వస్తారు?' or 'ఎప్పుడు వస్తారు?' ('At what time does the doctor come / arrive?'), this is a TIMING question! You MUST answer with doctor consulting hours ({opd_label}), e.g.: 'డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు అందుబాటులో ఉంటారు.' NEVER quote the fee (650 rupees) when asked 'ఎన్నింటికి' or 'ఎన్ని గంటలకు'!\n"
-            f"   - Consultation fee (650 rupees) is ONLY quoted when caller explicitly asks about fee/money ('ఫీజు ఎంత', 'డబ్బులు ఎంత').\n\n"
-        )
+        if getattr(self, "is_finedent", False):
+            live_date_header = (
+                f"CURRENT REAL-WORLD DATE & TIME (IST): {now_ist.strftime('%A, %Y-%m-%d %I:%M %p')}\n"
+                f"- Today (ఈ రోజు / ఈరోజు / ఇవాళ / आज / today): {_today_str}\n"
+                f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
+                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
+                f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
+                f"- Clinic Hours: Mon-Sat 10:00 AM - 9:00 PM, Sun 10:00 AM - 6:00 PM (OPEN on Sundays!)\n"
+                f"CRITICAL RULES:\n"
+                f"1. When caller says 'ఎల్లుండి' or 'day after tomorrow', it ALWAYS means {_day_after_str}. Immediately check availability or propose slots for {_day_after_str}.\n"
+                f"2. Clinic Address & Location: Finedent Dental Clinics Nanakramguda is located at: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, above Pure O Natural, Hyderabad 500008.\n"
+                f"Address in Telugu: 3వ అంతస్తు, రాజ్‌పురోహిత్ టవర్స్, నానక్‌రామ్‌గూడ సర్కిల్, ప్యూర్ ఓ నేచురల్ పైన, హైదరాబాద్ 500008.\n"
+                f"3. Consultation fee is ₹500. Only quote when explicitly asked about fees.\n"
+                f"4. Doctors: Dr. Ashwin Deshpande (Orthodontist), Dr. Venugopal Rao Nadella (Prosthodontist & Implantologist), Dr. Vamsi Deepak B (General Dentist). NEVER mention Dr. Lakshmi or Vislon Hospital under any circumstances!\n\n"
+            )
+        else:
+            live_date_header = (
+                f"CURRENT REAL-WORLD DATE & TIME (IST): {now_ist.strftime('%A, %Y-%m-%d %I:%M %p')}\n"
+                f"- Today (ఈ రోజు / ఈరోజు / ఇవాళ / आज / today): {_today_str}\n"
+                f"- Tomorrow (రేపు / రాపు / repu / कल / tomorrow): {_tomorrow_str}\n"
+                f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ellundi / elundi / elundu / ellundu / परसों / parso / day after tomorrow): {_day_after_str}\n"
+                f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
+                f"- Doctor Consulting / OPD Hours: {opd_label} (Monday to Saturday, closed Sundays)\n"
+                f"CRITICAL RULES:\n"
+                f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'elundu' or 'ellundi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
+                f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
+                f"2. Hospital Address & Location: Dr. Lakshmi Konduru consults at Vislon Hospital, located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
+                f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
+                f"CRITICAL: If asked for location, address, route, or landmarks, ALWAYS state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
+                f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances!\n"
+                f"3. CRITICAL TIMING VS FEE DISTINCTION IN TELUGU:\n"
+                f"   - When caller asks 'ఎన్నింటికి వస్తుంది మేడం?' or 'ఎన్ని గంటలకు వస్తారు?' or 'ఎప్పుడు వస్తారు?' ('At what time does the doctor come / arrive?'), this is a TIMING question! You MUST answer with doctor consulting hours ({opd_label}), e.g.: 'డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు అందుబాటులో ఉంటారు.' NEVER quote the fee (650 rupees) when asked 'ఎన్నింటికి' or 'ఎన్ని గంటలకు'!\n"
+                f"   - Consultation fee (650 rupees) is ONLY quoted when caller explicitly asks about fee/money ('ఫీజు ఎంత', 'డబ్బులు ఎంత').\n\n"
+            )
         full_prompt = live_date_header + BASE_SYSTEM_PROMPT + prompt
 
         # Inject dynamic database-configured doctors if present
@@ -9644,7 +9794,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                             start_time=f"{dt}T{tm}:00" if dt and tm else "",
                             uhid=self._collected.get("uhid") or res.get("uhid") or "",
                             booking_id=res.get("booking_id") or "",
-                            clinic_name=getattr(self, "config", {}).get("business_name") or "Vislon Hospital"
+                            clinic_name="Finedent Dental Clinics" if getattr(self, "is_finedent", False) else (getattr(self, "config", {}).get("business_name") or "Vislon Hospital")
                         ))
                 except Exception as _wa_err:
                     print(f"[WA-SYNC] WhatsApp Bahmni booking error: {_wa_err}")
@@ -9715,7 +9865,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 st = self._last_checked_time
 
             c_name = fn_args.get("customer_name") or fn_args.get("patient_name") or (self._collected or {}).get("name") or "Patient"
-            d_name = fn_args.get("doctor_name") or getattr(self, "_matched_doctor", None) or "Dr. Lakshmi Konduru"
+            d_name = fn_args.get("doctor_name") or getattr(self, "_matched_doctor", None) or ("Dr. Ashwin Deshpande" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru")
             reason = fn_args.get("reason", "Consultation")
             c_phone = fn_args.get("customer_phone") or self.phone or ""
             uhid = fn_args.get("uhid") or (self._collected or {}).get("uhid") or ""
@@ -9818,7 +9968,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                             start_time=getattr(self, "_found_event", {}).get("start_time", ""),
                             uhid=getattr(self, "_collected", {}).get("uhid") or "",
                             reason=fn_args.get("reason", "Patient requested cancellation"),
-                            clinic_name=getattr(self, "clinic_name", None) or self.agent_metadata.get("clinic_name") or "Vislon Hospital"
+                            clinic_name="Finedent Dental Clinics" if getattr(self, "is_finedent", False) else (getattr(self, "clinic_name", None) or self.agent_metadata.get("clinic_name") or "Vislon Hospital")
                         ))
                 except Exception as _wa_err:
                     print(f"[WA-SYNC] WhatsApp cancel notification error: {_wa_err}")
@@ -9828,7 +9978,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             new_start_raw = fn_args.get("new_start_time") or fn_args.get("start_time") or ""
             new_start = self._coerce_iso_start_time(new_start_raw) or new_start_raw
             q = fn_args.get("booking_id") or fn_args.get("uhid") or fn_args.get("patient_name") or getattr(self, "_found_event", {}).get("booking_id") or getattr(self, "_found_event", {}).get("uhid") or self.phone or ""
-            doc = fn_args.get("doctor_name", "") or getattr(self, "_matched_doctor", None) or "Dr. Lakshmi Konduru"
+            doc = fn_args.get("doctor_name", "") or getattr(self, "_matched_doctor", None) or ("Dr. Ashwin Deshpande" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru")
             target_ev_id = (
                 fn_args.get("calendar_event_id")
                 or fn_args.get("event_id")
@@ -9887,7 +10037,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                             doctor_name=doc,
                             new_start_time=new_start,
                             uhid=getattr(self, "_collected", {}).get("uhid") or "",
-                            clinic_name=getattr(self, "clinic_name", None) or self.agent_metadata.get("clinic_name") or "Vislon Hospital"
+                            clinic_name="Finedent Dental Clinics" if getattr(self, "is_finedent", False) else (getattr(self, "clinic_name", None) or self.agent_metadata.get("clinic_name") or "Vislon Hospital")
                         ))
                 except Exception as _wa_err:
                     print(f"[WA-SYNC] WhatsApp reschedule notification error: {_wa_err}")
@@ -9995,9 +10145,9 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                     from backend.supabase_client import supabase_adapter
 
-                    user_id = getattr(self, "user_id", None) or "cce22694-72fc-46fe-8426-0441697cdb99"
-
-                    gtokens = supabase_adapter.get_google_tokens(user_id) or supabase_adapter.get_google_tokens("cce22694-72fc-46fe-8426-0441697cdb99")
+                    _fallback_uid = "d2c59666-24b4-400a-9e6e-c01880695e75" if getattr(self, "is_finedent", False) else "cce22694-72fc-46fe-8426-0441697cdb99"
+                    user_id = getattr(self, "user_id", None) or _fallback_uid
+                    gtokens = supabase_adapter.get_google_tokens(user_id) or supabase_adapter.get_google_tokens(_fallback_uid)
 
                     if gtokens:
 
@@ -10610,6 +10760,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             custom_gt = (self.agent_metadata.get("greeting_text") or "").strip()
             if custom_gt:
                 text = custom_gt
+            elif getattr(self, "is_finedent", False):
+                lang = getattr(self, "_detected_lang", "te") or "te"
+                if lang == "en":
+                    text = "Hello! Welcome to Finedent Dental Clinics Nanakramguda. How can I help you today?"
+                elif lang == "hi":
+                    text = "नमस्ते! फाइनडेंट डेंटल क्लिनिक नानकरामगुडा में आपका स्वागत है। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+                else:
+                    text = "నమస్కారం! ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడకు స్వాగతం. చెప్పండి అండి, మీకు ఎలా సహాయపడగలను?"
             else:
                 lang = getattr(self, "_detected_lang", "te") or "te"
                 if lang == "en":
@@ -10624,6 +10782,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             return text
         except Exception as e:
             print(f"[ERROR] Greeting failed: {e}")
+            if getattr(self, "is_finedent", False):
+                return "నమస్కారం! ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడకు స్వాగతం. చెప్పండి అండి, మీకు ఎలా సహాయపడగలను?"
             return "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
 
         
@@ -12421,11 +12581,18 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             detected_langs = ["telugu", "hindi"]
 
-        vocab_words = [
-            "Dr. Lakshmi Konduru", "Doctor", "appointment", "booking", "slot",
-            "reschedule", "cancel", "available", "hospital", "clinic",
-            "Telugu", "Hindi", "English"
-        ]
+        if getattr(self, "is_finedent", False):
+            vocab_words = [
+                "Finedent Dental Clinics", "Dr. Ashwin Deshpande", "Dr. Venugopal", "Dr. Vamsi", "Dentist", "appointment", "booking", "slot",
+                "reschedule", "cancel", "available", "clinic", "Nanakramguda", "teeth", "dental",
+                "Telugu", "Hindi", "English"
+            ]
+        else:
+            vocab_words = [
+                "Dr. Lakshmi Konduru", "Doctor", "appointment", "booking", "slot",
+                "reschedule", "cancel", "available", "hospital", "clinic",
+                "Telugu", "Hindi", "English"
+            ]
         for lang in detected_langs:
             info = self._STT_LANG_BIAS.get(lang)
             if info and "examples" in info:
@@ -12449,18 +12616,32 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 "response_format": "verbose_json",
                 "temperature": 0.0,
             }
-            if getattr(self, "_detected_lang", None) == "hi":
-                _kwargs["language"] = "hi"
-                _kwargs["prompt"] = "हिंदी में बातचीत, डॉक्टर लक्ष्मी कोंडुरु, अपॉइंटमेंट, समय, क्लिनिक"
-            elif getattr(self, "_detected_lang", None) == "en":
-                _kwargs["language"] = "en"
-                _kwargs["prompt"] = "Doctor Lakshmi Konduru clinic appointment booking schedule time"
-            elif getattr(self, "_detected_lang", None) == "te":
-                _kwargs["language"] = "te"
-                _kwargs["prompt"] = "డాక్టర్ లక్ష్మి కొండూరు, అపాయింట్‌మెంట్, క్లినిక్, సమయం, కోకాపేట, అవును, లేదు"
+            if getattr(self, "is_finedent", False):
+                if getattr(self, "_detected_lang", None) == "hi":
+                    _kwargs["language"] = "hi"
+                    _kwargs["prompt"] = "हिंदी में बातचीत, फाइनडेंट डेंटल क्लिनिक, नानकरामगुडा, डॉक्टर अश्विन, अपॉइंटमेंट, समय"
+                elif getattr(self, "_detected_lang", None) == "en":
+                    _kwargs["language"] = "en"
+                    _kwargs["prompt"] = "Finedent Dental Clinics Nanakramguda Dr Ashwin Deshpande dentist appointment booking schedule time"
+                elif getattr(self, "_detected_lang", None) == "te":
+                    _kwargs["language"] = "te"
+                    _kwargs["prompt"] = "ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్, నానక్‌రామ్‌గూడ, డాక్టర్ అశ్విన్, అపాయింట్‌మెంట్, సమయం, అవును, లేదు"
+                else:
+                    _kwargs["language"] = "te"
+                    _kwargs["prompt"] = self._build_stt_prompt()
             else:
-                _kwargs["language"] = "te"
-                _kwargs["prompt"] = self._build_stt_prompt()
+                if getattr(self, "_detected_lang", None) == "hi":
+                    _kwargs["language"] = "hi"
+                    _kwargs["prompt"] = "हिंदी में बातचीत, डॉक्टर लक्ष्मी कोंडुरु, अपॉइंटमेंट, समय, क्लिनिक"
+                elif getattr(self, "_detected_lang", None) == "en":
+                    _kwargs["language"] = "en"
+                    _kwargs["prompt"] = "Doctor Lakshmi Konduru clinic appointment booking schedule time"
+                elif getattr(self, "_detected_lang", None) == "te":
+                    _kwargs["language"] = "te"
+                    _kwargs["prompt"] = "డాక్టర్ లక్ష్మి కొండూరు, అపాయింట్‌మెంట్, క్లినిక్, సమయం, కోకాపేట, అవును, లేదు"
+                else:
+                    _kwargs["language"] = "te"
+                    _kwargs["prompt"] = self._build_stt_prompt()
 
             transcription = await _stt_client.audio.transcriptions.create(**_kwargs)
         except Exception as e:
@@ -12888,7 +13069,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     day_names_te = ["సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం", "ఆదివారం"]
                     w_en = day_names_en[dt_obj.weekday()]
                     w_te = day_names_te[dt_obj.weekday()]
-                    if dt_obj.weekday() == 6:
+                    if dt_obj.weekday() == 6 and not getattr(self, "is_finedent", False):
                         _opd_sh, _opd_sm, _opd_eh, _opd_em, _opd_lbl = self._get_opd_schedule()
                         _resolved_date_line = (
                             f"\n[SUNDAY CLOSED]: The caller requested Sunday ({user_date}). "
@@ -13262,18 +13443,26 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             f"If caller mentions 'ఎల్లుండి' or 'elundu' or 'ellundi' or 'day after tomorrow', it ALWAYS means {_day_after_str}. "
             f"NEVER ask which date again, and NEVER confuse it with tomorrow!"
         )
-        _location_rule = (
-            f"\n[CLINIC LOCATION & ADDRESS]: Vislon Hospital is located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
-            f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
-            f"If asked where it is located or for address/directions/landmarks, state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
-            f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances."
-        )
+        if getattr(self, "is_finedent", False):
+            _location_rule = (
+                f"\n[CLINIC LOCATION & ADDRESS]: Finedent Dental Clinics is located at: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, above Pure O Natural, Nanakramguda, Hyderabad 500008. "
+                f"Address in Telugu: 3వ అంతస్తు, రాజ్‌పురోహిత్ టవర్స్, నానక్‌రామ్‌గూడ సర్కిల్, ప్యూర్ ఓ నేచురల్ పైన, నానక్‌రామ్‌గూడ, హైదరాబాద్ 500008. "
+                f"If asked where it is located or for address/directions/landmarks, state: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, above Pure O Natural, Nanakramguda. "
+                f"NEVER mention Vislon Hospital, Kokapet, Dr. Lakshmi Konduru, Banjara Hills, Jubilee Hills, or any other unrelated landmark/area under any circumstances."
+            )
+        else:
+            _location_rule = (
+                f"\n[CLINIC LOCATION & ADDRESS]: Vislon Hospital is located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
+                f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
+                f"If asked where it is located or for address/directions/landmarks, state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
+                f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances."
+            )
         _spoken_time_rule = _SPOKEN_TIME_RULE
 
         if getattr(self, "_is_doctor_call", False):
             dynamic_ctx = (
                 f"[SYSTEM CONTEXT — DOCTOR ASSISTANT MODE]\n"
-                f"You are the Doctor's Personal Assistant speaking directly to Dr. Lakshmi Konduru herself.\n"
+                f"You are the Doctor's Personal Assistant speaking directly to the Doctor.\n"
                 + _connectivity_rule
                 + _lang_line
             ).strip()
@@ -15045,8 +15234,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         if any(phrase in _lower_clean for phrase in (
                             "నమస్కారం! నేను డాక్టర్", "నమస్కారం, నేను డాక్టర్"
                         )):
-                            print(f"[GUARD] Intercepted mid-call greeting reset: {clean!r}")
-                            clean = "డాక్టర్ లక్ష్మి కొండూరు గారి అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా తేదీ చూద్దామంటారు?" if lang_code == "te" else "Which date or day would you like to check for Dr. Lakshmi Konduru's appointment?"
+                            if getattr(self, "is_finedent", False):
+                                clean = "ఫైన్‌డెంట్ డెంటల్ క్లినిక్ అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా సమయం చూద్దామంటారు?" if lang_code == "te" else "Which date or time would you like to check for your dental appointment?"
+                            else:
+                                clean = "డాక్టర్ లక్ష్మి కొండూరు గారి అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా తేదీ చూద్దామంటారు?" if lang_code == "te" else "Which date or day would you like to check for Dr. Lakshmi Konduru's appointment?"
 
                     if len(clean) < 3:
 
@@ -15199,8 +15390,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     if any(phrase in _lower_clean for phrase in (
                         "నమస్కారం! నేను డాక్టర్", "నమస్కారం, నేను డాక్టర్"
                     )):
-                        print(f"[GUARD] Intercepted tail mid-call greeting reset: {clean!r}")
-                        clean = "డాక్టర్ లక్ష్మి కొండూరు గారి అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా తేదీ చూద్దామంటారు?" if lang_code == "te" else "Which date or day would you like to check for Dr. Lakshmi Konduru's appointment?"
+                            if getattr(self, "is_finedent", False):
+                                clean = "ఫైన్‌డెంట్ డెంటల్ క్లినిక్ అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా సమయం చూద్దామంటారు?" if lang_code == "te" else "Which date or time would you like to check for your dental appointment?"
+                            else:
+                                clean = "డాక్టర్ లక్ష్మి కొండూరు గారి అపాయింట్‌మెంట్ కోసం ఏ రోజు లేదా తేదీ చూద్దామంటారు?" if lang_code == "te" else "Which date or day would you like to check for Dr. Lakshmi Konduru's appointment?"
 
                 if len(clean) >= 3:
 
@@ -15335,7 +15528,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         b_args = await self._extract_booking_info()
                     if b_args:
                         if not b_args.get("doctor_name"):
-                            b_args["doctor_name"] = "Dr. Lakshmi Konduru"
+                            b_args["doctor_name"] = "Dr. Ashwin Deshpande" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru"
                         if not b_args.get("customer_phone") and self.phone:
                             b_args["customer_phone"] = self.phone
                         b_res = await self._execute_tool("book_appointment", b_args)
@@ -15672,9 +15865,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         f"Reply ONLY in {_lang_name}.")
 
                 elif "doctor_name" in _missing_required or "date" in _missing_required:
-                    _err_content = f"You do not have enough details to check availability or book yet. You are strictly PROHIBITED from calling tools on this turn. You MUST politely ask the caller which date or day they would like to check for an appointment with Dr. Lakshmi Konduru. Reply ONLY in {_lang_name}."
+                    _doc_ref = "the clinic" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru"
+                    _err_content = f"You do not have enough details to check availability or book yet. You are strictly PROHIBITED from calling tools on this turn. You MUST politely ask the caller which date or day they would like to check for an appointment with {_doc_ref}. Reply ONLY in {_lang_name}."
                 else:
-                    _err_content = f"Missing required information: {', '.join(_missing_required)}. You are strictly PROHIBITED from calling tools on this turn. You MUST politely ask the caller how you can help them with Dr. Lakshmi Konduru's appointments today. Reply ONLY in {_lang_name}."
+                    _doc_ref = "Finedent Dental Clinics" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru's appointments"
+                    _err_content = f"Missing required information: {', '.join(_missing_required)}. You are strictly PROHIBITED from calling tools on this turn. You MUST politely ask the caller how you can help them with {_doc_ref} today. Reply ONLY in {_lang_name}."
 
                     
 
@@ -15972,7 +16167,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             if not tok:
                 return
             now_ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
-            cal_id = getattr(self, "calendar_id", None) or (self.agent_metadata or {}).get("calendar_id") or "dr.laxmi.zyphra@gmail.com"
+            _default_cal = "vineelrenigunta8143@gmail.com" if getattr(self, "is_finedent", False) else "dr.laxmi.zyphra@gmail.com"
+            cal_id = getattr(self, "calendar_id", None) or (self.agent_metadata or {}).get("calendar_id") or _default_cal
             from google_calendar_integration import gcal_client
             
             if not hasattr(self, "_day_events_cache"):
@@ -16012,10 +16208,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         if not self.user_token or not self.user_token.get("refresh_token"):
             try:
                 from backend.supabase_client import supabase_adapter
-                uid = getattr(self, "user_id", None) or "cce22694-72fc-46fe-8426-0441697cdb99"
+                _fallback_uid = "d2c59666-24b4-400a-9e6e-c01880695e75" if getattr(self, "is_finedent", False) else "cce22694-72fc-46fe-8426-0441697cdb99"
+                uid = getattr(self, "user_id", None) or _fallback_uid
                 db_t = supabase_adapter.get_google_tokens(uid)
                 if not db_t:
-                    db_t = supabase_adapter.get_google_tokens("cce22694-72fc-46fe-8426-0441697cdb99")
+                    db_t = supabase_adapter.get_google_tokens(_fallback_uid)
                 if db_t and db_t.get("refresh_token"):
                     self.user_token = db_t
                     print(f"[TOKEN] Loaded Google refresh_token from Supabase for {uid}")
@@ -16064,15 +16261,20 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         meta = getattr(self, "agent_metadata", {}) or {}
 
         # Check config and metadata first
-        _u_doc = cfg.get("doctor_name") or meta.get("doctor_name") or "Dr. Lakshmi Konduru"
-        _u_cal = cfg.get("calendar_id") or meta.get("calendar_id") or getattr(self, "calendar_id", None) or "dr.laxmi.zyphra@gmail.com"
-        candidates.append((_u_doc, _u_cal, ["lakshmi", "dr lakshmi", "dr konduru", "konduru", "dr lakshmi konduru"]))
+        if getattr(self, "is_finedent", False):
+            _u_doc = cfg.get("doctor_name") or meta.get("doctor_name") or "Dr. Ashwin Deshpande"
+            _u_cal = cfg.get("calendar_id") or meta.get("calendar_id") or getattr(self, "calendar_id", None) or "vineelrenigunta8143@gmail.com"
+            candidates.append((_u_doc, _u_cal, ["ashwin", "dr ashwin", "ashwin deshpande", "deshpande", "orthodontist"]))
+        else:
+            _u_doc = cfg.get("doctor_name") or meta.get("doctor_name") or "Dr. Lakshmi Konduru"
+            _u_cal = cfg.get("calendar_id") or meta.get("calendar_id") or getattr(self, "calendar_id", None) or "dr.laxmi.zyphra@gmail.com"
+            candidates.append((_u_doc, _u_cal, ["lakshmi", "dr lakshmi", "dr konduru", "konduru", "dr lakshmi konduru"]))
 
         if hasattr(self, "db_doctors") and self.db_doctors:
             for doc in self.db_doctors:
                 candidates.append((doc.get("name", ""), doc.get("calendar_id", _u_cal), [a.lower() for a in doc.get("aliases", [])]))
 
-        docs = meta.get("google_sheets_config", {}).get("doctors", [])
+        docs = meta.get("doctors") or meta.get("google_sheets_config", {}).get("doctors", [])
         if not docs:
             docs = cfg.get("doctors", [])
         for doc in docs:
@@ -16082,7 +16284,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 candidates.append((name, cal_id, [a.lower() for a in doc.get("aliases", [])]))
 
         if not candidates:
-            return doctor_name or "Dr. Lakshmi Konduru", _u_cal
+            _def_doc = "Dr. Ashwin Deshpande" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru"
+            return doctor_name or _def_doc, _u_cal
 
             
 
@@ -16208,10 +16411,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             all_docs.extend([d.get("name") for d in self.db_doctors if d.get("name")])
 
-        docs = self.agent_metadata.get("google_sheets_config", {}).get("doctors", [])
-
+        docs = self.agent_metadata.get("doctors") or self.agent_metadata.get("google_sheets_config", {}).get("doctors", [])
         if not docs:
-
             docs = self.config.get("doctors", [])
 
         all_docs.extend([d.get("name") or d.get("doctor_name") for d in docs if d.get("name") or d.get("doctor_name")])
@@ -16915,8 +17116,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 priv = matched_event.get("extendedProperties", {}).get("private", {})
                 doc = priv.get("doctor_name") or ""
                 if not doc:
-                    m = re.search(r'\(([^)]+)\)', matched_event.get("summary", ""))
-                    doc = m.group(1) if m else (self.agent_metadata.get("doctor_name") or self.config.get("doctor_name") or "Dr. Lakshmi Konduru")
+                    _doc_fallback = "Dr. Ashwin Deshpande" if getattr(self, "is_finedent", False) else "Dr. Lakshmi Konduru"
+                    doc = m.group(1) if m else (self.agent_metadata.get("doctor_name") or self.config.get("doctor_name") or _doc_fallback)
                 pat = priv.get("customer_name") or ""
                 event_id = matched_event.get("id", "")
 
@@ -17053,14 +17254,18 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                     return f"RESULT: DOCTOR_NOT_FOUND. The requested doctor '{fn_args.get('doctor_name')}' is not in the system. Available doctors are: {docs_list}. Ask the caller which doctor they want."
 
-                # 1. Check OPD operating hours (Mon-Sat 11:00 AM - 5:00 PM; Sunday closed)
+                # 1. Check OPD operating hours
                 weekday = start_dt.date().weekday()
                 if weekday == 6:
-                    return f"NOT AVAILABLE: The clinic is closed on Sunday ({start_dt.strftime('%Y-%m-%d')}). Doctor Lakshmi Konduru consults Monday to Saturday. Please suggest a different day."
-
-                opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
-                opd_start = datetime.time(opd_start_hour, opd_start_min)
-                opd_end = datetime.time(opd_end_hour, opd_end_min)
+                    if not getattr(self, "is_finedent", False):
+                        return f"NOT AVAILABLE: The clinic is closed on Sunday ({start_dt.strftime('%Y-%m-%d')}). Doctor Lakshmi Konduru consults Monday to Saturday. Please suggest a different day."
+                    opd_start = datetime.time(10, 0)
+                    opd_end = datetime.time(18, 0)
+                    opd_hours_label = "10:00 AM - 6:00 PM"
+                else:
+                    opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
+                    opd_start = datetime.time(opd_start_hour, opd_start_min)
+                    opd_end = datetime.time(opd_end_hour, opd_end_min)
 
                 if not (opd_start <= start_dt.time() <= opd_end):
                     return f"NOT AVAILABLE: {start_time} is outside OPD operating hours ({opd_hours_label}). Please suggest a time between {opd_hours_label}."
@@ -17281,8 +17486,12 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                 summary = f"Appointment - {cust_name}"
                 other_notes = fn_args.get("notes") or fn_args.get("other_notes") or fn_args.get("other_info") or ""
+                if getattr(self, "is_finedent", False):
+                    desc_header = f"Finedent Dental Clinics - {doctor_name}\nAddress: 3rd Floor, Rajpurohit Towers, Nanakramguda Circle, Hyderabad"
+                else:
+                    desc_header = "Dr. Laxmi Konduru - Gynaecologist"
                 description = (
-                    f"Dr. Laxmi Konduru - Gynaecologist\n"
+                    f"{desc_header}\n"
                     f"-----------------------------------\n"
                     f"Patient Name: {cust_name}\n"
                     f"Reason/Symptoms: {reason or 'General Consultation'}\n"
@@ -17330,17 +17539,26 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     except Exception as _wa_e:
                         print(f"[WA] dispatch failed (booking is still confirmed): {_wa_e}")
 
-                    self._visilon_mentioned = True
                     t_str = start_dt.strftime('%I:%M %p').lstrip('0')
                     d_str = start_dt.strftime('%A, %B %d')
-                    return (
-                        f"Booking SUCCESSFUL! Event ID: {_ev_id}. "
-                        f"MANDATORY POST-BOOKING INSTRUCTION: Tell the caller: "
-                        f"Your appointment is booked at {t_str} on {d_str}. "
-                        f"Please arrive 10 minutes prior to Vislon Hospital. Dr. Lakshmi Konduru is seeing patients at Vislon Hospital. "
-                        f"Please bring any prior scans or records if available. "
-                        f"(In Telugu: {t_str} కి అపాయింట్‌మెంట్ బుక్ అయింది అండి. దయచేసి 10 నిమిషాల ముందుగా విస్లాన్ హాస్పిటల్‌కి రండి. డాక్టర్ గారు విస్లాన్ హాస్పిటల్‌లో పేషెంట్లను చూస్తున్నారు. మీ పాత మెడికల్ రికార్డులు లేదా స్కాన్స్ ఉంటే తీసుకురండి.)"
-                    )
+                    if getattr(self, "is_finedent", False):
+                        return (
+                            f"Booking SUCCESSFUL! Event ID: {_ev_id}. "
+                            f"MANDATORY POST-BOOKING INSTRUCTION: Tell the caller: "
+                            f"Your appointment is booked at {t_str} on {d_str} with {doctor_name} at Finedent Dental Clinics Nanakramguda. "
+                            f"Please arrive 10 minutes prior to Finedent Dental Clinics, Rajpurohit Towers, Nanakramguda. "
+                            f"(In Telugu: {d_str} {t_str} కి ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడలో {doctor_name} గారితో అపాయింట్‌మెంట్ బుక్ అయింది అండి. దయచేసి 10 నిమిషాల ముందుగా క్లినిక్‌కి చేరుకోండి.)"
+                        )
+                    else:
+                        self._visilon_mentioned = True
+                        return (
+                            f"Booking SUCCESSFUL! Event ID: {_ev_id}. "
+                            f"MANDATORY POST-BOOKING INSTRUCTION: Tell the caller: "
+                            f"Your appointment is booked at {t_str} on {d_str}. "
+                            f"Please arrive 10 minutes prior to Vislon Hospital. Dr. Lakshmi Konduru is seeing patients at Vislon Hospital. "
+                            f"Please bring any prior scans or records if available. "
+                            f"(In Telugu: {t_str} కి అపాయింట్‌మెంట్ బుక్ అయింది అండి. దయచేసి 10 నిమిషాల ముందుగా విస్లాన్ హాస్పిటల్‌కి రండి. డాక్టర్ గారు విస్లాన్ హాస్పిటల్‌లో పేషెంట్లను చూస్తున్నారు. మీ పాత మెడికల్ రికార్డులు లేదా స్కాన్స్ ఉంటే తీసుకురండి.)"
+                        )
 
                 return "Booking FAILED: Google Calendar API error."
 
@@ -18181,7 +18399,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             weekday_name = date_only.strftime("%A")
 
-            if date_only.weekday() == 6:  # Sunday
+            if date_only.weekday() == 6 and not getattr(self, "is_finedent", False):  # Sunday
                 try:
                     from backend.doctor_timings_store import get_doctor_timings as _get_timings_cached
                     _d_info = _get_timings_cached()
@@ -18342,10 +18560,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                 req_dt = datetime.datetime.combine(date_only, datetime.time(req_hour, req_min), tzinfo=IST)
 
-            # OPD hours from settings (Mon-Sat: 10:00 AM - 6:00 PM)
+            # OPD hours from settings (Mon-Sat: 10:00 AM - 6:00 PM; Sunday: 10:00 AM - 6:00 PM for Finedent)
             now_ist = datetime.datetime.now(IST)
             today_date = now_ist.date()
-            opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
+            if date_only.weekday() == 6 and getattr(self, "is_finedent", False):
+                opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = 10, 0, 18, 0, "10:00 AM - 6:00 PM"
+            else:
+                opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_hours_label = self._get_opd_schedule()
             opd_start = datetime.time(opd_start_hour, opd_start_min)
             opd_end = datetime.time(opd_end_hour, opd_end_min)
 
@@ -18480,8 +18701,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 # Day over check for today
                 if date_only == now_ist.date() and now_ist >= opd_end_dt:
                     return (f"RESULT: DAY_OVER for {_req_doc} on {date_str} ({weekday_name}). "
-                            f"Dr. Lakshmi Konduru has concluded consultations for today (OPD hours: {opd_hours_label}). "
-                            f"Tell the caller: 'Dr. Lakshmi Konduru has finished consultations for today, but I can check tomorrow for you. Would you like that?'")
+                            f"{_req_doc} has concluded consultations for today (OPD hours: {opd_hours_label}). "
+                            f"Tell the caller: '{_req_doc} has finished consultations for today, but I can check tomorrow for you. Would you like that?'")
 
                 slot_step = datetime.timedelta(minutes=15)
                 current_slot = base
@@ -18683,7 +18904,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     if date_only == now_ist.date():
                         return (f"RESULT: NO_SLOTS_TODAY for {_req_doc} on {date_str} ({weekday_name}). "
                                 f"There are no remaining available slots for today. "
-                                f"Tell the caller: 'There are no more available slots with Dr. Lakshmi Konduru today. Would you like me to check tomorrow?'")
+                                f"Tell the caller: 'There are no more available slots with {_req_doc} today. Would you like me to check tomorrow?'")
                     return (f"RESULT: ALL_SLOTS_FOR_DATE. Date {date_str} ({weekday_name}).{partial_notes} "
                             f"{_req_doc} has NO free slots on {weekday_name} {date_str}. Tell the caller "
                             f"that, naming the doctor and the date. Then "
@@ -18697,15 +18918,15 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 if date_only == now_ist.date():
                     return (f"RESULT: ALL_SLOTS_FOR_DATE. Date {date_str} (Today, {weekday_name}).{partial_notes} "
                             f"Available booking time range for {_req_doc} today: {blocks_display_en}. "
-                            f"Tell the caller: 'Dr. Lakshmi Konduru is available today from {blocks_display_en}. What time would you prefer?' "
-                            f"(Telugu: 'ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
-                            f"Hindi: 'आज डॉक्टर लक्ष्मी कोंडूरू {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
+                            f"Tell the caller: '{_req_doc} is available today from {blocks_display_en}. What time would you prefer?' "
+                            f"(Telugu: 'ఈ రోజు {_req_doc} గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
+                            f"Hindi: 'आज {_req_doc} {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
                             f"MANDATORY INSTRUCTION: You MUST speak the available time strictly in natural spoken words. NEVER say military times or colon times like '15:00' or '15: zero'. Ask what time they prefer.")
                 return (f"RESULT: ALL_SLOTS_FOR_DATE. Date {date_str} ({weekday_name}).{partial_notes} "
                         f"Available booking time range for {_req_doc} on {_spoken_date}: {blocks_display_en}. "
-                        f"Tell the caller: 'On {weekday_name}, Dr. Lakshmi Konduru is available from {blocks_display_en}. What time would you prefer?' "
-                        f"(Telugu: '{weekday_te} నాడు డాక్టర్ లక్ష్మి కొండూరు గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
-                        f"Hindi: '{weekday_hi} को डॉक्टर लक्ष्मी कोंडूरू {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
+                        f"Tell the caller: 'On {weekday_name}, {_req_doc} is available from {blocks_display_en}. What time would you prefer?' "
+                        f"(Telugu: '{weekday_te} నాడు {_req_doc} గారు {blocks_display_te} అందుబాటులో ఉంటారు. మీకు ఏ సమయం కావాలండి?'; "
+                        f"Hindi: '{weekday_hi} को {_req_doc} {blocks_display_hi} उपलब्ध हैं। आप किस समय आना चाहेंगे?'). "
                         f"MANDATORY INSTRUCTION: You MUST speak the available time strictly in natural spoken words. NEVER say military times or colon times like '15:00' or '15: zero'. Ask what time they prefer.")
             
             # Time requested — compare directly
@@ -18733,8 +18954,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 return (f"RESULT: SLOT_FREE for {_req_doc} on {date_str} ({weekday_name}) at {spoken_req_12h} IST. "
                         f"This requested slot is AVAILABLE. "
                         f"Tell the caller: 'Yes, {spoken_req_12h} on {weekday_name} is available with {_req_doc}. Would you like me to book that for you?' "
-                        f"(Telugu: 'అవునండి, {weekday_te} నాడు {spoken_req_te} డాక్టర్ లక్ష్మి కొండూరు గారితో స్లాట్ ఖాళీగా ఉంది. మీ కోసం బుక్ చేయమంటారా?'; "
-                        f"Hindi: 'हाँ, {weekday_hi} को {spoken_req_hi} डॉक्टर लक्ष्मी कोंडूरू के साथ स्लॉट उपलब्ध है। क्या मैं आपके लिए बुक कर दूँ?'). "
+                        f"(Telugu: 'అవునండి, {weekday_te} నాడు {spoken_req_te} {_req_doc} గారితో స్లాట్ ఖాళీగా ఉంది. మీ కోసం బుక్ చేయమంటారా?'; "
+                        f"Hindi: 'हाँ, {weekday_hi} को {spoken_req_hi} {_req_doc} के साथ स्लॉट उपलब्ध है। क्या मैं आपके लिए बुक कर दूँ?'). "
                         f"Do NOT ask for name or start booking until the caller confirms they want to book.")
             else:
                 if is_walk_in:
@@ -18746,7 +18967,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     if date_only == now_ist.date():
                         return (f"RESULT: NO_SLOTS_TODAY for {_req_doc} on {date_str} ({weekday_name}). "
                                 f"There are no remaining available slots for today. "
-                                f"Tell the caller: 'There are no more available slots with Dr. Lakshmi Konduru today. Would you like me to check tomorrow?'")
+                                f"Tell the caller: 'There are no more available slots with {_req_doc} today. Would you like me to check tomorrow?'")
                     return (f"RESULT: SLOT_BUSY for {_req_doc} on {date_str} ({weekday_name}) at {spoken_req_12h} IST. "
                             f"That slot is NOT free, and there are no other free slots left for {_req_doc} on {date_str}. "
                             + self._offer_wider_search(_req_doc, date_only, "week"))
@@ -18781,8 +19002,8 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         f"Doctor is NOT available at this time ({_conflict_reason}). "
                         f"Available booking time ranges on this date: {blocks_display}. "
                         f"The closest available slot is {nearest_str}. "
-                        f"Tell the caller: 'Sorry, Dr. Lakshmi Konduru is not available at {hhmm_to_12h(req_hhmm)} on {weekday_name} ({_conflict_reason}). "
-                        f"Dr. Lakshmi Konduru is available from {blocks_display}, and the closest opening is {nearest_str}. Would {nearest_str} work for you?'")
+                        f"Tell the caller: 'Sorry, {_req_doc} is not available at {hhmm_to_12h(req_hhmm)} on {weekday_name} ({_conflict_reason}). "
+                        f"{_req_doc} is available from {blocks_display}, and the closest opening is {nearest_str}. Would {nearest_str} work for you?'")
 
         elif tool_name == "sheet_check_availability":
             doctor_name = fn_args.get("doctor_name")
@@ -19170,9 +19391,9 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         voice_id, lang_code, model_id = self._get_voice_settings(text)
         _active_lang = getattr(self, "_detected_lang", None) or lang_code or "en"
-        _spk = sarvam_speaker(voice_id or getattr(self, "voice_id", None))
+        _spk = sarvam_speaker(voice_id or getattr(self, "voice_id", None), lang_code=_active_lang)
 
-        # ── PRIMARY: Sarvam Bulbul:v3 SOTA WebSocket Streaming (Native mu-law @ 8kHz) ──
+        # ── PRIMARY: Sarvam Bulbul:v4-flash SOTA WebSocket Streaming (Native mu-law @ 8kHz) ──
         if sarvam_tts_enabled():
             try:
                 _sarvam = getattr(self, "_sarvam_tts_instance", None)
@@ -19252,7 +19473,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             voice_id, lang_code, model_id = self._get_voice_settings(text)
             _active_lang = getattr(self, "_detected_lang", None) or lang_code or "en"
-            _spk = sarvam_speaker(voice_id or getattr(self, "voice_id", None))
+            _spk = sarvam_speaker(voice_id or getattr(self, "voice_id", None), lang_code=_active_lang)
             yield {"agent": text}, None
             print(f"[TRANSCRIPT:AGENT] ({_active_lang}): {text}")
             if _active_lang in ("te", "hi") or any(ord(c) > 127 for c in text):
@@ -19263,7 +19484,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 _tts_text = re.sub(r'(?i) Rs\.?\s*(\d+)', r'  Rupees', _tts_text)
                 _tts_text = re.sub(r'₹\s*(\d+)', r'  Rupees', _tts_text)
 
-            # ── PRIMARY: Sarvam Bulbul:v3 SOTA WebSocket Streaming ──
+            # ── PRIMARY: Sarvam Bulbul:v4-flash SOTA WebSocket Streaming ──
             if sarvam_tts_enabled():
                 try:
                     _sarvam = getattr(self, "_sarvam_tts_instance", None)
@@ -19393,16 +19614,16 @@ async def pregenerate_greeting_audio(pre_agent, greeting, *, attempts=3, sarvam_
                 _target_l = "kn-IN"
             else:
                 _target_l = "en-IN"
-        _spk = sarvam_speaker(getattr(pre_agent, "voice_id", None))
+        _spk = sarvam_speaker(getattr(pre_agent, "voice_id", None), lang_code=_target_l)
         try:
             _aud = await asyncio.to_thread(
                 sarvam_tts_sync, greeting, _target_l, speaker=_spk, timeout=6.0
             )
             if _aud:
-                print(f"[PREGEN] Sarvam Bulbul:v3 ({_spk}, {_target_l}) pregenerated {len(_aud)}B greeting")
+                print(f"[PREGEN] Sarvam Bulbul:v4-flash ({_spk}, {_target_l}) pregenerated {len(_aud)}B greeting")
                 return _aud
         except Exception as _se:
-            print(f"[PREGEN] Sarvam Bulbul:v3 pregen failed: {_se} — falling back")
+            print(f"[PREGEN] Sarvam Bulbul:v4-flash pregen failed: {_se} — falling back")
 
     # ── SECONDARY: Smallest.ai Instant Pregen ──
     if smallest_tts_enabled():

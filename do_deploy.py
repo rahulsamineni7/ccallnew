@@ -1,40 +1,64 @@
 import subprocess
 import os
 import sys
+import tarfile
 
 KEY = os.path.abspath("zyphra-deploy-key.pem")
 HOST = "ubuntu@15.252.140.156"
+TAR_PATH = os.path.abspath("project_deploy.tar.gz")
+
+# Files/dirs to exclude from deployment archive
+EXCLUDE_DIRS = {
+    ".git", "venv", "__pycache__", "recordings", "scratch", "tests", ".vscode"
+}
+EXCLUDE_EXTS = {
+    ".pem", ".db", ".wav", ".mp3", ".log", ".bak", ".pyc"
+}
+EXCLUDE_FILES = {
+    "zyphra-deploy-key.pem", "zyphra.db", "local_dev.db", ".env",
+    "agent_groq_ec2.py", "vobiz_sdk_routes_ec2.py", "dr_konduru_prompt_ec2.md",
+    "project_deploy.tar.gz"
+}
+
+def filter_tar(tarinfo):
+    name = tarinfo.name
+    parts = name.split("/")
+    for p in parts:
+        if p in EXCLUDE_DIRS:
+            return None
+        if p.startswith("backup"):
+            return None
+    basename = os.path.basename(name)
+    if basename in EXCLUDE_FILES:
+        return None
+    if any(basename.endswith(ext) for ext in EXCLUDE_EXTS):
+        return None
+    return tarinfo
+
+print("=== 1. Building full project deployment archive ===")
+if os.path.exists(TAR_PATH):
+    os.remove(TAR_PATH)
+
+with tarfile.open(TAR_PATH, "w:gz") as tar:
+    for item in os.listdir("."):
+        if item in EXCLUDE_DIRS or item in EXCLUDE_FILES:
+            continue
+        if any(item.endswith(ext) for ext in EXCLUDE_EXTS):
+            continue
+        if item.startswith("."):
+            continue
+        tar.add(item, arcname=item, filter=filter_tar)
+
+tar_size_mb = os.path.getsize(TAR_PATH) / (1024 * 1024)
+print(f"Archive built: {TAR_PATH} ({tar_size_mb:.2f} MB)")
 
 files_to_scp = [
-    ("remote_deploy.sh", "/tmp/remote_deploy.sh"),
-    ("agent_groq.py", "/tmp/agent_groq.py"),
-    ("vobiz_sdk_routes.py", "/tmp/vobiz_sdk_routes.py"),
-    ("sarvam_pipeline.py", "/tmp/sarvam_pipeline.py"),
-    ("server.py", "/tmp/server.py"),
-    (os.path.join("routes", "sarvam_api.py"), "/tmp/sarvam_api.py"),
-    (os.path.join("routes", "scheduled_calls_worker.py"), "/tmp/scheduled_calls_worker.py"),
-    (os.path.join("routes", "scheduled_calls_api.py"), "/tmp/scheduled_calls_api.py"),
-    (os.path.join("templates", "scheduled_calls.html"), "/tmp/scheduled_calls.html"),
-    (os.path.join("templates", "agents.html"), "/tmp/agents.html"),
-    (os.path.join("templates", "agent_dashboard.html"), "/tmp/agent_dashboard.html"),
-    (os.path.join("backend", "whatsapp_client.py"), "/tmp/whatsapp_client.py"),
-    (os.path.join("backend", "doctor_timings_store.py"), "/tmp/doctor_timings_store.py"),
-    (os.path.join("backend", "doctor_post_call_layer.py"), "/tmp/doctor_post_call_layer.py"),
-    ("automation_engine.py", "/tmp/automation_engine.py"),
-    ("sarvam_tts.py", "/tmp/sarvam_tts.py"),
-    ("smallest_tts.py", "/tmp/smallest_tts.py"),
-    ("dr_konduru_prompt.md", "/tmp/dr_konduru_prompt.md"),
-    ("update_konduru_prompt.py", "/tmp/update_konduru_prompt.py"),
-    (os.path.join("backend", "bahmni_openmrs_client.py"), "/tmp/bahmni_openmrs_client.py"),
-    (os.path.join("routes", "concierge_api.py"), "/tmp/concierge_api.py"),
-    (os.path.join("static", "prompt_flow_panel.js"), "/tmp/prompt_flow_panel.js"),
+    (TAR_PATH, "/tmp/project_deploy.tar.gz"),
+    (os.path.abspath("remote_deploy.sh"), "/tmp/remote_deploy.sh"),
 ]
 
-print("=== 1. Uploading files via SCP ===")
+print("\n=== 2. Uploading deployment files via SCP ===")
 for local_file, remote_file in files_to_scp:
-    if not os.path.exists(local_file):
-        print(f"Warning: {local_file} not found, skipping.")
-        continue
     cmd = [
         "scp",
         "-i", KEY,
@@ -43,13 +67,13 @@ for local_file, remote_file in files_to_scp:
         local_file,
         f"{HOST}:{remote_file}"
     ]
-    print(f"Uploading {local_file} -> {remote_file}...")
+    print(f"Uploading {os.path.basename(local_file)} -> {remote_file}...")
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         print(f"SCP failed for {local_file}: {res.stderr}")
         sys.exit(1)
 
-print("\n=== 2. Running remote_deploy.sh on EC2 ===")
+print("\n=== 3. Executing remote_deploy.sh on EC2 ===")
 ssh_cmd = [
     "ssh",
     "-i", KEY,
@@ -63,8 +87,12 @@ print("STDOUT:\n", res.stdout)
 if res.stderr:
     print("STDERR:\n", res.stderr)
 
+# Clean up local archive
+if os.path.exists(TAR_PATH):
+    os.remove(TAR_PATH)
+
 if res.returncode == 0:
-    print("\n>>> DEPLOYMENT SUCCEEDED! <<<")
+    print("\n>>> FULL PROJECT DEPLOYMENT SUCCEEDED! <<<")
 else:
     print(f"\n>>> DEPLOYMENT FAILED with code {res.returncode}! <<<")
     sys.exit(res.returncode)

@@ -50,6 +50,10 @@ CRITICAL RULES:
   - Call the `add_to_walkins` tool with the patient's name.
   - If the tool indicates the patient is restricted / not found in Appointments, inform the doctor:
     "Doctor, [patient name] is not found in your Appointments list. Only patients with existing appointments can be sent to Walk-ins."
+- When the doctor or caller asks to transfer the call (e.g. "transfer the call", "call transfer please", "నేను transfer the call", "కాల్ ట్రాన్స్‌ఫర్ చేయండి", "transfer me", "connect to front desk", "talk to coordinator"):
+  - IMMEDIATELY call the `call_transfer` tool!
+  - NEVER ask for a phone number or department! The clinic coordinator number (+919849298992) is already preset in the system.
+  - Spoken response before transfer: "ఖచ్చితంగా డాక్టర్, మిమ్మల్ని ఫ్రంట్ డెస్క్ కోఆర్డినేటర్‌కి కనెక్ట్ చేస్తున్నాను, లైన్‌లో ఉండండి." / "Certainly Doctor, connecting you to the front desk coordinator now, please stay on the line."
 - When the doctor gives other instructions, acknowledge clearly:
   Example: "Certainly Doctor, I will queue a follow-up call for Ravi Kumar regarding his post-op checkup."
 - If an instruction lacks essential details (e.g. which patient named Ravi, or what time range), politely ask her to clarify right now.
@@ -369,6 +373,15 @@ DOCTOR_AGENT_TOOLS = [
                 },
                 "required": ["transcript_snippet", "reason"]
             }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "call_transfer",
+            "strict": True,
+            "description": "Transfers the call immediately to the clinic front desk coordinator (+919849298992). Use whenever the caller asks to transfer the call. Takes no parameters.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False}
         }
     }
 ]

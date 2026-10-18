@@ -22,8 +22,8 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
 # Telephony Audio Constants
 AUDIO_SAMPLE_RATE = 8000  # 8kHz G.711 standard for phone networks
-SPEAKER_DEFAULT = "priya"
-MODEL_TTS = "bulbul:v3"
+SPEAKER_DEFAULT = "kavitha_te_conversation"
+MODEL_TTS = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash")
 MODEL_STT = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
 
 
@@ -136,8 +136,8 @@ class SarvamVoicePipeline:
         payload = {
             "inputs": [text.strip()],
             "target_language_code": self.language_code,
-            "speaker": self.speaker or "shreya",
-            "pace": float(os.environ.get("SARVAM_PACE", "1.10")),
+            "speaker": self.speaker or "kavitha_te_conversation",
+            "pace": float(os.environ.get("SARVAM_PACE", "1.08")),
             "speech_sample_rate": AUDIO_SAMPLE_RATE,
             "enable_preprocessing": True,
             "model": MODEL_TTS

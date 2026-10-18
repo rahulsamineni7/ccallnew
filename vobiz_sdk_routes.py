@@ -53,6 +53,8 @@ vobiz_sdk_router = APIRouter()
 
 # ── Per-call metadata store (keyed by call_uuid) ────────────────────────
 _CALL_META: dict = {}
+_ACTIVE_CALL_PROVIDER: dict = {}
+_ACTIVE_CALL_NUMBER: dict = {}
 
 # ── Provider Configuration (Dual Telephony: Plivo + Vobiz) ───────────────────
 # Active provider defaults or explicitly configured providers
@@ -110,7 +112,7 @@ def _detect_provider(request: Request = None, params: dict = None) -> str:
 
     if "8065481676" in all_nums or "REDACTED_VOBIZ_AUTH_ID" in parent_auth or "vobiz" in ua or "x-vobiz-signature-v3" in headers:
         return "vobiz"
-    if "2269852012" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
+    if "2269852012" in all_nums or "8065491422" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
         return "plivo"
 
     # Default fallback
@@ -120,14 +122,20 @@ def _detect_provider(request: Request = None, params: dict = None) -> str:
 
 def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number: str = None) -> dict:
     """Return carrier credentials and API base according to call origin, assigned number, or requested provider."""
-    if not provider and call_uuid and call_uuid in _CALL_META:
-        provider = _CALL_META[call_uuid].get("provider")
+    if not provider and call_uuid:
+        if call_uuid in _CALL_META and _CALL_META[call_uuid].get("provider"):
+            provider = _CALL_META[call_uuid].get("provider")
+        elif call_uuid in _ACTIVE_CALL_PROVIDER:
+            provider = _ACTIVE_CALL_PROVIDER.get(call_uuid)
+
+    if not provider and not phone_number and call_uuid and call_uuid in _ACTIVE_CALL_NUMBER:
+        phone_number = _ACTIVE_CALL_NUMBER.get(call_uuid)
 
     if not provider and phone_number:
         p_str = str(phone_number)
         if "8065481676" in p_str:
             provider = "vobiz"
-        elif "2269852012" in p_str:
+        elif "2269852012" in p_str or "8065491422" in p_str:
             provider = "plivo"
 
     if not provider:
@@ -140,9 +148,24 @@ def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number:
         virtual_number = os.environ.get("VOBIZ_VIRTUAL_NUMBER", VOBIZ_FROM_NUMBER)
         api_base = f"https://api.vobiz.ai/api/v1/Account/{auth_id}"
     else:
-        auth_id = os.environ.get("PLIVO_AUTH_ID", PLIVO_AUTH_ID)
-        auth_token = os.environ.get("PLIVO_AUTH_TOKEN", PLIVO_AUTH_TOKEN)
-        virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", PLIVO_VIRTUAL_NUMBER)
+        # Check if call belongs to the Nanakramguda Plivo account / number (+918065491422)
+        is_nanakramguda = False
+        p_str = str(phone_number or "")
+        if "8065491422" in p_str:
+            is_nanakramguda = True
+        elif call_uuid and call_uuid in _CALL_META:
+            m = _CALL_META[call_uuid]
+            if "8065491422" in str(m.get("called", "")) or "8065491422" in str(m.get("caller", "")):
+                is_nanakramguda = True
+
+        if is_nanakramguda:
+            auth_id = os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID")
+            auth_token = os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN")
+            virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
+        else:
+            auth_id = os.environ.get("PLIVO_AUTH_ID", PLIVO_AUTH_ID)
+            auth_token = os.environ.get("PLIVO_AUTH_TOKEN", PLIVO_AUTH_TOKEN)
+            virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", PLIVO_VIRTUAL_NUMBER)
         api_base = f"https://api.plivo.com/v1/Account/{auth_id}"
 
     return {
@@ -530,6 +553,12 @@ def _store_call_meta(call_uuid: str, **kwargs):
     if call_uuid not in _CALL_META:
         _CALL_META[call_uuid] = {}
     _CALL_META[call_uuid].update(kwargs)
+    if kwargs.get("provider"):
+        _ACTIVE_CALL_PROVIDER[call_uuid] = kwargs["provider"]
+    if kwargs.get("called"):
+        _ACTIVE_CALL_NUMBER[call_uuid] = kwargs["called"]
+    elif kwargs.get("caller") and call_uuid not in _ACTIVE_CALL_NUMBER:
+        _ACTIVE_CALL_NUMBER[call_uuid] = kwargs["caller"]
 
 
 def _get_call_meta(call_uuid: str) -> dict:
@@ -576,7 +605,6 @@ _GLOBAL_GREETING_AUDIO_CACHE: dict = {}
 
 def _make_greeting_cache_key(greeting_text: str, voice_id: str = None, lang: str = None) -> str:
     from sarvam_tts import sarvam_speaker, normalize_lang_code
-    spk = sarvam_speaker(voice_id)
     if not lang:
         if any(0x0C00 <= ord(c) <= 0x0C7F for c in (greeting_text or "")):
             lang = "te-IN"
@@ -585,6 +613,7 @@ def _make_greeting_cache_key(greeting_text: str, voice_id: str = None, lang: str
         else:
             lang = "en-IN"
     l_code = normalize_lang_code(lang)
+    spk = sarvam_speaker(voice_id, lang_code=l_code)
     return f"{spk}:{l_code}:{greeting_text.strip()}"
 
 def get_cached_greeting_audio(greeting_text: str, voice_id: str = None, lang: str = None) -> bytes:
@@ -609,7 +638,6 @@ def synthesize_greeting_sync(greeting_text: str, voice_id: str = None, lang: str
     from sarvam_tts import sarvam_tts_sync, sarvam_speaker, normalize_lang_code
     if not greeting_text or not greeting_text.strip():
         return b""
-    spk = sarvam_speaker(voice_id)
     if not lang:
         if any(0x0C00 <= ord(c) <= 0x0C7F for c in greeting_text):
             lang = "te-IN"
@@ -618,6 +646,7 @@ def synthesize_greeting_sync(greeting_text: str, voice_id: str = None, lang: str
         else:
             lang = "en-IN"
     l_code = normalize_lang_code(lang)
+    spk = sarvam_speaker(voice_id, lang_code=l_code)
     try:
         audio = sarvam_tts_sync(greeting_text, lang_code=l_code, speaker=spk)
         if audio:
@@ -631,7 +660,7 @@ async def warm_greeting_cache():
     """Prime in-memory greeting cache on server startup so the very first call has 0ms latency."""
     try:
         def_greet = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
-        aud = await asyncio.to_thread(synthesize_greeting_sync, def_greet, "priya", "te-IN")
+        aud = await asyncio.to_thread(synthesize_greeting_sync, def_greet, "kavitha_te_conversation", "te-IN")
         if aud:
             print(f"[CACHE-WARM] Warmed default Telugu greeting ({len(aud)}B)")
         # Warm other configured agents from Supabase
@@ -640,7 +669,7 @@ async def warm_greeting_cache():
             for ag in res.data:
                 gt = (ag.get("greeting_text") or "").strip()
                 if gt and gt != def_greet:
-                    vid = ag.get("voice_id") or "priya"
+                    vid = ag.get("voice_id") or "kavitha_te_conversation"
                     a_aud = await asyncio.to_thread(synthesize_greeting_sync, gt, vid)
                     if a_aud:
                         print(f"[CACHE-WARM] Warmed greeting for '{ag.get('name')}' ({len(a_aud)}B)")
@@ -944,6 +973,8 @@ def _release_call(call_uuid: str):
     """Cleanup after call ends."""
     _CLAIMED_CALLS.discard(call_uuid)
     _CALL_META.pop(call_uuid, None)
+    _ACTIVE_CALL_PROVIDER.pop(call_uuid, None)
+    _ACTIVE_CALL_NUMBER.pop(call_uuid, None)
     # Bounded, unlike the set itself: without this the retry ledger grows for the
     # process lifetime (one entry per recovered call).
     _STREAM_RETRIED.discard(call_uuid)
@@ -2598,6 +2629,10 @@ async def _handle_ws(websocket: WebSocket):
                                         break
                             except Exception:
                                 pass
+                        if not transfer_num:
+                            transfer_num = "+919849298992"
+                            print(f"[TRANSFER] Using default clinic front desk coordinator: '{transfer_num}'")
+
                         if transfer_num:
                             print(f"[TRANSFER] Transferring {call_uuid} → {transfer_num}")
                             now = time.time()
@@ -2605,13 +2640,6 @@ async def _handle_ws(websocket: WebSocket):
                                 await asyncio.sleep(agent_finish_time - now)
 
                             # ── Escalation context BEFORE the phone rings ──────────────
-                            # Strict ordering, and the reason this is awaited rather than
-                            # fire-and-forget: whoever answers the transfer must be able to
-                            # open the Human Escalation tab and already see WHY the call was
-                            # handed over and WHAT happened before it. Dial-then-log would
-                            # leave them blind for exactly the seconds they need it most.
-                            # Costs the caller ~1-3s of silence after the spoken
-                            # "transferring you to our staff" filler, which has already played.
                             _esc_id = None
                             try:
                                 _esc = await agent.build_escalation_context()
@@ -2658,38 +2686,100 @@ async def _handle_ws(websocket: WebSocket):
                             _tx_ok, _tx_err = False, ""
                             try:
                                 import httpx
-                                base = _public_base_from_meta(call_uuid)
-                                tx_ctx = get_telephony_ctx(call_uuid=call_uuid)
+                                base = _public_base_from_meta(call_uuid) or "https://zyphralabs.in"
+                                tx_ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid, phone_number=to_num)
+                                resolved_provider = tx_ctx.get("provider") or provider or "vobiz"
                                 transfer_url = base + "/vobiz/transfer-xml?" + urllib.parse.urlencode({
                                     "to": transfer_num,
                                     "name": str((getattr(agent, "_collected", None) or {}).get("name") or "Patient"),
                                     "caller": phone_number or "",
                                     "caller_id": tx_ctx["virtual_number"],
-                                    "provider": tx_ctx["provider"],
+                                    "provider": resolved_provider,
                                     "call_uuid": call_uuid,
                                     "reason": ((_esc or {}).get("reason") or "Assistance")[:100]
                                 })
-                                api_url = f"{tx_ctx['api_base']}/Call/{call_uuid}/"
-                                async with httpx.AsyncClient() as hc:
-                                    resp = await hc.post(api_url, auth=(tx_ctx["auth_id"], tx_ctx["auth_token"]), json={
-                                        "legs": "aleg",
-                                        "aleg_url": transfer_url,
-                                        "aleg_method": "POST",
-                                    }, headers={
-                                        "X-Auth-ID": tx_ctx["auth_id"],
-                                        "X-Auth-Token": tx_ctx["auth_token"],
-                                        "Content-Type": "application/json",
-                                    }, timeout=10)
-                                    print(f"[{tx_ctx['provider'].upper()} TRANSFER] API response: {resp.status_code}")
-                                    _tx_ok = 200 <= resp.status_code < 300
-                                    if not _tx_ok:
-                                        _tx_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
+
+                                providers_to_try = [resolved_provider]
+                                for alt_p in ("vobiz", "plivo"):
+                                    if alt_p not in providers_to_try:
+                                        providers_to_try.append(alt_p)
+
+                                for current_prov in providers_to_try:
+                                    p_ctx = get_telephony_ctx(provider=current_prov, call_uuid=call_uuid, phone_number=to_num)
+                                    if not p_ctx.get("auth_id") or not p_ctx.get("auth_token"):
+                                        continue
+
+                                    # 1. Try SDK Transfer
+                                    try:
+                                        p_client = _vobiz_client(provider=current_prov, call_uuid=call_uuid)
+                                        if p_client:
+                                            print(f"[{current_prov.upper()} TRANSFER] Trying SDK transfer for {call_uuid} → {transfer_num}")
+                                            p_client.calls.transfer(call_uuid=call_uuid, legs="aleg", aleg_url=transfer_url, aleg_method="POST")
+                                            print(f"[{current_prov.upper()} TRANSFER] SDK transfer call succeeded for {call_uuid}")
+                                            _tx_ok = True
+                                            break
+                                    except Exception as _sdke:
+                                        print(f"[{current_prov.upper()} TRANSFER] SDK error: {_sdke}")
+
+                                    # 2. REST API with standard form data
+                                    api_url = f"{p_ctx['api_base']}/Call/{call_uuid}/"
+                                    try:
+                                        async with httpx.AsyncClient() as hc:
+                                            resp = await hc.post(
+                                                api_url,
+                                                auth=(p_ctx["auth_id"], p_ctx["auth_token"]),
+                                                data={
+                                                    "legs": "aleg",
+                                                    "aleg_url": transfer_url,
+                                                    "aleg_method": "POST",
+                                                },
+                                                headers={
+                                                    "X-Auth-ID": p_ctx["auth_id"],
+                                                    "X-Auth-Token": p_ctx["auth_token"],
+                                                },
+                                                timeout=10,
+                                            )
+                                            print(f"[{current_prov.upper()} TRANSFER] REST form-data status: {resp.status_code}")
+                                            if 200 <= resp.status_code < 300:
+                                                _tx_ok = True
+                                                break
+                                            _tx_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                                    except Exception as _fe:
+                                        _tx_err = str(_fe)
+                                        print(f"[{current_prov.upper()} TRANSFER] REST form-data exception: {_fe}")
+
+                                    # 3. REST API with JSON body
+                                    try:
+                                        async with httpx.AsyncClient() as hc:
+                                            resp = await hc.post(
+                                                api_url,
+                                                auth=(p_ctx["auth_id"], p_ctx["auth_token"]),
+                                                json={
+                                                    "legs": "aleg",
+                                                    "aleg_url": transfer_url,
+                                                    "aleg_method": "POST",
+                                                },
+                                                headers={
+                                                    "X-Auth-ID": p_ctx["auth_id"],
+                                                    "X-Auth-Token": p_ctx["auth_token"],
+                                                    "Content-Type": "application/json",
+                                                },
+                                                timeout=10,
+                                            )
+                                            print(f"[{current_prov.upper()} TRANSFER] REST json status: {resp.status_code}")
+                                            if 200 <= resp.status_code < 300:
+                                                _tx_ok = True
+                                                break
+                                            _tx_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                                    except Exception as _je:
+                                        _tx_err = str(_je)
+                                        print(f"[{current_prov.upper()} TRANSFER] REST json exception: {_je}")
+
                             except Exception as te:
                                 _tx_err = str(te)
                                 print(f"[TRANSFER] Error: {te}")
 
-                            # Record whether the dial actually happened, so the tab doesn't
-                            # show a confident hand-off for a call that never connected.
+                            # Record whether the dial actually happened in escalation tab
                             if _esc_id:
                                 try:
                                     await asyncio.to_thread(
@@ -2700,9 +2790,15 @@ async def _handle_ws(websocket: WebSocket):
                                 except Exception as _ue:
                                     print(f"[ESCALATION] state update failed: {_ue}")
 
-                            try: await websocket.close()
-                            except: pass
-                            return
+                            if _tx_ok:
+                                print(f"[TRANSFER] Call successfully handed off to carrier for {call_uuid} → {transfer_num}")
+                                await asyncio.sleep(1.5)
+                                try: await websocket.close()
+                                except: pass
+                                return
+                            else:
+                                print(f"[TRANSFER] ⚠️ Call transfer failed on all carriers: {_tx_err}")
+                                agent.history.append({"role": "system", "content": "Call transfer failed. Apologize to the caller and ask how else you can assist them."})
                         else:
                             print(f"[TRANSFER] No transfer number configured — continuing call")
                             agent.history.append({"role": "system", "content": "Call transfer is not configured. Tell the caller you're unable to transfer right now and continue helping them."})
@@ -3563,7 +3659,12 @@ async def whisper_audio_endpoint(request: Request):
         pass
     caller_name = params.get("name") or "Patient"
     reason = params.get("reason") or "Hospital consultation assistance"
-    text = f"Incoming call transfer for Dr. Lakshmi Konduru at Vislon Hospital. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
+    clinic = params.get("clinic") or params.get("business")
+    if not clinic:
+        is_fd = params.get("is_finedent") == "1" or params.get("to") in ["+918065491422", "918065491422", "08065491422", "8065491422"]
+        clinic = "Finedent Dental Clinics" if is_fd else "Vislon Hospital"
+    doctor = params.get("doctor") or ("the clinic" if "Finedent" in clinic else "Dr. Lakshmi Konduru")
+    text = f"Incoming call transfer for {doctor} at {clinic}. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
     print(f"[WHISPER AUDIO WAV] Synthesizing audio for staff: {text}")
     try:
         from smallest_tts import smallest_key, _SMALLEST_HTTP_SESSION, SMALLEST_REST_URL
@@ -3600,12 +3701,19 @@ async def confirm_sound_endpoint(request: Request):
         pass
     caller_name = params.get("name") or "Patient"
     reason = params.get("reason") or "Hospital consultation assistance"
-    spoken_text = f"Incoming call transfer for Dr. Lakshmi Konduru at Vislon Hospital. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
+    clinic = params.get("clinic") or params.get("business")
+    if not clinic:
+        is_fd = params.get("is_finedent") == "1" or params.get("to") in ["+918065491422", "918065491422", "08065491422", "8065491422"]
+        clinic = "Finedent Dental Clinics" if is_fd else "Vislon Hospital"
+    doctor = params.get("doctor") or ("the clinic" if "Finedent" in clinic else "Dr. Lakshmi Konduru")
+    spoken_text = f"Incoming call transfer for {doctor} at {clinic}. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
     
     base = "https://zyphralabs.in"
     wav_qs = urllib.parse.urlencode({
         "name": caller_name,
-        "reason": reason[:80]
+        "reason": reason[:80],
+        "clinic": clinic,
+        "doctor": doctor
     })
     wav_url = f"{base}/vobiz/whisper-audio.wav?{wav_qs}".replace("&", "&amp;")
 
@@ -3649,7 +3757,9 @@ async def transfer_xml(request: Request):
     base = "https://zyphralabs.in"
     confirm_qs = urllib.parse.urlencode({
         "name": caller_name,
-        "reason": reason[:80]
+        "reason": reason[:80],
+        "clinic": clinic,
+        "doctor": doctor
     })
     # Escape & to &amp; for XML attribute compliance
     confirm_url = f"{base}/vobiz/confirm-sound?{confirm_qs}".replace("&", "&amp;")
@@ -3659,10 +3769,12 @@ async def transfer_xml(request: Request):
     ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
     caller_id = params.get("caller_id") or ctx["virtual_number"]
 
+    require_key = params.get("require_key", "0") == "1"
+    key_attr = ' confirmKey="1"' if require_key else ""
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-    <Dial callerId="{caller_id}" confirmSound="{confirm_url}" confirmSoundMethod="GET" confirmKey="1">
-        <Number confirmSound="{confirm_url}" confirmSoundMethod="GET" confirmKey="1">{to_number}</Number>
+    <Dial callerId="{caller_id}">
+        <Number confirmSound="{confirm_url}" confirmSoundMethod="GET"{key_attr}>{to_number}</Number>
     </Dial>
 </Response>"""
     print(f"[{ctx['provider'].upper()} TRANSFER XML] Dialing {to_number} from {caller_id} for {caller_name} with confirmSound={confirm_url} (Reason: {reason})")

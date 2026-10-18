@@ -964,6 +964,8 @@ async def list_follow_ups(
     due_week_cnt = 0
     scheduled_cnt = 0
     completed_cnt = 0
+    today_booked_cnt = 0
+    selected_day_booked_cnt = 0
 
     for row in all_rows:
         st = (row.get("status") or "").lower()
@@ -994,12 +996,27 @@ async def list_follow_ups(
                 due_today_cnt += 1
                 due_week_cnt += 1
 
+        # Count appointments booked for today and for selected day (excluding cancelled/dismissed)
+        if st not in ("cancelled", "dismissed"):
+            if appt_dt:
+                if appt_dt.date() == now_ist.date():
+                    today_booked_cnt += 1
+                if d and appt_dt.date() == d:
+                    selected_day_booked_cnt += 1
+            elif appt_str:
+                if str(appt_str).startswith(now_ist.strftime("%Y-%m-%d")):
+                    today_booked_cnt += 1
+                if d and str(appt_str).startswith(d.strftime("%Y-%m-%d")):
+                    selected_day_booked_cnt += 1
+
     counts = {
         "due_today": due_today_cnt,
         "due_this_week": due_week_cnt,
         "scheduled": scheduled_cnt,
         "completed": completed_cnt,
-        "all": len(all_rows)
+        "all": len(all_rows),
+        "today_booked": today_booked_cnt,
+        "day_booked": selected_day_booked_cnt if d else today_booked_cnt,
     }
 
     # Filter by filter_type if provided
@@ -1054,7 +1071,7 @@ async def get_appointments_stats(
     try:
         calls_res = sb.table("calls").select("id,created_at,direction").eq("user_id", str(user_id)).execute()
         all_calls = calls_res.data or []
-        inbound_calls = [c for c in all_calls if c.get("direction") == "inbound"]
+        inbound_calls = [c for c in all_calls if (c.get("direction") or "").lower() in ("inbound", "incoming")]
         total_calls_received = len(inbound_calls)
         for c in inbound_calls:
             c_at = c.get("created_at") or ""
@@ -1074,8 +1091,8 @@ async def get_appointments_stats(
     total_appointments_booked = 0
     today_appointments_booked = 0
     try:
-        leads_res = sb.table("follow_up_leads").select("id,appointment_at,status").eq("user_id", str(user_id)).execute()
-        all_leads = leads_res.data or []
+        leads_res = sb.table("follow_up_leads").select("id,phone,appointment_at,status,source,context_json").eq("user_id", str(user_id)).execute()
+        all_leads = _dedupe_lead_list(leads_res.data or [])
         valid_leads = [l for l in all_leads if (l.get("status") or "").lower() not in ("cancelled", "dismissed")]
         total_appointments_booked = len(valid_leads)
         for l in valid_leads:
@@ -1083,7 +1100,10 @@ async def get_appointments_stats(
             if not l_at:
                 continue
             try:
-                l_dt = dt.datetime.fromisoformat(l_at.replace("Z", "+00:00")).astimezone(ist)
+                l_dt = dt.datetime.fromisoformat(l_at.replace("Z", "+00:00"))
+                if l_dt.tzinfo is None:
+                    l_dt = l_dt.replace(tzinfo=dt.timezone.utc)
+                l_dt = l_dt.astimezone(ist)
                 if l_dt.strftime("%Y-%m-%d") == target_date_str:
                     today_appointments_booked += 1
             except Exception:

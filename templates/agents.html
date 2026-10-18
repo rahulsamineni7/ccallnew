@@ -127,10 +127,7 @@
 </div>
 <nav class="mt-3 px-2 space-y-1">
 <div class="px-3 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider sidebar-section-title">Console</div>
-<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="/agents" id="nav-agents" onclick="if(window.location.pathname === '/agents') { showPanel('agents'); return false; }" title="Dashboard">
-<i class="fa-solid fa-robot w-5 text-center shrink-0"></i> <span class="sidebar-text">Dashboard</span>
-</a>
-<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-appointments" onclick="showPanel('appointments'); return false;" title="Appointments & Follow-ups">
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium bg-[#1f655d] text-white transition-colors sidebar-link" href="#" id="nav-appointments" onclick="showPanel('appointments'); return false;" title="Appointments & Follow-ups">
 <i class="fa-solid fa-calendar-check w-5 text-center shrink-0 text-emerald-400"></i> <span class="sidebar-text">Appointments</span>
 </a>
 <a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-history" onclick="showPanel('history'); return false;" title="Call History">
@@ -145,14 +142,18 @@
 <a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-analytics" onclick="showPanel('analytics'); return false;" title="Analytics">
 <i class="fa-solid fa-chart-line w-5 text-center shrink-0 text-purple-400"></i> <span class="sidebar-text">Analytics</span>
 </a>
-<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-numbers" onclick="showPanel('numbers'); return false;" title="Phone Numbers">
+<!-- Phone Numbers, Knowledge Base, Billing: hidden from client nav -->
+<a class="hidden" href="#" id="nav-numbers" onclick="showPanel('numbers'); return false;" title="Phone Numbers">
 <i class="fa-solid fa-phone w-5 text-center shrink-0 text-teal-400"></i> <span class="sidebar-text">Phone Numbers</span>
 </a>
-<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-knowledge" onclick="showPanel('knowledge'); return false;" title="Knowledge Base">
+<a class="hidden" href="#" id="nav-knowledge" onclick="showPanel('knowledge'); return false;" title="Knowledge Base">
 <i class="fa-solid fa-book w-5 text-center shrink-0 text-amber-300"></i> <span class="sidebar-text">Knowledge Base</span>
 </a>
-<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="#" id="nav-billing" onclick="showPanel('billing'); return false;" title="Billing">
+<a class="hidden" href="#" id="nav-billing" onclick="showPanel('billing'); return false;" title="Billing">
 <i class="fa-solid fa-wallet w-5 text-center shrink-0 text-emerald-300"></i> <span class="sidebar-text">Billing</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors sidebar-link" href="/agents" id="nav-agents" onclick="if(window.location.pathname === '/agents') { showPanel('agents'); return false; }" title="Agent Configurations">
+<i class="fa-solid fa-robot w-5 text-center shrink-0"></i> <span class="sidebar-text">Agent Configurations</span>
 </a>
 </nav>
 </div>
@@ -223,10 +224,7 @@
       </div>
       <nav class="mt-4 space-y-1">
         <div class="px-2 pb-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Console Navigation</div>
-        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="/agents" id="mob-nav-agents" onclick="navToPanel('agents'); return false;">
-          <i class="fa-solid fa-robot w-5 text-center text-amber-400"></i> Dashboard
-        </a>
-        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-appointments" onclick="navToPanel('appointments'); return false;">
+        <a class="mobile-nav-link active flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-white bg-white/15 transition" href="#" id="mob-nav-appointments" onclick="navToPanel('appointments'); return false;">
           <i class="fa-solid fa-calendar-check w-5 text-center text-emerald-400"></i> Appointments
         </a>
         <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-history" onclick="navToPanel('history'); return false;">
@@ -241,14 +239,18 @@
         <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-analytics" onclick="navToPanel('analytics'); return false;">
           <i class="fa-solid fa-chart-line w-5 text-center text-purple-400"></i> Analytics
         </a>
-        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-numbers" onclick="navToPanel('numbers'); return false;">
+        <!-- Phone Numbers, Knowledge Base, Billing: hidden from client nav -->
+        <a class="hidden" href="#" id="mob-nav-numbers" onclick="navToPanel('numbers'); return false;">
           <i class="fa-solid fa-phone w-5 text-center text-teal-400"></i> Phone Numbers
         </a>
-        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-knowledge" onclick="navToPanel('knowledge'); return false;">
+        <a class="hidden" href="#" id="mob-nav-knowledge" onclick="navToPanel('knowledge'); return false;">
           <i class="fa-solid fa-book w-5 text-center text-amber-300"></i> Knowledge Base
         </a>
-        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="#" id="mob-nav-billing" onclick="navToPanel('billing'); return false;">
+        <a class="hidden" href="#" id="mob-nav-billing" onclick="navToPanel('billing'); return false;">
           <i class="fa-solid fa-wallet w-5 text-center text-emerald-300"></i> Billing
+        </a>
+        <a class="mobile-nav-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition" href="/agents" id="mob-nav-agents" onclick="navToPanel('agents'); return false;">
+          <i class="fa-solid fa-robot w-5 text-center text-amber-400"></i> Agent Configurations
         </a>
         <div class="pt-2 border-t border-white/10">
           <a class="flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium text-indigo-300 hover:bg-white/10 hover:text-white transition" href="/scheduled-calls">
@@ -270,9 +272,9 @@
 </div>
 
 <!-- BEGIN: Scrollable Dashboard Area -->
-<div class="flex-1 overflow-y-auto"><div class="p-3 sm:p-6 md:p-8" id="panel-agents">
+<div class="flex-1 overflow-y-auto"><div class="hidden p-3 sm:p-6 md:p-8" id="panel-agents">
 <div class="flex items-center justify-between mb-6">
-<h1 class="text-xl font-bold text-slate-900">Agents</h1>
+<h1 class="text-xl font-bold text-slate-900">Agent Configurations</h1>
 <button class="bg-black text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition flex items-center gap-2" onclick="openCreateModal()">
 <i class="fa-solid fa-plus text-xs"></i> Create Agent
                 </button>
@@ -487,27 +489,72 @@
 <button class="text-[10px] px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200" onclick="quickChat('create a new agent')">Create agent</button>
 </div>
 </div>
-</div><div class="hidden h-full flex flex-col gap-2 p-2 sm:p-3 overflow-y-auto custom-scrollbar overflow-x-hidden" id="panel-appointments">
-    <!-- Top Header -->
-    <header class="bg-white rounded-xl sm:rounded-2xl shrink-0 shadow-sm border border-slate-200/80">
-        <div class="px-3 sm:px-5 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                    <span class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 shadow-sm">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span class="truncate max-w-[210px] sm:max-w-none">AIG Hospital · ENT Dept.</span>
-                    </span>
-                    <span id="current-day-badge" class="text-[11px] sm:text-xs font-medium text-slate-600 bg-slate-100 px-2.5 sm:px-3 py-1 rounded-full border border-slate-200">
-                        Today
-                    </span>
+</div><div class="h-full flex flex-col gap-2.5 p-2 sm:p-3 overflow-y-auto custom-scrollbar overflow-x-hidden" id="panel-appointments">
+    <!-- Stats Bar: Today's calls & appointments -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 shrink-0">
+        <div class="bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between">
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Calls Received Today</p>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none tracking-tight" id="stat-calls-today">0</p>
+                    <span class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">Live incoming</span>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <button onclick="loadCurrentTab()" class="text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition shadow-sm">
+            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50 text-blue-600 border border-blue-100/80 flex items-center justify-center shrink-0 text-base sm:text-lg shadow-2xs">
+                <i class="fa-solid fa-phone-volume"></i>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between">
+            <div class="min-w-0">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <p class="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider" id="stat-appts-title">Appointments Booked Today</p>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none tracking-tight" id="stat-appts-booked">0</p>
+                    <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100" id="stat-appts-badge">For the day</span>
+                </div>
+            </div>
+            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 text-emerald-600 border border-emerald-100/80 flex items-center justify-center shrink-0 text-base sm:text-lg shadow-2xs">
+                <i class="fa-solid fa-calendar-check"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Header -->
+    <header class="bg-white rounded-xl sm:rounded-2xl shrink-0 shadow-2xs border border-slate-200/90">
+        <div class="px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 shadow-2xs">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="truncate max-w-[210px] sm:max-w-none">AIG Hospital · ENT Dept.</span>
+                </span>
+                <span id="current-day-badge" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+                    Today
+                </span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap ml-auto">
+                <!-- Doctor Available Timings -->
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1 text-xs">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                        <i class="fa-regular fa-clock text-blue-500"></i> <span class="hidden sm:inline">Dr.</span> Hours:
+                    </span>
+                    <input type="time" id="doc-avail-from" value="10:00" onchange="saveDoctorTimings()" class="border border-slate-200 rounded-lg text-xs px-1.5 py-0.5 font-semibold text-slate-800 bg-white w-[76px] focus:ring-1 focus:ring-blue-500">
+                    <span class="text-slate-400 text-xs font-bold">—</span>
+                    <input type="time" id="doc-avail-to" value="18:00" onchange="saveDoctorTimings()" class="border border-slate-200 rounded-lg text-xs px-1.5 py-0.5 font-semibold text-slate-800 bg-white w-[76px] focus:ring-1 focus:ring-blue-500">
+                    <button type="button" onclick="saveDoctorTimings(true)" id="btn-save-doc-timings" class="bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-md transition cursor-pointer">
+                        <span id="doc-timings-btn-text">Save</span>
+                    </button>
+                    <span id="doc-timings-label" class="hidden">10:00 AM - 6:00 PM</span>
+                </div>
+                <button onclick="loadCurrentTab()" class="text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition shadow-2xs">
                     <i class="fa-solid fa-rotate-right text-[11px]"></i> <span class="hidden sm:inline">Refresh</span>
                 </button>
                 <button id="run-btn" onclick="openRunModal()" disabled
-                    class="bg-slate-900 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">
+                    class="bg-slate-900 text-white px-3 sm:px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-2xs">
                     <i class="fa-solid fa-play text-[10px]"></i>
                     <span id="run-btn-text">Run Calls</span>
                 </button>
@@ -578,35 +625,7 @@
                                 class="w-full sm:w-auto border border-slate-200 rounded-xl text-xs px-3 py-1.5 font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-xs">
                         </div>
 
-                        <!-- Doctor Available Timings -->
-                        <div class="w-full sm:w-auto p-1.5 px-2.5 sm:px-3 bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-blue-50/90 border border-blue-200/90 rounded-xl shadow-2xs">
-                            <div class="flex items-center justify-between gap-2 mb-1">
-                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1">
-                                    <i class="fa-solid fa-clock text-blue-600"></i> Doctor Available Timings
-                                </span>
-                                <span id="doc-timings-label" class="text-[10px] font-bold text-blue-600">
-                                    10:00 AM - 6:00 PM
-                                </span>
-                            </div>
-                            <div class="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                                <div class="flex items-center gap-1">
-                                    <span class="text-[9px] font-bold uppercase text-slate-500">From</span>
-                                    <input type="time" id="doc-avail-from" value="10:00" onchange="saveDoctorTimings()"
-                                        class="border border-blue-200 rounded-lg text-xs px-1.5 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs w-[88px]">
-                                </div>
-                                <span class="text-xs text-blue-300 font-bold">—</span>
-                                <div class="flex items-center gap-1">
-                                    <span class="text-[9px] font-bold uppercase text-slate-500">To</span>
-                                    <input type="time" id="doc-avail-to" value="18:00" onchange="saveDoctorTimings()"
-                                        class="border border-blue-200 rounded-lg text-xs px-1.5 py-1 font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs w-[88px]">
-                                </div>
-                                <button type="button" onclick="saveDoctorTimings(true)" id="btn-save-doc-timings" title="Save Doctor Available Hours"
-                                    class="ml-auto sm:ml-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition shadow-2xs flex items-center gap-1 cursor-pointer">
-                                    <i class="fa-solid fa-check text-[10px]"></i>
-                                    <span id="doc-timings-btn-text">Save</span>
-                                </button>
-                            </div>
-                        </div>
+
                         <div class="flex-1 min-w-[120px] sm:flex-initial">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-0.5">Reason</label>
                             <select id="inbox-reason" onchange="loadGoogleSyncedTable()"
@@ -701,13 +720,24 @@
                     </button>
                 </div>
 
-                <!-- Queue Explainer Banner -->
-                <div class="bg-blue-50/80 border border-blue-100 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-900 leading-relaxed shadow-xs">
-                    <i class="fa-solid fa-circle-info text-blue-500 mt-0.5 text-sm shrink-0"></i>
-                    <div>
-                        <strong class="font-bold text-blue-950">How this queue works:</strong> when staff select patients from the Google-synced table above and click <span class="font-bold text-emerald-900 bg-emerald-100/70 px-1.5 py-0.5 rounded">"+ Add to Walk-ins"</span>, or manually add a walk-in, the patient lands here immediately under <strong>Due today</strong>. Nothing calls out on its own — the doctor or staff chooses when to trigger the call. Click <span class="font-bold text-emerald-900 bg-emerald-100/70 px-1.5 py-0.5 rounded">"Call now"</span> to place the automated AI check-in call; <span class="font-bold text-blue-950 bg-blue-100/70 px-1.5 py-0.5 rounded">"Remind tomorrow"</span> postpones them by one day; <span class="font-bold text-slate-800 bg-slate-200 px-1.5 py-0.5 rounded">"No follow-up needed"</span> dismisses them.
+                <!-- Queue Explainer (Collapsible) -->
+                <details class="group bg-blue-50/70 border border-blue-100 rounded-xl overflow-hidden transition-all text-xs text-blue-900 shadow-2xs">
+                    <summary class="flex items-center justify-between p-2.5 px-3 cursor-pointer select-none hover:bg-blue-100/50 transition">
+                        <div class="flex items-center gap-2 font-bold text-blue-950 text-xs">
+                            <i class="fa-solid fa-circle-info text-blue-500"></i>
+                            <span>How the Walk-in & Follow-up Queue works</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] font-semibold text-blue-600">
+                            <span class="group-open:hidden">View guide</span>
+                            <span class="hidden group-open:inline">Hide guide</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 group-open:rotate-180"></i>
+                        </div>
+                    </summary>
+                    <div class="px-3 pb-3 pt-1 text-slate-600 leading-relaxed border-t border-blue-100/60 bg-white/50 text-[11px]">
+                        When staff select patients from the Google-synced table above and click <span class="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.5 rounded">+ Add to Walk-ins</span>, the patient lands here immediately under <strong>Due today</strong>.
+                        Nothing calls out on its own — staff or doctors choose when to trigger check-ins. Click <span class="font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.5 rounded">Call now</span> to place the AI check-in call; <span class="font-bold text-blue-900 bg-blue-50 border border-blue-200/60 px-1.5 py-0.5 rounded">Remind tomorrow</span> postpones by one day; <span class="font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">No follow-up needed</span> dismisses them.
                     </div>
-                </div>
+                </details>
 
                 <!-- Patient Cards Container -->
                 <div id="inbox-cards-list" class="space-y-2.5 pr-1">
@@ -4775,6 +4805,45 @@ async function loadInbox() {
     ]);
 }
 
+// ── TOP STATS: TODAY'S CALLS & APPOINTMENTS BOOKED ─────────────
+async function loadMonthlyStats() {
+    try {
+        // 1. Fetch Today's Stats from dedicated endpoint
+        const statsRes = await api('/api/appointments/stats');
+        if (statsRes) {
+            if (typeof statsRes.today_calls_received === 'number') {
+                const elCalls = document.getElementById('stat-calls-today');
+                if (elCalls) elCalls.textContent = statsRes.today_calls_received;
+            }
+            if (typeof statsRes.today_appointments_booked === 'number') {
+                const elAppts = document.getElementById('stat-appts-booked');
+                if (elAppts) elAppts.textContent = statsRes.today_appointments_booked;
+            }
+        } else {
+            // Backup for calls: history
+            const callsRes = await api('/api/calls/history?limit=100');
+            if (callsRes && Array.isArray(callsRes.calls)) {
+                const todayStr = new Date().toDateString();
+                const todayCalls = callsRes.calls.filter(c => {
+                    if (!c.start_time) return false;
+                    try {
+                        return new Date(c.start_time).toDateString() === todayStr;
+                    } catch(e) { return false; }
+                });
+                const inboundToday = todayCalls.filter(c => {
+                    const dir = (c.direction || '').toLowerCase();
+                    return dir === 'inbound' || dir === 'incoming';
+                });
+                const displayCallsCount = inboundToday.length > 0 ? inboundToday.length : todayCalls.length;
+                const elCalls = document.getElementById('stat-calls-today');
+                if (elCalls) elCalls.textContent = displayCallsCount;
+            }
+        }
+    } catch (e) {
+        console.warn('Error loading appointment/call stats:', e);
+    }
+}
+
 // ── SECTION 1: GOOGLE SYNCED TABLE ──────────────────────────────
 async function loadGoogleSyncedTable() {
     const tableEl = document.getElementById('inbox-table');
@@ -4836,6 +4905,29 @@ async function loadGoogleSyncedTable() {
     }
     _tableLeads = Array.from(dedupedMap.values());
     _selectedTableLeads = new Set([..._selectedTableLeads].filter(id => _tableLeads.find(l => l.id === id)));
+
+    // Update appointments count for the viewed day (never total across all time)
+    const elAppts = document.getElementById('stat-appts-booked');
+    if (elAppts) {
+        if (r && r.counts && typeof r.counts.day_booked === 'number') {
+            elAppts.textContent = r.counts.day_booked;
+        } else if (Array.isArray(_tableLeads)) {
+            elAppts.textContent = _tableLeads.length;
+        }
+    }
+
+    // Dynamic title & badge based on whether viewed date is today
+    const elApptsTitle = document.getElementById('stat-appts-title');
+    const elApptsBadge = document.getElementById('stat-appts-badge');
+    const nowLocal = new Date();
+    const todayYMD = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+    const isToday = !date || date === todayYMD;
+    if (elApptsTitle) {
+        elApptsTitle.textContent = isToday ? 'Appointments Booked Today' : 'Appointments Booked';
+    }
+    if (elApptsBadge) {
+        elApptsBadge.textContent = isToday ? 'For the day' : date;
+    }
 
     const summaryEl = document.getElementById('inbox-summary');
     if (summaryEl) {

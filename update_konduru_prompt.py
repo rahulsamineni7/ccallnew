@@ -35,6 +35,10 @@ print(f"Found {len(res.data)} agents to update.")
 
 for agent in res.data:
     aid = agent['id']
+    aname = agent.get('name') or ""
+    if "finedent" in aname.lower():
+        print(f"Skipping non-Konduru agent {aid} ({aname})")
+        continue
     meta = agent.get('metadata') or {}
     meta['business_name'] = "Dr. Lakshmi Konduru's Clinic"
     meta['doctor_name'] = "Dr. Lakshmi Konduru"

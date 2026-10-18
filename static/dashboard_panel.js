@@ -85,9 +85,9 @@ window.showPanel = function(name) {
     }
 };
 
-// Call on load
+// Call on load - Appointments is the default landing page
 if (window.location.pathname === '/agents' && typeof loadAgents === 'function') {
-    setTimeout(() => { loadAgents(); window.showPanel('agents'); }, 100);
+    setTimeout(() => { loadAgents(); window.showPanel('appointments'); }, 100);
 } else {
-    setTimeout(() => { window.showPanel('voice'); }, 100);
+    setTimeout(() => { window.showPanel('appointments'); }, 100);
 }
