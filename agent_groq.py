@@ -12094,6 +12094,42 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         return self._BedrockResponse(content_text, tool_calls)
 
+    def _get_sarvam_keyterms(self) -> list[str]:
+        """Return domain keyterms to bias Sarvam saaras:v4 ASR towards clinic vocabulary & dates.
+        Sarvam saaras:v4 supports up to 50 keyterms, max 64 chars each."""
+        base_terms = [
+            "ఎల్లుండి", "ఎలుండి", "ఎలుడు", "ఎల్లుడు", "ఎలుడి", "ఎల్లుడి",
+            "ellundi", "elundi", "elundu", "eludu", "ellundu", "elludu",
+            "elundhi", "eludhi", "ellundhi", "elludhi",
+            "elundiki", "eludiki", "elundiroju",
+            "రేపు", "repu", "ఈరోజు", "eroju", "ఇవాళ", "ivala",
+            "ఆవల ఎల్లుండి", "ఆవల ఎలుడు", "aavala ellundi", "parso",
+            "అపాయింట్మెంట్", "appointment", "డాక్టర్", "doctor",
+        ]
+        if getattr(self, "is_finedent", False):
+            clinic_terms = [
+                "Finedent", "Finedent Dental Clinics", "ఫైన్‌డెంట్",
+                "నానక్‌రామ్‌గూడ", "Nanakramguda", "అనన్య", "Ananya",
+                "Dr. Ashwin Deshpande", "Dr. Venugopal Rao", "Dr. Vamsi Deepak",
+                "Invisalign", "aligners", "root canal", "dental implant",
+            ]
+        else:
+            clinic_terms = [
+                "Dr. Lakshmi Konduru", "డాక్టర్ లక్ష్మి కొండూరు", "లక్ష్మి కొండూరు",
+                "Vislon Hospital", "విస్లాన్ హాస్పిటల్", "కోకాపేట", "Kokapet",
+                "ఆరతి", "Aarti",
+            ]
+        doc_name = getattr(self, "doctor_name", "")
+        if doc_name and doc_name not in base_terms and doc_name not in clinic_terms:
+            clinic_terms.append(doc_name[:64])
+
+        combined = []
+        for t in (base_terms + clinic_terms):
+            clean = str(t).strip()
+            if clean and clean not in combined and len(clean) <= 64:
+                combined.append(clean)
+        return combined[:50]
+
     async def connect_stt(self):
 
         # ElevenLabs streaming WebSocket (scribe_v2_realtime) — persistent connection.
@@ -12128,15 +12164,25 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             _lang_bcp47 = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN"}
             sarvam_lang = _lang_bcp47.get(getattr(self, "_detected_lang", "te"), "te-IN")
 
+            _stt_model = getattr(self, "_sarvam_stt_model", os.environ.get("SARVAM_STT_MODEL", "saaras:v4"))
+            keyterms = self._get_sarvam_keyterms()
+            req_opts = None
+            if "saaras:v4" in _stt_model and keyterms:
+                req_opts = {"additional_query_parameters": {"keyterms": json.dumps(keyterms)}}
+
             client = SarvamAI(api_subscription_key=self._sarvam_api_key)
-            self._sarvam_ctx = client.speech_to_text_streaming.connect(
-                language_code=sarvam_lang,
-                model=getattr(self, "_sarvam_stt_model", os.environ.get("SARVAM_STT_MODEL", "saaras:v4")),
-                mode="codemix",
-                sample_rate="16000",
-                input_audio_codec="pcm_s16le",
-                high_vad_sensitivity="false",
-            )
+            connect_kwargs = {
+                "language_code": sarvam_lang,
+                "model": _stt_model,
+                "mode": "codemix",
+                "sample_rate": "16000",
+                "input_audio_codec": "pcm_s16le",
+                "high_vad_sensitivity": "false",
+            }
+            if req_opts:
+                connect_kwargs["request_options"] = req_opts
+
+            self._sarvam_ctx = client.speech_to_text_streaming.connect(**connect_kwargs)
 
             self._sarvam_ws = self._sarvam_ctx.__enter__()
 
@@ -12146,7 +12192,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             self._sarvam_receiver_task = asyncio.create_task(self._sarvam_receive_loop())
 
-            print(f"[STT] Sarvam WS connected (lang={sarvam_lang}, mode=codemix)")
+            print(f"[STT] Sarvam WS connected (lang={sarvam_lang}, mode=codemix, model={_stt_model}, keyterms={len(keyterms)})")
 
         except Exception as e:
 

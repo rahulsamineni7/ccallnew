@@ -104,6 +104,15 @@ class SarvamVoicePipeline:
             "model": MODEL_STT,
             "language_code": self.language_code
         }
+        if "saaras:v4" in MODEL_STT:
+            import json as _json
+            data["keyterms"] = _json.dumps([
+                "ఎల్లుండి", "ఎలుండి", "ఎలుడు", "ఎల్లుడు", "ఎలుడి", "ఎల్లుడి",
+                "ellundi", "elundi", "elundu", "eludu", "ellundu", "elludu",
+                "elundhi", "eludhi", "ellundhi", "elludhi",
+                "రేపు", "repu", "ఈరోజు", "eroju", "ఇవాళ", "ivala",
+                "ఆవల ఎల్లుండి", "parso", "అపాయింట్మెంట్", "appointment", "డాక్టర్", "doctor"
+            ])
 
         try:
             async with httpx.AsyncClient(timeout=6.0) as client:
