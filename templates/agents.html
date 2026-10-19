@@ -838,26 +838,50 @@
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
-        // Ensure active session is upgraded to 6-month token
-        (async function ensureSixMonthSession() {
+        function isLongLivedToken(tok) {
+            if (!tok) return false;
+            try {
+                const p = JSON.parse(atob(tok.split('.')[1]));
+                return p.exp && (p.exp * 1000 - Date.now()) > 7 * 24 * 3600 * 1000;
+            } catch(e) { return false; }
+        }
+
+        async function trySilentRefresh() {
+            const t = localStorage.getItem('supabase_token');
+            try {
+                const res = await fetch('/api/auth/refresh-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': t ? ('Bearer ' + t) : '' },
+                    body: JSON.stringify({ token: t || '' })
+                });
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d.token) {
+                        localStorage.setItem('supabase_token', d.token);
+                        return d.token;
+                    }
+                }
+            } catch(e) {}
+            return null;
+        }
+
+        // Ensure active session is upgraded to 1-year token
+        (async function ensureOneYearSession() {
             const token = localStorage.getItem('supabase_token');
             if (!token) return;
             try {
                 const payload = JSON.parse(atob(token.split('.')[1]));
                 const thirtyDaysMs = 30 * 24 * 3600 * 1000;
-                // If token expires within 30 days (e.g. 1-hour token), upgrade to 6 months
                 if (!payload.exp || (payload.exp * 1000 - Date.now()) < thirtyDaysMs) {
-                    const res = await fetch('/api/auth/session', { headers: { 'Authorization': `Bearer ${token}` } });
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.token) {
-                            localStorage.setItem('supabase_token', data.token);
-                            console.log('[AUTH] Session token upgraded to 6-month lifespan');
-                        }
-                    }
+                    await trySilentRefresh();
                 }
             } catch(e) {}
         })();
+
+        // Periodic heartbeat refresh every 6 hours
+        setInterval(async () => {
+            await trySilentRefresh();
+        }, 6 * 3600 * 1000);
 
         async function authenticatedFetch(url, options = {}) {
             let token = localStorage.getItem('supabase_token');
@@ -866,18 +890,13 @@
             if (options.body instanceof FormData) delete headers['Content-Type'];
             let res = await fetch(url, { ...options, headers });
             if (res.status === 401 || res.status === 403) {
-                // Attempt token recovery/upgrade once before forcing logout
-                try {
-                    const upRes = await fetch('/api/auth/session', { headers: { 'Authorization': `Bearer ${token}` } });
-                    if (upRes.ok) {
-                        const d = await upRes.json();
-                        if (d.token) {
-                            localStorage.setItem('supabase_token', d.token);
-                            headers['Authorization'] = `Bearer ${d.token}`;
-                            return await fetch(url, { ...options, headers });
-                        }
-                    }
-                } catch(e) {}
+                console.warn('[Auth] 401 in authenticatedFetch, attempting silent refresh...');
+                const refreshed = await trySilentRefresh();
+                if (refreshed) {
+                    headers['Authorization'] = `Bearer ${refreshed}`;
+                    res = await fetch(url, { ...options, headers });
+                    if (res.ok) return res;
+                }
                 localStorage.clear();
                 window.location.href = '/login';
                 return null;

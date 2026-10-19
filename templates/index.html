@@ -1338,39 +1338,77 @@
         const supabaseKey = 'sb_publishable_rZjyDpFpB--JOnLvUk2v0Q_toB2ydfO';
         const _supabase = supabase.createClient(supabaseUrl, supabaseKey);
 
-        // Keep localStorage sync'd with Supabase Automatic Refreshes
+        function isLongLivedToken(tok) {
+            if (!tok) return false;
+            try {
+                const p = JSON.parse(atob(tok.split('.')[1]));
+                if (!p.exp) return false;
+                // If token lasts more than 7 days from now, it is a long-lived Zyphra 1-year token
+                return (p.exp * 1000 - Date.now()) > 7 * 24 * 3600 * 1000;
+            } catch(e) { return false; }
+        }
+
+        function saveTokenIfLonger(newToken) {
+            if (!newToken) return;
+            const currentToken = localStorage.getItem('supabase_token');
+            if (currentToken && isLongLivedToken(currentToken) && !isLongLivedToken(newToken)) {
+                console.log('[Auth] Preserving 1-year Zyphra token over short-lived token');
+                return;
+            }
+            localStorage.setItem('supabase_token', newToken);
+        }
+
+        async function trySilentRefresh() {
+            const t = localStorage.getItem('supabase_token');
+            try {
+                const res = await fetch('/api/auth/refresh-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': t ? ('Bearer ' + t) : '' },
+                    body: JSON.stringify({ token: t || '' })
+                });
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d.token) {
+                        localStorage.setItem('supabase_token', d.token);
+                        if (d.email) localStorage.setItem('user_email', d.email);
+                        console.log('[Auth] Silent session refresh succeeded (1-year token).');
+                        return d.token;
+                    }
+                }
+            } catch(e) {
+                console.warn('[Auth] Silent refresh error:', e);
+            }
+            return null;
+        }
+
+        // Keep user info sync'd without overwriting long-lived 1-year tokens
         _supabase.auth.onAuthStateChange((event, session) => {
             if (session) {
-                console.log("[AUTH] State Changed:", event);
-                localStorage.setItem("supabase_token", session.access_token);
                 if (session.user) {
                     localStorage.setItem("user_email", session.user.email);
                     localStorage.setItem("user_name", session.user.user_metadata?.full_name || "");
                 }
+                saveTokenIfLonger(session.access_token);
             } else if (event === 'SIGNED_OUT') {
-                localStorage.removeItem("supabase_token");
+                const cur = localStorage.getItem("supabase_token");
+                if (!isLongLivedToken(cur)) {
+                    localStorage.removeItem("supabase_token");
+                }
             }
         });
 
-        // Auto-refresh token every 45 minutes
+        // Ensure 1-year session durability on page load
+        (async function ensureOneYearSession() {
+            const cur = localStorage.getItem("supabase_token");
+            if (!cur || !isLongLivedToken(cur)) {
+                await trySilentRefresh();
+            }
+        })();
+
+        // Periodic heartbeat refresh every 6 hours (keeps session fresh for 1 year indefinitely)
         setInterval(async () => {
-            try {
-                const t = localStorage.getItem("supabase_token");
-                if (!t) return;
-                try {
-                    const payload = JSON.parse(atob(t.split('.')[1]));
-                    if (payload.exp && payload.exp * 1000 > Date.now()) {
-                        // Token is still valid (e.g. 6-month token), no need to force logout
-                        return;
-                    }
-                } catch(e) {}
-                const { data, error } = await _supabase.auth.refreshSession();
-                if (data?.session) {
-                    localStorage.setItem("supabase_token", data.session.access_token);
-                    console.log("[AUTH] Token auto-refreshed");
-                }
-            } catch (e) { console.error("[AUTH] Refresh error:", e); }
-        }, 45 * 60 * 1000);
+            await trySilentRefresh();
+        }, 6 * 3600 * 1000);
     </script><script>
         const API = "/api";
         let config = {};
@@ -1475,17 +1513,6 @@
             let token = getAuthToken();
             if (!token) return;
 
-            // Try to refresh token if nearly expired before calling
-            try {
-                const { data: { session } } = await _supabase.auth.getSession();
-                if (session && session.access_token) {
-                    token = session.access_token;
-                    localStorage.setItem("supabase_token", token);
-                }
-            } catch (e) {
-                console.warn("[Auth] Pre-fetch session check failed", e);
-            }
-
             const headers = options.headers || {};
             headers["Authorization"] = `Bearer ${token}`;
 
@@ -1503,32 +1530,22 @@
                 cache: "no-store"
             });
 
-            // Silent Retry on 401
+            // Silent Retry on 401: Refresh 1-year Zyphra token first!
             if (res.status === 401) {
-                console.warn("[Auth] 401 detected, attempting silent refresh...");
-                try {
-                    const { data: { session }, error } = await _supabase.auth.refreshSession();
-                    if (session && session.access_token) {
-                        const newToken = session.access_token;
-                        localStorage.setItem("supabase_token", newToken);
-                        headers["Authorization"] = `Bearer ${newToken}`;
-                        
-                        // Retry the fetch
-                        res = await fetch(infiniteUrl, {
-                            ...options,
-                            headers,
-                            cache: "no-store"
-                        });
-                    }
-                } catch (refreshErr) {
-                    console.error("[Auth] Silent refresh failed:", refreshErr);
+                console.warn("[Auth] 401 detected, attempting silent 1-year refresh...");
+                const refreshed = await trySilentRefresh();
+                if (refreshed) {
+                    headers["Authorization"] = `Bearer ${refreshed}`;
+                    res = await fetch(infiniteUrl, {
+                        ...options,
+                        headers,
+                        cache: "no-store"
+                    });
                 }
             }
 
             if (res.status === 401) {
                 console.warn("Unauthorized or Token Expired - Final Rejection");
-                // Hard boot to login page on expiration, clearing bad tokens
-                alert("Your session has expired. Please sign in again.");
                 localStorage.removeItem("supabase_token");
                 localStorage.removeItem("user_email");
                 window.location.href = "/login";
@@ -4072,9 +4089,9 @@
             }
 
              if (session) {
-                // If we have a session, save it immediately
+                // If we have a session, save it safely without overwriting 1-year token
                 console.log("Supabase Session Found:", session.user.email);
-                localStorage.setItem("supabase_token", session.access_token);
+                saveTokenIfLonger(session.access_token);
                 localStorage.setItem("user_email", session.user.email);
                 
                 // INSTANT UI UPDATE: No delay, no hardcoding

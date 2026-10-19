@@ -246,9 +246,50 @@
     <!-- SCRIPT -->
     <script>
         // --- Auth Check ---
-        const token = localStorage.getItem("supabase_token");
+        let token = localStorage.getItem("supabase_token");
         if (!token) window.location.href = "/login";
         function esc(str){if(str==null)return '';const d=document.createElement('div');d.textContent=String(str);return d.innerHTML;}
+
+        async function trySilentRefresh() {
+            const t = localStorage.getItem('supabase_token');
+            try {
+                const res = await fetch('/api/auth/refresh-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': t ? ('Bearer ' + t) : '' },
+                    body: JSON.stringify({ token: t || '' })
+                });
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d.token) {
+                        localStorage.setItem('supabase_token', d.token);
+                        token = d.token;
+                        return d.token;
+                    }
+                }
+            } catch(e) {}
+            return null;
+        }
+
+        async function authenticatedFetch(url, options = {}) {
+            let t = localStorage.getItem('supabase_token');
+            if (!t) { window.location.href = '/login'; return null; }
+            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${t}`, ...(options.headers || {}) };
+            if (options.body instanceof FormData) delete headers['Content-Type'];
+            let res = await fetch(url, { ...options, headers });
+            if (res.status === 401 || res.status === 403) {
+                console.warn('[Auth] 401 in authenticatedFetch, attempting silent refresh...');
+                const refreshed = await trySilentRefresh();
+                if (refreshed) {
+                    headers['Authorization'] = `Bearer ${refreshed}`;
+                    res = await fetch(url, { ...options, headers });
+                    if (res.ok) return res;
+                }
+                localStorage.clear();
+                window.location.href = '/login';
+                return null;
+            }
+            return res;
+        }
 
         // Fetch User Profile
         async function loadUserProfile() {

@@ -105,7 +105,7 @@
                     popup.close();
                     const { email: userEmail, user_id: userId, token: sessionToken, id_token: idToken } = event.data;
 
-                    // 1. Prefer Zyphra 6-month session token if provided by backend
+                    // 1. Prefer Zyphra 1-year session token if provided by backend
                     if (sessionToken) {
                         localStorage.setItem('supabase_token', sessionToken);
                         if (userEmail) localStorage.setItem('user_email', userEmail);
@@ -114,7 +114,7 @@
                         return;
                     }
 
-                    // 2. Fallback: Supabase signInWithIdToken and upgrade to 6-month session
+                    // 2. Fallback: Supabase signInWithIdToken and upgrade to 1-year session
                     if (idToken) {
                         try {
                             const { data, error } = await _supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
@@ -130,7 +130,7 @@
                                 localStorage.setItem('supabase_token', data.session.access_token);
                                 localStorage.setItem('user_email', data.session.user.email);
                                 localStorage.setItem('user_id', data.session.user.id);
-                                // Upgrade to 6-month token
+                                // Upgrade to 1-year token
                                 try {
                                     const up = await fetch('/api/auth/session', { headers: { 'Authorization': `Bearer ${data.session.access_token}` } });
                                     if (up.ok) {
@@ -151,18 +151,49 @@
         }
 
         window.onload = async function () {
-            const token = localStorage.getItem('supabase_token');
+            let token = localStorage.getItem('supabase_token');
             if (token && token !== 'oauth_success_token') {
                 try {
                     const payload = JSON.parse(atob(token.split('.')[1]));
                     if (payload.exp && payload.exp * 1000 < Date.now()) {
+                        // Token expired: attempt silent refresh before wiping!
+                        try {
+                            const ref = await fetch('/api/auth/refresh-session', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                                body: JSON.stringify({ token })
+                            });
+                            if (ref.ok) {
+                                const d = await ref.json();
+                                if (d.token) {
+                                    localStorage.setItem('supabase_token', d.token);
+                                    window.location.href = '/agents';
+                                    return;
+                                }
+                            }
+                        } catch(e) {}
                         localStorage.removeItem('supabase_token');
                         return;
                     }
                 } catch(e) {}
                 window.location.href = '/agents';
             }
-            else if (token === 'oauth_success_token') localStorage.removeItem('supabase_token');
+            else if (token === 'oauth_success_token') {
+                localStorage.removeItem('supabase_token');
+            } else {
+                // Check if cookie exists to auto-restore session
+                try {
+                    const ref = await fetch('/api/auth/refresh-session', { method: 'POST' });
+                    if (ref.ok) {
+                        const d = await ref.json();
+                        if (d.token) {
+                            localStorage.setItem('supabase_token', d.token);
+                            if (d.email) localStorage.setItem('user_email', d.email);
+                            window.location.href = '/agents';
+                        }
+                    }
+                } catch(e) {}
+            }
         };
     </script>
 </body>

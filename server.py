@@ -3326,10 +3326,10 @@ async def google_callback(request: Request, code: str = None, state: str = None,
             
             success = supabase_adapter.store_google_refresh_token(user_id, refresh_token)
             if success:
-                from dependencies import create_session_token
-                session_token = create_session_token(str(user_id), str(email), str(name or ""))
-                print(f"[OAuth Login] Created 6-Month Token for user {user_id} ({email})")
-                return HTMLResponse(f"""<!DOCTYPE html><html><head><title>Connecting...</title></head><body>
+                from dependencies import create_session_token, ONE_YEAR_SECONDS
+                session_token = create_session_token(str(user_id), str(email), str(name or ""), duration_seconds=ONE_YEAR_SECONDS)
+                print(f"[OAuth Login] Created 1-Year Token for user {user_id} ({email})")
+                response = HTMLResponse(f"""<!DOCTYPE html><html><head><title>Connecting...</title></head><body>
                     <script>
                         if (window.opener) {{
                             window.opener.postMessage({{
@@ -3346,6 +3346,15 @@ async def google_callback(request: Request, code: str = None, state: str = None,
                     </script>
                     <p style="font-family:sans-serif;color:#666;text-align:center;margin-top:40px">Redirecting...</p>
                 </body></html>""")
+                response.set_cookie(
+                    key="zyphra_token",
+                    value=session_token,
+                    max_age=ONE_YEAR_SECONDS,
+                    httponly=False,
+                    samesite="lax",
+                    path="/"
+                )
+                return response
             else:
                 print(f"[OAuth Login] Failed to save token. Check server logs above for Supabase error details.")
                 return HTMLResponse("<h1>Error: Could not save token. Check server logs.</h1>")
@@ -3377,10 +3386,19 @@ async def google_callback(request: Request, code: str = None, state: str = None,
 
             success = supabase_adapter.store_google_refresh_token(user_id, refresh_token)
             if success:
-                from dependencies import create_session_token
-                session_token = create_session_token(str(user_id))
+                from dependencies import create_session_token, ONE_YEAR_SECONDS
+                session_token = create_session_token(str(user_id), duration_seconds=ONE_YEAR_SECONDS)
                 print(f"[OAuth Auth] Token Saved to DB for user {user_id}")
-                return HTMLResponse(f"<h1>Success! Google Connected. you may close this window.</h1><script>window.opener.postMessage({{'type': 'google-connected', 'user_id': '{user_id}', 'token': '{session_token}'}}, '*'); setTimeout(() => window.close(), 2000);</script>")
+                response = HTMLResponse(f"<h1>Success! Google Connected. you may close this window.</h1><script>window.opener.postMessage({{'type': 'google-connected', 'user_id': '{user_id}', 'token': '{session_token}'}}, '*'); setTimeout(() => window.close(), 2000);</script>")
+                response.set_cookie(
+                    key="zyphra_token",
+                    value=session_token,
+                    max_age=ONE_YEAR_SECONDS,
+                    httponly=False,
+                    samesite="lax",
+                    path="/"
+                )
+                return response
             else:
                 print(f"[OAuth Auth] Failed to save token to DB.")
                 return HTMLResponse("<h1>Database Error: Could not save token. Check server logs.</h1>")
@@ -3395,19 +3413,100 @@ async def google_callback(request: Request, code: str = None, state: str = None,
 @app.get("/api/auth/session")
 @app.post("/api/auth/session")
 async def get_or_upgrade_session(user: dict = Depends(get_current_user)):
-    """Returns a fresh 6-month session token for the current authenticated user."""
-    from dependencies import create_session_token, SIX_MONTHS_SECONDS
+    """Returns a fresh 1-year session token for the current authenticated user and sets cookie."""
+    from dependencies import create_session_token, ONE_YEAR_SECONDS
     user_id = getattr(user, "id", None) or (user.get("id") if isinstance(user, dict) else str(user))
     email = getattr(user, "email", None) or (user.get("email", "") if isinstance(user, dict) else "")
     metadata = getattr(user, "user_metadata", {}) or (user.get("user_metadata", {}) if isinstance(user, dict) else {}) or {}
     name = metadata.get("full_name", "") if isinstance(metadata, dict) else ""
-    token = create_session_token(str(user_id), str(email), str(name))
-    return {
+    token = create_session_token(str(user_id), str(email), str(name), duration_seconds=ONE_YEAR_SECONDS)
+    response = JSONResponse(content={
         "token": token,
-        "expires_in": SIX_MONTHS_SECONDS,
+        "expires_in": ONE_YEAR_SECONDS,
         "user_id": str(user_id),
         "email": str(email)
-    }
+    })
+    response.set_cookie(
+        key="zyphra_token",
+        value=token,
+        max_age=ONE_YEAR_SECONDS,
+        httponly=False,
+        samesite="lax",
+        path="/"
+    )
+    return response
+
+
+@app.post("/api/auth/refresh-session")
+@app.get("/api/auth/refresh-session")
+async def refresh_session_token(request: Request):
+    """
+    Silent session refresh endpoint:
+    Accepts current or recently expired (within 90-day grace period) session token via:
+    1. Authorization: Bearer <token>
+    2. Cookie 'zyphra_token'
+    3. Body or Query parameter 'token'
+    Validates HMAC signature and issues a fresh 1-year token.
+    """
+    from dependencies import verify_zyphra_token, create_session_token, ONE_YEAR_SECONDS
+    token = None
+    auth_hdr = request.headers.get("Authorization", "")
+    if auth_hdr.startswith("Bearer "):
+        token = auth_hdr[7:].strip()
+    if not token:
+        token = request.cookies.get("zyphra_token")
+    if not token:
+        token = request.query_params.get("token")
+    if not token:
+        try:
+            body = await request.json()
+            token = body.get("token")
+        except Exception:
+            pass
+
+    if not token:
+        raise HTTPException(status_code=401, detail="No session token provided for refresh.")
+
+    payload = verify_zyphra_token(token, allow_expired_grace=True)
+    if not payload:
+        # Fallback: check if valid Supabase token
+        try:
+            from backend.supabase_client import supabase
+            sb_user = supabase.auth.get_user(token)
+            if sb_user and sb_user.user:
+                uid = str(sb_user.user.id)
+                email = str(sb_user.user.email or "")
+                name = (sb_user.user.user_metadata or {}).get("full_name", "")
+                new_token = create_session_token(uid, email, name, duration_seconds=ONE_YEAR_SECONDS)
+                resp = JSONResponse(content={"token": new_token, "expires_in": ONE_YEAR_SECONDS, "user_id": uid, "email": email})
+                resp.set_cookie(key="zyphra_token", value=new_token, max_age=ONE_YEAR_SECONDS, httponly=False, samesite="lax", path="/")
+                return resp
+        except Exception:
+            pass
+        raise HTTPException(status_code=401, detail="Invalid token signature or expired beyond grace period.")
+
+    uid = payload.get("user_id") or payload.get("sub")
+    email = payload.get("email", "")
+    name = payload.get("name", "")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Invalid token payload.")
+
+    new_token = create_session_token(str(uid), str(email), str(name), duration_seconds=ONE_YEAR_SECONDS)
+    response = JSONResponse(content={
+        "token": new_token,
+        "expires_in": ONE_YEAR_SECONDS,
+        "user_id": str(uid),
+        "email": str(email)
+    })
+    response.set_cookie(
+        key="zyphra_token",
+        value=new_token,
+        max_age=ONE_YEAR_SECONDS,
+        httponly=False,
+        samesite="lax",
+        path="/"
+    )
+    return response
 
 
 # --- TELEPHONY ADMIN STUB ---

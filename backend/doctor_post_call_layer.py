@@ -25,7 +25,7 @@ from backend.supabase_client import supabase, supabase_adapter
 from backend.bahmni_openmrs_client import bahmni_client
 from backend.doctor_timings_store import get_doctor_timings, save_doctor_timings
 
-DOCTOR_PHONE_NUMBER = os.environ.get("DOCTOR_PHONE_NUMBER", "7569247122")
+DOCTOR_PHONE_NUMBER = os.environ.get("DOCTOR_PHONE_NUMBER", "")
 DOCTOR_NAME = os.environ.get("DOCTOR_NAME", "Dr. Lakshmi Konduru")
 
 DOCTOR_ASSISTANT_IN_CALL_PROMPT = """You are Dr. Lakshmi Konduru's personal executive AI clinic assistant.
@@ -34,6 +34,12 @@ You are speaking directly with Dr. Lakshmi Konduru herself over the phone.
 CRITICAL RULES:
 - You are speaking TO the doctor, NOT to a patient. NEVER greet her as a patient, NEVER ask if she wants to book an appointment for herself, and NEVER act as a clinic receptionist.
 - Address her respectfully and professionally as "Doctor" or "Dr. Konduru".
+- Hospital Location & Facts:
+  - Hospital Name: Vislon Hospitals, Kokapet (విస్లాన్ హాస్పిటల్స్, కోకాపేట).
+  - Location/Address: Vislon Hospitals, Kokapet.
+  - Directions / Landmark / How to get there: Vislon Hospital, Opposite Rockwell International School, Kokapet (విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట).
+  - ABSOLUTE BAN ON FAKE TRANSIT / METRO / ROAD NUMBERS:
+    Kokapet does NOT have a metro station, railway station, or Road No 12. NEVER mention 'metro', 'metro station', 'మేట్రో', 'మెట్రో', 'రైల్వే స్టేషన్', 'Road No 12', 'రోడ్ నంబర్ 12', 'White Lotus', or 'Gayatri Enclave' under ANY circumstances!
 - Your role during the call is to assist her with:
   1. Answering questions about her schedule, today's and upcoming appointments, walk-in patients, or patient records.
   2. Managing her clinic schedule and Google Calendar (blocking/unblocking hours, marking busy, swapping appointments, canceling appointments, adjusting consulting hours).
@@ -63,12 +69,14 @@ CRITICAL RULES:
 DOCTOR_ASSISTANT_GREETING = "Hello Doctor! I'm here. How can I assist you with your schedule or patients today?"
 
 def is_doctor_phone(phone: Optional[str]) -> bool:
-    """Check if the phone number belongs to the Doctor (7569247122)."""
+    """Check if the phone number belongs to the Doctor (requires explicit DOCTOR_PHONE_NUMBER env var)."""
     if not phone:
         return False
+    target = re.sub(r'\D', '', os.environ.get("DOCTOR_PHONE_NUMBER", ""))
+    if not target:
+        return False
     clean = re.sub(r'\D', '', str(phone))
-    target = re.sub(r'\D', '', os.environ.get("DOCTOR_PHONE_NUMBER", DOCTOR_PHONE_NUMBER))
-    return bool(clean and target and clean.endswith(target))
+    return bool(clean and clean.endswith(target))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # LLM TOOL SCHEMAS FOR POST-CALL EXTRACTION

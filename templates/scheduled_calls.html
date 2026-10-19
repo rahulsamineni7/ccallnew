@@ -59,8 +59,27 @@
             setTimeout(()=>{toast.classList.add('translate-x-full');setTimeout(()=>toast.remove(),300);},d);
         }
 
+        async function trySilentRefresh() {
+            const t = localStorage.getItem('supabase_token');
+            try {
+                const res = await fetch('/api/auth/refresh-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': t ? ('Bearer ' + t) : '' },
+                    body: JSON.stringify({ token: t || '' })
+                });
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d.token) {
+                        localStorage.setItem('supabase_token', d.token);
+                        return d.token;
+                    }
+                }
+            } catch(e) {}
+            return null;
+        }
+
         async function api(path, opts={}) {
-            const token = localStorage.getItem('supabase_token');
+            let token = localStorage.getItem('supabase_token');
             const headers = {'Content-Type':'application/json', 'Authorization': 'Bearer '+token, ...(opts.headers||{})};
             let res;
             try {
@@ -69,7 +88,20 @@
                 console.error('[api] network', path, netErr);
                 return null;
             }
-            if (res.status === 401 || res.status === 403) { localStorage.clear(); window.location.href = '/login'; return null; }
+            if (res.status === 401 || res.status === 403) {
+                console.warn('[Auth] 401 in api, attempting silent refresh...');
+                const refreshed = await trySilentRefresh();
+                if (refreshed) {
+                    headers['Authorization'] = 'Bearer ' + refreshed;
+                    try {
+                        res = await fetch(path, {...opts, headers});
+                    } catch(e) { return null; }
+                } else {
+                    localStorage.clear();
+                    window.location.href = '/login';
+                    return null;
+                }
+            }
             if (!res.ok) {
                 let msg = res.statusText;
                 try { const j = await res.json(); msg = j.detail || msg; } catch(e) {}

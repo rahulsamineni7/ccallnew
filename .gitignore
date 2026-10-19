@@ -78,3 +78,5 @@ test_call.wav
 *_old.*
 *_backup.*
 
+
+*.tar.gz

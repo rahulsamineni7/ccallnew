@@ -2,7 +2,7 @@ import os
 import time
 import jwt
 from typing import Optional
-from fastapi import Depends, HTTPException, status, Header
+from fastapi import Depends, HTTPException, status, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from backend.supabase_client import supabase
 
@@ -15,7 +15,10 @@ JWT_SECRET = (
     or "zyphra-labs-auth-secret-key-2026"
 )
 
-SIX_MONTHS_SECONDS = 180 * 24 * 3600  # 180 days = 15,552,000s (~6 months)
+# Set session lifespan to 1 year (365 days = 31,536,000s)
+ONE_YEAR_SECONDS = 365 * 24 * 3600
+# Keep SIX_MONTHS_SECONDS for backward compatibility with existing imports
+SIX_MONTHS_SECONDS = ONE_YEAR_SECONDS
 
 class ZyphraUser:
     def __init__(self, uid: str, uemail: str = "", metadata: dict = None):
@@ -53,8 +56,8 @@ class ZyphraUser:
     def __repr__(self):
         return self.__str__()
 
-def create_session_token(user_id: str, email: str = "", name: str = "") -> str:
-    """Create a high-durability JWT token valid for 6 months (180 days)."""
+def create_session_token(user_id: str, email: str = "", name: str = "", duration_seconds: int = ONE_YEAR_SECONDS) -> str:
+    """Create a high-durability JWT token valid for 1 year (365 days)."""
     now = int(time.time())
     payload = {
         "sub": str(user_id),
@@ -62,24 +65,60 @@ def create_session_token(user_id: str, email: str = "", name: str = "") -> str:
         "email": str(email or ""),
         "name": str(name or ""),
         "iat": now,
-        "exp": now + SIX_MONTHS_SECONDS,
+        "exp": now + duration_seconds,
         "iss": "zyphra"
     }
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
 
-def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+def verify_zyphra_token(token: str, allow_expired_grace: bool = False) -> Optional[dict]:
     """
-    Verifies the Bearer Token.
+    Decodes and validates a Zyphra JWT token.
+    If allow_expired_grace is True, allows tokens expired within the last 90 days.
+    """
+    if not token or not isinstance(token, str):
+        return None
+    token = token.strip()
+    try:
+        if allow_expired_grace:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"], options={"verify_exp": False})
+            now = int(time.time())
+            exp = payload.get("exp", 0)
+            # 90-day grace period after expiration
+            if exp and (now - exp) > (90 * 24 * 3600):
+                return None
+            return payload
+        else:
+            return jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    except Exception:
+        return None
+
+def get_current_user(
+    request: Request = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
+):
+    """
+    Verifies the user identity via:
+    1. Bearer Token in Authorization header
+    2. Cookie 'zyphra_token'
+    3. Query parameter 'token'
     Supports:
-    1. Zyphra 6-month JWT tokens (signed with JWT_SECRET, valid for 180 days)
-    2. Supabase Auth JWT tokens (verified via Supabase API)
+    - Zyphra 1-Year JWT tokens (signed with JWT_SECRET, valid for 365 days)
+    - Supabase Auth JWT tokens (verified via Supabase API)
     """
-    if not credentials or not credentials.credentials:
+    token = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif request is not None:
+        token = request.cookies.get("zyphra_token")
+        if not token:
+            token = request.query_params.get("token")
+        if token:
+            token = token.strip()
+
+    if not token:
         raise HTTPException(status_code=401, detail="Not authenticated. Please log in.")
 
-    token = credentials.credentials.strip()
-
-    # 1. First check if it's a Zyphra 6-month token
+    # 1. First check if it's a Zyphra 1-year HS256 token
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
         uid = payload.get("user_id") or payload.get("sub")
@@ -90,7 +129,7 @@ def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depen
                 metadata={"full_name": payload.get("name", ""), "provider": "google"}
             )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Session expired (6-month token expired). Please log in again.")
+        raise HTTPException(status_code=401, detail="Session expired. Please refresh session or log in again.")
     except Exception:
         # Not a Zyphra HS256 token, try Supabase
         pass

@@ -702,6 +702,7 @@ async def list_follow_ups(
         except Exception as _ehr_err:
             print(f"[FOLLOW-UPS] Bahmni sync error: {_ehr_err}")
 
+    d = None
     if date_str:
         try:
             d = dt.date.fromisoformat(date_str)

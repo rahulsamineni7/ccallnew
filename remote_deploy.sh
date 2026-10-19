@@ -93,6 +93,7 @@ if [ ! -f "$PY_BIN" ]; then
 fi
 
 $PY_BIN -m compileall -q /opt/zyphra/routes /opt/zyphra/backend
+$PY_BIN -m py_compile /opt/zyphra/dependencies.py
 $PY_BIN -m py_compile /opt/zyphra/server.py
 $PY_BIN -m py_compile /opt/zyphra/agent_groq.py
 $PY_BIN -m py_compile /opt/zyphra/vobiz_sdk_routes.py

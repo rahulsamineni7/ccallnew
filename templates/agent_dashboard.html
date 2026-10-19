@@ -806,15 +806,56 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
-        (async()=>{try{const sb=supabase.createClient('https://zucqctoevjgarklljyuc.supabase.co','sb_publishable_rZjyDpFpB--JOnLvUk2v0Q_toB2ydfO');setInterval(async()=>{try{const{data}=await sb.auth.refreshSession();if(data?.session)localStorage.setItem('supabase_token',data.session.access_token);}catch(e){}},45*60*1000);}catch(e){}})();
+        function isLongLivedToken(tok) {
+            if (!tok) return false;
+            try {
+                const p = JSON.parse(atob(tok.split('.')[1]));
+                return p.exp && (p.exp * 1000 - Date.now()) > 7 * 24 * 3600 * 1000;
+            } catch(e) { return false; }
+        }
+
+        async function trySilentRefresh() {
+            const t = localStorage.getItem('supabase_token');
+            try {
+                const res = await fetch('/api/auth/refresh-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': t ? ('Bearer ' + t) : '' },
+                    body: JSON.stringify({ token: t || '' })
+                });
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d.token) {
+                        localStorage.setItem('supabase_token', d.token);
+                        return d.token;
+                    }
+                }
+            } catch(e) {}
+            return null;
+        }
+
+        // Periodic heartbeat refresh every 6 hours
+        setInterval(async () => {
+            await trySilentRefresh();
+        }, 6 * 3600 * 1000);
 
         async function apiFetch(url, opts={}) {
-            const t = localStorage.getItem('supabase_token');
+            let t = localStorage.getItem('supabase_token');
             if (!t) { window.location.href='/login'; return null; }
             const h = {'Content-Type':'application/json','Authorization':`Bearer ${t}`,...(opts.headers||{})};
             if (opts.body instanceof FormData) delete h['Content-Type'];
-            const r = await fetch(url,{...opts,headers:h});
-            if (r.status===401||r.status===403){localStorage.clear();window.location.href='/login';return null;}
+            let r = await fetch(url,{...opts,headers:h});
+            if (r.status===401||r.status===403) {
+                console.warn('[Auth] 401 in apiFetch, attempting silent refresh...');
+                const refreshed = await trySilentRefresh();
+                if (refreshed) {
+                    h['Authorization'] = `Bearer ${refreshed}`;
+                    r = await fetch(url,{...opts,headers:h});
+                    if (r.ok) return r;
+                }
+                localStorage.clear();
+                window.location.href='/login';
+                return null;
+            }
             return r;
         }
 

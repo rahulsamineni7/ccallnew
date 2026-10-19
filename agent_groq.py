@@ -1521,6 +1521,24 @@ class GroqAgent:
         t = re.sub(r'(?i)\b(?:near\s+|opposite\s+|beside\s+|behind\s+)?microsoft(?:\s+campus|\s+office|\s+building)?\b', ' Opposite Rockwell International School ', t)
         t = re.sub(r'(?:దగ్గర|ఎదురుగా|పక్కన)?\s*మైక్రోసాఫ్ట్(?:\s*క్యాంపస్)?(?:\s*(?:దగ్గర|ఎదురుగా|పక్కన))?', ' రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా ', t)
         t = re.sub(r'(?:के\s+सामने|के\s+पास)?\s*माइक्रोसॉफ्ट(?:\s*कैंपस)?(?:\s*(?:के\s+सामने|के\s+पास))?', ' रॉकवेल इंटरनेशनल स्कूल के सामने ', t)
+        # Strip / sanitize accidental 'White Lotus' or 'Gayatri Enclave' mentions
+        t = re.sub(r'(?i)\b(?:white\s*lotus|gayatri\s*enclave)\b,?\s*', '', t)
+        t = re.sub(r'(?:వైట్\s*లోటస్|గాయత్రి\s*ఎన్‌క్లేవ్),?\s*', '', t)
+        t = re.sub(r'(?:व्हाइट\s*लोटस|गायत्री\s*एन्क्लेव),?\s*', '', t)
+        # Strip / sanitize accidental 'metro', 'railway', 'bus stand', or 'road number 12' hallucinations
+        t = re.sub(r'(?i)\b(?:kokapet\s+)?metro(?:\s+station)?(?:\s+(?:ki|ke|daggara|lo|nundi|se|near|walking|distance))?\b', ' Rockwell International School ', t)
+        t = re.sub(r'(?i)\b(?:road\s*(?:no\.?|number)?\s*12)\b', 'Kokapet', t)
+        t = re.sub(r'కోకాపేట\s*(?:మేట్రో|మెట్రో)\s*స్టేషన్(?:కి|లో|దగ్గర)?', 'రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా', t)
+        t = re.sub(r'(?:మేట్రో|మెట్రో)\s*స్టేషన్(?:కి|లో|దగ్గర)?', 'రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా', t)
+        t = re.sub(r'(?:మేట్రో|మెట్రో)(?:\s*స్టేషన్)?(?:కి|లో|దగ్గర)?', 'రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా', t)
+        t = re.sub(r'రోడ్\s*నంబర్\s*12(?:కి|లో|వద్ద|దగ్గర)?', 'కోకాపేట', t)
+        t = re.sub(r'రోడ్డు\s*నెంబర్\s*12(?:కి|లో|వద్ద|దగ్గర)?', 'కోకాపేట', t)
+        t = re.sub(r'मेट्रो\s*स्टेशन(?:के|पास)?', 'रॉकवेल इंटरनेशनल स्कूल के सामने', t)
+        t = re.sub(r'रोड\s*नंबर\s*12', 'कोकापेट', t)
+        t = re.sub(r'(?i)\b5\s*(?:minutes?|mins?)\s*walking\s*(?:distance)?(?:\s*(?:from|to|away))?\b', '', t)
+        t = re.sub(r'5\s*నిమిషాల\s*నడక\s*దూరంలో,?', '', t)
+        t = re.sub(r'5\s*మినిట్ల\s*నడక\s*దూరంలో,?', '', t)
+        t = re.sub(r'5\s*मिनट\s*की\s*दूरी\s*पर,?', '', t)
         t = re.sub(r'\s{2,}', ' ', t).strip()
         t = re.sub(r'\s+([.,?!])', r'\1', t)
         t = re.sub(r'^[.,?!]\s*', '', t).strip()
@@ -3211,6 +3229,11 @@ class GroqAgent:
         return opd_start_hour, opd_start_min, opd_end_hour, opd_end_min, opd_label
 
     def _get_basic_hospital_info_response(self, text: str = None) -> str:
+        if not text and hasattr(self, "history") and self.history:
+            for m in reversed(self.history):
+                if isinstance(m, dict) and m.get("role") == "user":
+                    text = m.get("content", "")
+                    break
         lang = getattr(self, "_detected_lang", None) or getattr(self, "language", None) or getattr(self, "lang", "te") or "te"
         if text:
             if re.search(r'[\u0C00-\u0C7F]', text):
@@ -3271,13 +3294,13 @@ class GroqAgent:
         ) and not is_asking_calling_from
 
         is_asking_directions = bool(
-            re.search(r'\b(directions?|route|way\s+to|how\s+to\s+reach|how\s+do\s+i\s+reach|how\s+can\s+i\s+reach|landmark|landmarks)\b', t_low)
-            or any(w in t_low for w in ("దారి", "రూట్", "ఎలా రావాలి", "ఎలా చేరుకోవాలి", "రావడానికి దారి", "రాస్తా", "रास्ता", "दिशा", "कैसे पहुंचे"))
+            re.search(r'\b(directions?|route|way\s+to|how\s+to\s+reach|how\s+do\s+i\s+reach|how\s+can\s+i\s+reach|how\s+to\s+get\s+there|landmark|landmarks|road\s*(?:no\.?|number)?)\b', t_low)
+            or any(w in t_low for w in ("దారి", "రూట్", "ఎలా రావాలి", "ఎలా చేరుకోవాలి", "రావడానికి దారి", "రాస్తా", "ల్యాండ్‌మార్క్", "లాండ్‌మార్క్", "ల్యాండ్ మార్క్", "రోడ్ నంబర్", "రోడ్డు నెంబర్", "రోడ్డు", "రావలసి", "రావడానికి", "రావాలి", "रास्ता", "दिशा", "कैसे पहुंचे", "लैंडमार्क", "रोड नंबर"))
         ) and not is_asking_calling_from
 
         is_asking_location = bool(
-            re.search(r'\b(location|address|where|ekada|ekkada|ekadundi|ekkadundi|kidhar|kahan|kaha|daggara|place|area)\b', t_low)
-            or any(w in t_low for w in ("ఎక్కడ", "ఎక్కడుంది", "ఎకడవంది", "అడ్రస్", "అడ్రెస్", "కలినిక్ ఎక్కడ", "హాస్పిటల్ ఎక్కడ", "कहाँ", "पता", "किधर"))
+            re.search(r'\b(location|address|where|ekada|ekkada|ekadundi|ekkadundi|kidhar|kahan|kaha|daggara|place|area|located)\b', t_low)
+            or any(w in t_low for w in ("ఎక్కడ", "ఎక్కడుంది", "ఎకడవంది", "అడ్రస్", "అడ్రెస్", "కలినిక్ ఎక్కడ", "హాస్పిటల్ ఎక్కడ", "ఉందండి", "ఉంది", "కదా", "कहाँ", "पता", "किधर", "कहा"))
         ) and not is_asking_calling_from and not is_asking_directions
 
         is_asking_doctor = bool(re.search(r'\b(doctor|dr\.?)\b|డాక్టర్|डॉक्टर', t_low)) and not is_asking_calling_from
@@ -3332,8 +3355,10 @@ class GroqAgent:
                 return "డాక్టర్ గారి కన్సల్టేషన్ ఫీజు ₹650 అండి. మీరు అపాయింట్‌మెంట్ బుక్ చేయమంటారా?"
             elif is_asking_calling_from:
                 return "నేను విస్లాన్ హాస్పిటల్ లోని డాక్టర్ లక్ష్మి కొండూరు గారి ఆఫీస్ నుంచి మాట్లాడుతున్నాను అండి. చెప్పండి, ఎలా సహాయపడమంటారు?"
-            elif is_asking_directions or is_asking_location:
-                return "విస్లాన్ హాస్పిటల్ అడ్రస్: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్ అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
+            elif is_asking_directions:
+                return "విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
+            elif is_asking_location:
+                return "విస్లాన్ హాస్పిటల్స్, కోకాపేట అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
             elif is_asking_today:
                 return f"ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {te_timings} అందుబాటులో ఉంటారు అండి."
             elif is_asking_sunday:
@@ -3368,8 +3393,10 @@ class GroqAgent:
                 return "डॉक्टर का कंसल्टेशन फीस ₹650 है। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?"
             elif is_asking_calling_from:
                 return "मैं विस्लॉन हॉस्पिटल में डॉ. लक्ष्मी कोंडुरु के ऑफिस से बात कर रही हूँ। बताइए, कैसे मदद करूँ?"
-            elif is_asking_directions or is_asking_location:
-                return "विस्लॉन हॉस्पिटल का पता: व्हाइट लोटस, गायत्री एन्क्लेव, रॉकवेल इंटरनेशनल स्कूल के सामने, कोकापेट, हैदराबाद है। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
+            elif is_asking_directions:
+                return "विस्लोन हॉस्पिटल, रॉकवेल इंटरनेशनल स्कूल के सामने, कोकापेट। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
+            elif is_asking_location:
+                return "विस्लोन हॉस्पिटल्स, कोकापेट। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
             elif is_asking_today:
                 return f"आज डॉ. लक्ष्मी कोंडुरु {hi_timings} उपलब्ध रहेंगी।"
             elif is_asking_sunday:
@@ -3405,8 +3432,10 @@ class GroqAgent:
                 return "The consultation fee is ₹650. Would you like to book an appointment?"
             elif is_asking_calling_from:
                 return "This is Dr. Lakshmi Konduru's office at Vislon Hospital. How can I help you today?"
-            elif is_asking_directions or is_asking_location:
-                return "Vislon Hospital is located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. Dr. Lakshmi Konduru is seeing patients there."
+            elif is_asking_directions:
+                return "Vislon Hospital, Opposite Rockwell International School, Kokapet. Dr. Lakshmi Konduru consults there."
+            elif is_asking_location:
+                return "Vislon Hospitals, Kokapet. Dr. Lakshmi Konduru consults there."
             elif is_asking_today:
                 return f"Today, Dr. Lakshmi Konduru is available from {en_timings}."
             elif is_asking_sunday:
@@ -8969,10 +8998,12 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 f"CRITICAL RULES:\n"
                 f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'ఎలుడు' or 'elundu' or 'elundi' or 'eludu' or 'ellundi' or 'elundhi' or 'eludhi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
                 f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
-                f"2. Hospital Address & Location: Dr. Lakshmi Konduru consults at Vislon Hospital, located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
-                f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
-                f"CRITICAL: If asked for location, address, route, or landmarks, ALWAYS state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
-                f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances!\n"
+                f"2. Hospital Location & Directions:\n"
+                f"   - Location/Address: Vislon Hospitals, Kokapet (విస్లాన్ హాస్పిటల్స్, కోకాపేట).\n"
+                f"   - Directions / How to get there / Landmark: Vislon Hospital, Opposite Rockwell International School, Kokapet (విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట).\n"
+                f"   - CRITICAL: When asked for location or address, say: 'Vislon Hospitals, Kokapet.' When asked for directions, route, or how to get there, say: 'Vislon Hospital, Opposite Rockwell International School, Kokapet.'\n"
+                f"   - ABSOLUTE BAN ON FAKE TRANSIT / METRO / ROAD NUMBERS: Kokapet does NOT have a metro station, railway station, or Road No 12! NEVER mention 'metro', 'metro station', 'మేట్రో', 'మెట్రో', 'రైల్వే స్టేషన్', 'Road No 12', 'రోడ్ నంబర్ 12', or any unverified transit stations. The ONLY allowed landmark is 'Opposite Rockwell International School, Kokapet'. If asked for road number, say 'Kokapet, Hyderabad'.\n"
+                f"   - NEVER mention White Lotus, Gayatri Enclave, Microsoft, Freedom Hospitals, DIA Clinic, Banjara Hills, Jubilee Hills, or any other area/landmark under any circumstances!\n"
                 f"3. CRITICAL TIMING VS FEE DISTINCTION IN TELUGU:\n"
                 f"   - When caller asks 'ఎన్నింటికి వస్తుంది మేడం?' or 'ఎన్ని గంటలకు వస్తారు?' or 'ఎప్పుడు వస్తారు?' ('At what time does the doctor come / arrive?'), this is a TIMING question! You MUST answer with doctor consulting hours ({opd_label}), e.g.: 'డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు అందుబాటులో ఉంటారు.' NEVER quote the fee (650 rupees) when asked 'ఎన్నింటికి' or 'ఎన్ని గంటలకు'!\n"
                 f"   - Consultation fee (650 rupees) is ONLY quoted when caller explicitly asks about fee/money ('ఫీజు ఎంత', 'డబ్బులు ఎంత').\n\n"
@@ -13044,6 +13075,29 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             self._update_current_node(user_text)
             print(f"[NODE-STATE] Current node: {getattr(self, '_current_node', 'CHECK_AVAILABILITY')}")
 
+        # Fast deterministic guard for location / directions inquiries (zero latency, zero hallucination)
+        _u_low = (user_text or "").lower()
+        _is_asking_dir_or_loc = bool(
+            re.search(r'\b(directions?|route|way\s+to|how\s+to\s+reach|how\s+do\s+i\s+reach|how\s+can\s+i\s+reach|how\s+to\s+get\s+there|landmark|landmarks|road\s*(?:no\.?|number)?)\b', _u_low)
+            or re.search(r'\b(location|address|where|ekada|ekkada|ekadundi|ekkadundi|kidhar|kahan|kaha|daggara|place|area|located)\b', _u_low)
+            or any(w in _u_low for w in ("దారి", "రూట్", "ఎలా రావాలి", "ఎలా చేరుకోవాలి", "రావడానికి దారి", "ల్యాండ్‌మార్క్", "లాండ్‌మార్క్", "ల్యాండ్ మార్క్", "రోడ్ నంబర్", "రోడ్డు నెంబర్", "రోడ్డు", "రావలసి", "రావడానికి", "రావాలి", "ఎక్కడ", "ఎక్కడుంది", "ఎకడవంది", "అడ్రస్", "అడ్రెస్", "కలినిక్ ఎక్కడ", "హాస్పిటల్ ఎక్కడ", "ఉందండి", "कहाँ", "पता", "किधर", "रास्ता", "लैंडमार्क", "रोड नंबर"))
+        )
+        if (
+            _is_asking_dir_or_loc
+            and not getattr(self, "_is_doctor_call", False)
+            and not self._has_appointment_booking_mention(user_text)
+            and not self._coerce_date_to_iso(user_text)
+            and not self._extract_time_candidate(user_text)
+        ):
+            _fast_resp = self._get_basic_hospital_info_response(user_text)
+            if _fast_resp:
+                print(f"[FAST-ANSWER] Zero-latency location/directions intercept: {_fast_resp!r}")
+                self.history.append({"role": "assistant", "content": _fast_resp})
+                yield {"agent": _fast_resp}, None
+                async for _, audio in self.say(_fast_resp):
+                    if audio: yield None, audio
+                return
+
         current_ist = datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)
 
         upcoming_days = []
@@ -13477,10 +13531,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             )
         else:
             _location_rule = (
-                f"\n[CLINIC LOCATION & ADDRESS]: Vislon Hospital is located at: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet, Hyderabad. "
-                f"Address in Telugu: వైట్ లోటస్, గాయత్రి ఎన్‌క్లేవ్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట, హైదరాబాద్. "
-                f"If asked where it is located or for address/directions/landmarks, state: White Lotus, Gayatri Enclave, Opposite Rockwell International School, Kokapet. "
-                f"NEVER mention Microsoft, Microsoft campus, Banjara Hills, Jubilee Hills, or any other landmark/area under any circumstances."
+                f"\n[CLINIC LOCATION & DIRECTIONS]:\n"
+                f"- Location/Address: Vislon Hospitals, Kokapet.\n"
+                f"- Directions / How to get there: Vislon Hospital, Opposite Rockwell International School, Kokapet.\n"
+                f"- In Telugu: లొకేషన్/అడ్రస్: 'విస్లాన్ హాస్పిటల్స్, కోకాపేట'. దారి/ఎలా రావాలి/ల్యాండ్‌మార్క్: 'విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట'.\n"
+                f"- When asked for location/address: say 'Vislon Hospitals, Kokapet.' When asked for directions/how to get there: say 'Vislon Hospital, Opposite Rockwell International School, Kokapet.'\n"
+                f"- ABSOLUTE BAN ON FAKE TRANSIT / METRO / ROAD NUMBERS: Kokapet does NOT have a metro station, railway station, or Road No 12! NEVER say 'metro', 'metro station', 'మేట్రో', 'మెట్రో', 'రైల్వే స్టేషన్', 'Road No 12', 'రోడ్ నంబర్ 12', or any unverified transit stations. The ONLY allowed landmark is 'Opposite Rockwell International School, Kokapet'. If asked for road number, say 'Kokapet, Hyderabad'.\n"
+                f"- NEVER mention White Lotus, Gayatri Enclave, Microsoft, Freedom Hospitals, DIA Clinic, or any other name."
             )
         _spoken_time_rule = _SPOKEN_TIME_RULE
 
@@ -13488,6 +13545,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             dynamic_ctx = (
                 f"[SYSTEM CONTEXT — DOCTOR ASSISTANT MODE]\n"
                 f"You are the Doctor's Personal Assistant speaking directly to the Doctor.\n"
+                + _location_rule
                 + _connectivity_rule
                 + _lang_line
             ).strip()
