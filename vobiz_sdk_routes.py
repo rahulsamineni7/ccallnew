@@ -659,7 +659,7 @@ def synthesize_greeting_sync(greeting_text: str, voice_id: str = None, lang: str
 async def warm_greeting_cache():
     """Prime in-memory greeting cache on server startup so the very first call has 0ms latency."""
     try:
-        def_greet = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+        def_greet = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ చేయబడవచ్చు. చెప్పండి అండి, మీకు ఎలా సహాయపడమంటారు?"
         aud = await asyncio.to_thread(synthesize_greeting_sync, def_greet, "kavitha_te_conversation", "te-IN")
         if aud:
             print(f"[CACHE-WARM] Warmed default Telugu greeting ({len(aud)}B)")
@@ -2859,7 +2859,7 @@ async def _handle_ws(websocket: WebSocket):
                 except Exception:
                     pass
             if not txt:
-                txt = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+                txt = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ చేయబడవచ్చు. చెప్పండి అండి, మీకు ఎలా సహాయపడమంటారు?"
 
             # Record greeting into history immediately so first user utterance has full context
             if agent:

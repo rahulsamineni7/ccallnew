@@ -2742,7 +2742,8 @@ class GroqAgent:
             )
 
     def _is_caller_explicitly_asking_transfer(self, user_text: str) -> bool:
-        """Returns True ONLY if the caller's speech in this turn explicitly asks for a human, staff, or transfer."""
+        """Returns True if the caller's speech asks for a human/staff/doctor/anyone else,
+        OR mentions scans/reports/documentation, OR mentions medication/medicines, OR mentions emergency/urgent symptoms."""
         if not user_text or not str(user_text).strip():
             return False
         # Inquiries about Visilon / Vizlon hospital must NEVER trigger transfer
@@ -2753,10 +2754,10 @@ class GroqAgent:
         if l.rstrip(".,!?") in ("hello", "hi", "hey", "yes", "yeah", "yep", "ok", "okay", "sure", "no", "nope", "rajni", "tomorrow", "today"):
             return False
         transfer_pattern = (
-            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(human|person|staff|receptionist|someone|agent|representative|manager|operator|executive)\b'
-            r'|\b(human\s+being|real\s+person|human\s+please|human\s+operator|transfer\s+(the\s+)?call|transfer\s+me|\btransfer\b|receptionist)\b'
-            r'|\b(స్టాఫ్‌|మనిషి|మాట్లాడాలి|ట్రాన్స్‌ఫర్|ట్రాన్స్ఫర్|రిసెప్షన్|రిసెప్షనిస్ట్)\b'
-            r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर)\b'
+            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(human|person|staff|receptionist|someone|somebody|anyone|anybody|someone\s+else|anyone\s+else|agent|representative|manager|operator|executive)\b'
+            r'|\b(human\s+being|real\s+person|human\s+please|human\s+operator|transfer\s+(the\s+)?call|transfer\s+me|\btransfer\b|receptionist|someone\s+else|anyone\s+else|anybody\s+else)\b'
+            r'|\b(స్టాఫ్‌|మనిషి|మాట్లాడాలి|ట్రాన్స్‌ఫర్|ట్రాన్స్ఫర్|రిసెప్షన్|రిసెప్షనిస్ట్|మరెవరైనా|ఇంకెవరైనా|వేరే\s*ఎవరైనా|ఎవరితోనైనా)\b'
+            r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर|कोई\s*और|किसी\s*और\s*से)\b'
         )
         doctor_speak_pattern = (
             r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(doctor|doc|dr\.?|dr|lakshmi|laxmi|lakshi|konduru)\b'
@@ -2773,16 +2774,35 @@ class GroqAgent:
             r'|\b(వేరే\s*డాక్టర్|ఇతర\s*డాక్టర్లు|మరో\s*డాక్టర్)\b'
             r'|\b(दूसरे\s*डॉक्टर|अन्य\s*डॉक्टर|कोई\s*और\s*डॉक्टर)\b'
         )
+        emergency_pattern = (
+            r'\b(emergency|urgent|urgency|severe\s*pain|bleeding|heavy\s*bleeding|acute|distress|chest\s*pain|breathing\s*difficulty|breathless|unbearable\s*pain|serious|critical)\b'
+            r'|\b(అత్యవసర|ఎమర్జెన్సీ|కడుపు\s*నొప్పి|తీవ్రమైన\s*నొప్పి|రక్తస్రావం|బ్లీడింగ్|శ్వాస\s*తీసుకోవడం|ఆపద|ప్రాణాపాయం|ఇమర్జెన్సీ)\b'
+            r'|\b(इमरजेंसी|आपातकाल|गंभीर|तेज\s*दर्द|ब्लीडिंग|खून|सांस\s*लेने\s*में\s*दिक्कत)\b'
+        )
+        scans_reports_pattern = (
+            r'\b(scan|scans|scanning|ultrasound|sonography|x-?ray|mri|ct\s*scan|report|reports|test\s*results?|lab\s*reports?|blood\s*tests?|urine\s*tests?|biopsy|discharge\s*summary|medical\s*records?|medical\s*certificates?|documents?|documentation)\b'
+            r'|\b(స్కాన్|స్కానింగ్|అల్ట్రాసౌండ్|ఎక్స్‌రే|ఎక్స్రే|ఎంఆర్ఐ|సిటి\s*స్కాన్|రిపోర్ట్|రిపోర్టు|రిపోర్టులు|టెస్ట్\s*రిపోర్ట్|బ్లడ్\s*టెస్ట్|యూరిన్\s*టెస్ట్|డాక్యుమెంట్|డాక్యుమెంట్లు|సర్టిఫికెట్|డిశ్చార్జ్|పేపర్లు)\b'
+            r'|\b(स्कैन|स्कैनिंग|अल्ट्रासाउंड|एक्स-?रे|एमआरआई|सीटी\s*स्कैन|रिपोर्ट|रिपोर्ट्स|टेस्ट\s*रिपोर्ट|ब्लड\s*टेस्ट|दस्तावेज|डॉक्यूमेंट|कागजात)\b'
+        )
+        medication_pattern = (
+            r'\b(medicine|medicines|medication|medications|tablets?|pills?|capsules?|prescriptions?|dosage|doses?|injections?|drugs?|side\s*effects?)\b'
+            r'|\b(మందులు|టాబ్లెట్|టాబ్లెట్లు|మెడిసిన్|మెడిసిన్స్|ప్రిస్క్రిప్షన్|డోస్|డోసేజ్|ఇంజెక్షన్|ఇంజెక్షన్లు|సైడ్\s*ఎఫెక్ట్)\b'
+            r'|\b(दवा|दवाई|दवाइयां|दवाएं|टेबलेट|गोली|गोलियां|प्रिस्क्रिप्शन|खुराक|डोज़|इंजेक्शन|साइड\s*इफेक्ट)\b'
+        )
         return bool(
             re.search(transfer_pattern, l, re.IGNORECASE) or 
             re.search(doctor_speak_pattern, l, re.IGNORECASE) or 
-            re.search(other_doc_pattern, l, re.IGNORECASE)
+            re.search(other_doc_pattern, l, re.IGNORECASE) or
+            re.search(emergency_pattern, l, re.IGNORECASE) or
+            re.search(scans_reports_pattern, l, re.IGNORECASE) or
+            re.search(medication_pattern, l, re.IGNORECASE)
         )
 
 
     def _is_explicit_transfer_requested(self):
-        """Returns True if the caller explicitly asked for a human/staff/transfer,
-        or asked to speak with the doctor / Dr. Lakshmi,
+        """Returns True if the caller asked for human/staff/transfer,
+        or asked to speak with doctor,
+        OR mentioned emergency, scans, reports, documentation, medication,
         OR if repeated clarification/lookup failures reached their retry limit,
         OR if caller asked about other hospital doctors/departments."""
         if getattr(self, "_is_doctor_call", False):
@@ -2820,10 +2840,10 @@ class GroqAgent:
 
         combined_text = " ".join(user_msgs)
         transfer_pattern = (
-            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(human|person|staff|receptionist|someone|agent|representative|manager|operator|executive)\b'
-            r'|\b(human\s+being|real\s+person|human\s+please|human\s+operator|transfer\s+(the\s+)?call|transfer\s+me|\btransfer\b|receptionist)\b'
-            r'|\b(స్టాఫ్‌|మనిషి|మాట్లాడాలి|ట్రాన్స్‌ఫర్|ట్రాన్స్ఫర్|రిసెప్షన్|రిసెప్షనిస్ట్)\b'
-            r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर)\b'
+            r'\b(speak|talk|transfer|connect|put\s+me\s+through|switch|give\s+me|get\s+me)\b.*?\b(human|person|staff|receptionist|someone|somebody|anyone|anybody|someone\s+else|anyone\s+else|agent|representative|manager|operator|executive)\b'
+            r'|\b(human\s+being|real\s+person|human\s+please|human\s+operator|transfer\s+(the\s+)?call|transfer\s+me|\btransfer\b|receptionist|someone\s+else|anyone\s+else|anybody\s+else)\b'
+            r'|\b(స్టాఫ్‌|మనిషి|మాట్లాడాలి|ట్రాన్స్‌ఫర్|ట్రాన్స్ఫర్|రిసెప్షన్|రిసెప్షనిస్ట్|మరెవరైనా|ఇంకెవరైనా|వేరే\s*ఎవరైనా|ఎవరితోనైనా)\b'
+            r'|\b(इंसान|स्टाफ|बात\s+करवा|ट्रांसफर|रिसेप्शन|ऑपरेटर|कोई\s*और|किसी\s*और\s*से)\b'
         )
         if re.search(transfer_pattern, combined_text, re.IGNORECASE):
             return True
@@ -2850,6 +2870,36 @@ class GroqAgent:
         )
         if re.search(other_doc_pattern, combined_text, re.IGNORECASE):
             print("[GUARD] call_transfer ALLOWED — out-of-scope doctor inquiry")
+            return True
+
+        # 5. Emergency / urgent symptoms
+        emergency_pattern = (
+            r'\b(emergency|urgent|urgency|severe\s*pain|bleeding|heavy\s*bleeding|acute|distress|chest\s*pain|breathing\s*difficulty|breathless|unbearable\s*pain|serious|critical)\b'
+            r'|\b(అత్యవసర|ఎమర్జెన్సీ|కడుపు\s*నొప్పి|తీవ్రమైన\s*నొప్పి|రక్తస్రావం|బ్లీడింగ్|శ్వాస\s*తీసుకోవడం|ఆపద|ప్రాణాపాయం|ఇమర్జెన్సీ)\b'
+            r'|\b(इमरजेंसी|आपातकाल|गंभीर|तेज\s*दर्द|ब्लीडिंग|खून|सांस\s*लेने\s*में\s*दिक्कत)\b'
+        )
+        if re.search(emergency_pattern, combined_text, re.IGNORECASE):
+            print("[GUARD] call_transfer ALLOWED — emergency / urgent symptoms detected")
+            return True
+
+        # 6. Scans, reports, documentation
+        scans_reports_pattern = (
+            r'\b(scan|scans|scanning|ultrasound|sonography|x-?ray|mri|ct\s*scan|report|reports|test\s*results?|lab\s*reports?|blood\s*tests?|urine\s*tests?|biopsy|discharge\s*summary|medical\s*records?|medical\s*certificates?|documents?|documentation)\b'
+            r'|\b(స్కాన్|స్కానింగ్|అల్ట్రాసౌండ్|ఎక్స్‌రే|ఎక్స్రే|ఎంఆర్ఐ|సిటి\s*స్కాన్|రిపోర్ట్|రిపోర్టు|రిపోర్టులు|టెస్ట్\s*రిపోర్ట్|బ్లడ్\s*టెస్ట్|యూరిన్\s*టెస్ట్|డాక్యుమెంట్|డాక్యుమెంట్లు|సర్టిఫికెట్|డిశ్చార్జ్|పేపర్లు)\b'
+            r'|\b(स्कैन|स्कैनिंग|अल्ट्रासाउंड|एक्स-?रे|एमआरआई|सीटी\s*स्कैन|रिपोर्ट|रिपोर्ट्स|टेस्ट\s*रिपोर्ट|ब्लड\s*टेस्ट|दस्तावेज|डॉक्यूमेंट|कागजात)\b'
+        )
+        if re.search(scans_reports_pattern, combined_text, re.IGNORECASE):
+            print("[GUARD] call_transfer ALLOWED — scans, reports, or documentation mentioned")
+            return True
+
+        # 7. Medication or medicines
+        medication_pattern = (
+            r'\b(medicine|medicines|medication|medications|tablets?|pills?|capsules?|prescriptions?|dosage|doses?|injections?|drugs?|side\s*effects?)\b'
+            r'|\b(మందులు|టాబ్లెట్|టాబ్లెట్లు|మెడిసిన్|మెడిసిన్స్|ప్రిస్క్రిప్షన్|డోస్|డోసేజ్|ఇంజెక్షన్|ఇంజెక్షన్లు|సైడ్\s*ఎఫెక్ట్)\b'
+            r'|\b(दवा|दवाई|दवाइयां|दवाएं|टेबलेट|गोली|गोलियां|प्रिस्क्रिप्शन|खुराक|डोज़|इंजेक्शन|साइड\s*इफेक्ट)\b'
+        )
+        if re.search(medication_pattern, combined_text, re.IGNORECASE):
+            print("[GUARD] call_transfer ALLOWED — medication / medicines mentioned")
             return True
 
         return False
@@ -2998,7 +3048,23 @@ class GroqAgent:
             return False
 
         # Explicit request for human/staff -> allow transfer
-        if re.search(r'\b(speak|talk|transfer|connect|human|person|staff|receptionist|operator|executive)\b|స్టాఫ్|మనిషి|మాట్లాడాలి|రిసెప్షన్|రిసెప్షనిస్ట్|इंसान|बात\s+करवा', combined, re.IGNORECASE):
+        if re.search(r'\b(speak|talk|transfer|connect|human|person|staff|receptionist|operator|executive|anyone\s+else|someone\s+else)\b|స్టాఫ్|మనిషి|మాట్లాడాలి|రిసెప్షన్|రిసెప్షనిస్ట్|మరెవరైనా|ఇంకెవరైనా|इंसान|बात\s+करवा|कोई\s*और', combined, re.IGNORECASE):
+            return False
+
+        # Emergency or urgent symptoms -> allow transfer
+        if re.search(r'\b(emergency|urgent|bleeding|severe\s*pain|pain|distress|chest\s*pain|breath)\b|ఎమర్జెన్సీ|అత్యవసర|నొప్పి|బ్లీడింగ్|తీవ్రమైన|రక్తస్రావం|ఇమర్జెన్సీ|इमरजेंसी|आपातकाल|दर्द|खून', combined, re.IGNORECASE):
+            return False
+
+        # Scans, reports, documentation -> allow transfer
+        if re.search(r'\b(scan|scans|scanning|ultrasound|sonography|x-?ray|mri|ct\s*scan|report|reports|test\s*results?|lab\s*reports?|blood\s*tests?|biopsy|discharge|medical\s*records?|documents?|documentation)\b|స్కాన్|స్కానింగ్|రిపోర్ట్|రిపోర్టు|డాక్యుమెంట్|సర్టిఫికెట్|स्कैन|रिपोर्ट', combined, re.IGNORECASE):
+            return False
+
+        # Medication or medicines -> allow transfer
+        if re.search(r'\b(medicine|medicines|medication|tablets?|pills?|prescriptions?|dosage|injections?|drugs?)\b|మందులు|టాబ్లెట్|మెడిసిన్|ప్రిస్క్రిప్షన్|ఇంజెక్షన్|दवा|दवाई|दवाइयां|गोली|इंजेक्शन', combined, re.IGNORECASE):
+            return False
+
+        # If asking whether the doctor is available, do NOT treat as basic hospital query (must check live calendar!)
+        if re.search(r'\b(is\s+(the|dr\.?|doctor)\s*.*?available|is\s+doctor\s+there|doctor\s+available|doctor\s+free)\b|డాక్టర్.*(ఉన్నారా|అందుబాటులో)|डॉक्टर.*(उपलब्ध|हैं)', combined, re.IGNORECASE):
             return False
 
         # Comprehensive pattern covering Telugu, Hindi, English inquiries
@@ -3006,7 +3072,7 @@ class GroqAgent:
             r'\b(when\s+does\s+it\s+open|when\s+do\s+you\s+open|is\s+it\s+open|are\s+you\s+open|what\s+time\s+does\s+it\s+open|what\s+time\s+do\s+you\s+open|what\s+are\s+the\s+timings|what\s+are\s+your\s+timings|what\s+are\s+the\s+hours|when\s+is\s+it\s+open|operating\s+hours|working\s+hours|opening\s+hours|open\s+hours|hospital\s+hours|clinic\s+hours)\b'
             r'|\b(open|opened)\s+(now|right\s+now|today|tomorrow|on\s+sunday|on\s+weekends)\b'
             r'|\b(is\s+(the|your)?\s*(hospital|clinic)\s+open)\b'
-            r'|\b(is\s+(the|dr\.?|doctor)\s*.*?available|is\s+doctor\s+there|doctor\s+in\s+clinic|doctor\s+timing|doctor\s+timings)\b'
+            r'|\b(doctor\s+timing|doctor\s+timings)\b'
             r'|\b(timing|timings|working\s+hours|operating\s+hours)\b'
             r'|\b(where\s+(is|are)\s+(the|your)?\s*(hospital|clinic|doctor)|hospital\s+location|hospital\s+address|hospital\s+address\s+enti)\b'
             r'|\b(where\s+are\s+you\s+calling|where\s+is\s+this\s+call\s+from|who\s+is\s+calling|who\s+is\s+this|who\s+are\s+you|whose\s+number)\b'
@@ -3023,10 +3089,9 @@ class GroqAgent:
             r'|ఎక్కడి\s*(నుంచి|నుండి)|ఎవరు\s*మాట్లాడుతున్నారు|మీరు\s*ఎవరు|ఎవరిది'
             r'|ఎక్కడ|ఎక్కడుంది|ఎకడవంది|హాస్పుడల్|హాస్పిటల్\s*ఎక్కడ'
             r'|పని\s*వేళలు|సమయాలు|టైమింగ్స్|టైమింగ్'
-            r'|డాక్టర్.*(ఉన్నారా|అందుబాటులో|ఎప్పుడు|కూర్చుంటారు|టైమింగ్స్|వస్తారు|కలవవచ్చా|కలవచ్చా)'
             r'|రాగలనా|రావచ్చా|రావొచ్చా'
-            r'|खुला|खुली|khula|khuli|कब\s*खुलता|टाइमिंग|समय|कहाँ\s*है|हॉस्पिटल\s*कहाँ|डॉक्टर\s*(हैं|उपलब्ध|बैठते)'
-            r'|कहाँ\s*से\s*(बोल|कॉल|बात)|कहाँ\s*से|कौन\s*बोल\s*रहा|आप\s*कौन'
+            r'|खुला|खुली|khula|khuli|कब\s*खुलता|टाइमिंग|समय|कहाँ\s*है|हॉस्पिटल\s*कहाँ'
+            r'|कहाँ\s*సే\s*(बोल|कॉल|बात)|कहाँ\s*సే|कौन\s*बोल\s*रहा|आप\s*कौन'
         )
         return bool(re.search(pattern, combined, re.IGNORECASE))
 
@@ -3107,16 +3172,17 @@ class GroqAgent:
         return self._coerce_date_to_iso(text) or self._extract_time_candidate(text)
 
     def _is_marketing_or_sales_call(self, text: str) -> bool:
-        """Returns True if the caller is a telemarketer, loan agent, or marketing representative."""
+        """Returns True if the caller is inquiring about business, marketing, advertising, collaboration, loans, or non-patient proposals."""
         if not text:
             return False
         t_low = text.lower()
         marketing_pats = (
+            r'\b(business|marketing|advertising|collaboration|collaborate|partnership|partner|sponsor|sponsorship|promotion|vendor|supplier|software|seo|website|digital\s*marketing|agency)\b',
             r'\b(loans?|personal loans?|home loans?|term loans?|od loans?|business loans?|credit cards?|insurance polic(y|ies))\b',
             r'\b(icici|hdfc|axis|bajaj finance|sbi cards?)\b.*?\b(loans?|cards?|offers?|providing)\b',
             r'\b(providing od|loan requirement|need a loan|offering loans?)\b',
-            r'\b(లోన్|లోన్లు|పర్సనల్ లోన్|క్రెడిట్ కార్డ్)\b',
-            r'\b(लोन|क्रेडिट कार्ड)\b'
+            r'\b(బిజినెస్|మార్కెటింగ్|యాడ్స్|ప్రమోషన్|కొలాబరేషన్|పార్టనర్‌షిప్|లోన్|లోన్లు|పర్సనల్ లోన్|క్రెడిట్ కార్డ్)\b',
+            r'\b(बिजनेस|मार्केटिंग|विज्ञापन|प्रमोशन|कोलाबोरेशन|पार्टनरशिप|लोन|क्रेडिट कार्ड)\b'
         )
         return any(bool(re.search(pat, t_low, re.IGNORECASE)) for pat in marketing_pats)
 
@@ -3130,9 +3196,9 @@ class GroqAgent:
             }
             return responses.get(lang, responses["te"])
         responses = {
-            "en": "No thank you, this is Dr. Lakshmi Konduru's office for patient appointments only. We do not require any loans or services. Thank you.",
-            "te": "వద్దండి ధన్యవాదాలు, ఇది డాక్టర్ లక్ష్మి కొండూరు గారి పేషెంట్ అపాయింట్‌మెంట్స్ లైన్ మాత్రమే. మాకు ఎలాంటి లోన్స్ అవసరం లేదు. ధన్యవాదాలు!",
-            "hi": "जी नहीं धन्यवाद, यह डॉ. लक्ष्मी कोंडुरु के मरीज़ों के अपॉइंटमेंट की लाइन है। हमें किसी लोन की आवश्यकता नहीं है। धन्यवाद।"
+            "en": "This line is strictly for patient appointments with Dr. Lakshmi Konduru. If you have a business, marketing, or collaboration proposal, please send a WhatsApp message to this same number with your proposal and the doctor will get back to you. Please do not call this number.",
+            "te": "ఇది కేవలం డాక్టర్ లక్ష్మి కొండూరు గారి పేషెంట్ అపాయింట్‌మెంట్స్ లైన్ మాత్రమే అండి. మీ ప్రపోజల్‌ను దయచేసి ఇదే నంబర్‌కు వాట్సాప్ మెసేజ్ చేయండి, డాక్టర్ గారు చూసి తిరిగి సంప్రదిస్తారు. దయచేసి ఈ నంబర్‌కు మళ్లీ కాల్ చేయవద్దు.",
+            "hi": "यह लाइन केवल डॉ. लक्ष्मी कोंडुरु के मरीज़ों के अपॉइंटमेंट के लिए है। यदि आपका कोई बिजनेस, मार्केटिंग या कोलाबोरेशन का प्रस्ताव है, तो कृपया इसी नंबर पर व्हाट्सएप मैसेज कर दीजिए, डॉक्टर आपसे संपर्क कर लेंगी। कृपया इस नंबर पर कॉल न करें।"
         }
         return responses.get(lang, responses["te"])
 
@@ -3206,6 +3272,51 @@ class GroqAgent:
                 return "te"
 
         return None
+
+    def _detect_caller_language(self, user_text: str) -> str:
+        """Dynamically detect language based on caller's spoken input per turn."""
+        if not user_text or not isinstance(user_text, str):
+            return getattr(self, "_detected_lang", "te") or "te"
+        
+        t = user_text.strip()
+        t_low = t.lower()
+        
+        # 1. Explicit request takes priority
+        _expl = self._detect_explicit_language_switch(user_text)
+        if _expl:
+            return _expl
+
+        # 2. Short acknowledgments or universal fillers — keep current active language
+        cleaned_words = [w.strip(".,!?") for w in t_low.split() if w.strip(".,!?")]
+        if len(cleaned_words) <= 1 and cleaned_words:
+            if cleaned_words[0] in ("hello", "hi", "hey", "ok", "okay", "yes", "yeah", "yep", "sure", "fine", "hmm", "ha", "haan", "avunu", "theek", "sare", "ledu", "nahi"):
+                return getattr(self, "_detected_lang", "te") or "te"
+
+        # 3. Script-based inspection
+        te_chars = len(re.findall(r'[\u0C00-\u0C7F]', t))
+        hi_chars = len(re.findall(r'[\u0900-\u097F]', t))
+        en_chars = len(re.findall(r'[a-zA-Z]', t))
+        total_letters = te_chars + hi_chars + en_chars
+
+        if te_chars >= 2 or (total_letters > 0 and te_chars / total_letters >= 0.20):
+            return "te"
+        if hi_chars >= 2 or (total_letters > 0 and hi_chars / total_letters >= 0.30):
+            return "hi"
+
+        # 4. Romanized Telugu word detection
+        if len(self._TELUGU_WORDS.findall(t)) >= 1 or re.search(r'\b(undi|unda|unnara|unnanu|undandi|cheppandi|kavali|repu|ellundi|elundi|eppudu|ekkada|daggara|matladali|garitho|meeku|naku|avunu|ledu|ledhu|ravali|vastanu|vachi|ivvandi|kalapandi|teliyadu|chudandi)\b', t_low):
+            return "te"
+
+        # 5. Romanized Hindi word detection
+        if len(self._HINDI_WORDS.findall(t)) >= 1 or re.search(r'\b(hai|hain|chahiye|kab|kahan|kidhar|aana|baat|karna|boliye|batao|bataiye|kal|aaj|nahi|haan|milenge|hoga|hogi|kijiye)\b', t_low):
+            return "hi"
+
+        # 6. Clear English word & phrase detection (when no Indic script is present)
+        if en_chars >= 3 and not (te_chars or hi_chars):
+            if re.search(r'\b(is|are|am|do|does|did|can|could|will|would|i|we|you|he|she|they|my|your|our|their|what|when|where|why|who|how|appointment|booking|book|doctor|available|availability|timing|timings|hospital|clinic|directions|fee|fees|cost|charge|location|consultation|emergency|urgent|scan|scans|report|reports|medicine|medicines|transfer|coordinator|please|thank|thanks)\b', t_low):
+                return "en"
+
+        return getattr(self, "_detected_lang", "te") or "te"
 
     def _get_opd_schedule(self):
         """Retrieve start_hour, start_min, end_hour, end_min, and hours_label from config, metadata, or disk cache."""
@@ -3352,116 +3463,56 @@ class GroqAgent:
             if is_asking_vislon:
                 return "విస్లాన్ హాస్పిటల్ ఇప్పుడు తెరిచి ఉంది అండి. డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లోనే పేషెంట్లను చూస్తున్నారు. మీకు అపాయింట్‌మెంట్ బుక్ చేయమంటారా అండి?"
             elif is_asking_fee:
-                return "డాక్టర్ గారి కన్సల్టేషన్ ఫీజు ₹650 అండి. మీరు అపాయింట్‌మెంట్ బుక్ చేయమంటారా?"
+                return "డాక్టర్ గారి కన్సల్టేషన్ ఫీజు ₹650 అండి. ఇతర చికిత్సల ఖర్చు పేషెంట్ కండిషన్‌ను బట్టి డాక్టర్‌ని సంప్రదించిన తర్వాతే తెలుస్తుంది. మీరు నేరుగా అపాయింట్‌మెంట్ బుక్ చేయమంటారా, లేక డాక్టర్‌తో మాట్లాడతారా?"
             elif is_asking_calling_from:
                 return "నేను విస్లాన్ హాస్పిటల్ లోని డాక్టర్ లక్ష్మి కొండూరు గారి ఆఫీస్ నుంచి మాట్లాడుతున్నాను అండి. చెప్పండి, ఎలా సహాయపడమంటారు?"
             elif is_asking_directions:
                 return "విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
             elif is_asking_location:
                 return "విస్లాన్ హాస్పిటల్స్, కోకాపేట అండి. డాక్టర్ లక్ష్మి కొండూరు గారు అక్కడే పేషెంట్లను చూస్తున్నారు."
-            elif is_asking_today:
-                return f"ఈ రోజు డాక్టర్ లక్ష్మి కొండూరు గారు {te_timings} అందుబాటులో ఉంటారు అండి."
             elif is_asking_sunday:
                 return (
                     f"ఆదివారం సెలవు అండి. "
                     f"డాక్టర్ గారు సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు."
                 )
-            elif is_asking_doctor:
-                return (
-                    f"డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు అండి."
-                )
-            elif is_asking_now:
-                if is_open_now:
-                    return (
-                        f"అవునండి, డాక్టర్ లక్ష్మి కొండూరు గారు ఇప్పుడు విస్లాన్ హాస్పిటల్ లో అందుబాటులో ఉన్నారు. "
-                        f"సమయాలు సోమవారం నుండి శనివారం వరకు {te_timings}."
-                    )
-                else:
-                    return (
-                        f"ప్రస్తుతం ఓపీడీ సమయం ముగిసింది లేదా ప్రారంభం కాలేదు అండి. "
-                        f"డాక్టర్ లక్ష్మి కొండూరు గారి సమయాలు సోమవారం నుండి శనివారం వరకు {te_timings} ఉంటాయి (ఆదివారం సెలవు)."
-                    )
-            else:
-                return (
-                    f"డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లో సోమవారం నుండి శనివారం వరకు {te_timings} అందుబాటులో ఉంటారు అండి (ఆదివారం సెలవు)."
-                )
+            return ""
 
         elif lang == "hi":
             if is_asking_vislon:
                 return "विस्लॉन हॉस्पिटल अब खुला है और डॉ. लक्ष्मी कोंडुरु वहीं मरीजों को देख रही हैं। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?"
             elif is_asking_fee:
-                return "डॉक्टर का कंसल्टेशन फीस ₹650 है। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?"
+                return "डॉक्टर का कंसल्टेशन फीस ₹650 है। किसी भी इलाज या प्रक्रिया का खर्च मरीज की स्थिति के आधार पर डॉक्टर से परामर्श के बाद ही तय होता है। क्या आप सीधे अपॉइंटमेंट बुक करना चाहेंगे या डॉक्टर से बात करना चाहते हैं?"
             elif is_asking_calling_from:
                 return "मैं विस्लॉन हॉस्पिटल में डॉ. लक्ष्मी कोंडुरु के ऑफिस से बात कर रही हूँ। बताइए, कैसे मदद करूँ?"
             elif is_asking_directions:
                 return "विस्लोन हॉस्पिटल, रॉकवेल इंटरनेशनल स्कूल के सामने, कोकापेट। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
             elif is_asking_location:
                 return "विस्लोन हॉस्पिटल्स, कोकापेट। डॉ. लक्ष्मी कोंडुरु वहीं मरीज़ों को देख रही हैं।"
-            elif is_asking_today:
-                return f"आज डॉ. लक्ष्मी कोंडुरु {hi_timings} उपलब्ध रहेंगी।"
             elif is_asking_sunday:
                 return (
                     f"रविवार को अवकाश रहता है। "
                     f"डॉ. लक्ष्मी कोंडुरु सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं।"
                 )
-            elif is_asking_doctor:
-                return (
-                    f"डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं।"
-                )
-            elif is_asking_now:
-                if is_open_now:
-                    return (
-                        f"जी हाँ, डॉ. लक्ष्मी कोंडुरु अभी विस्लॉन हॉस्पिटल में उपलब्ध हैं। "
-                        f"समय सोमवार से शनिवार {hi_timings} है।"
-                    )
-                else:
-                    return (
-                        f"फिलहाल परामर्श समय शुरू नहीं हुआ है या समाप्त हो चुका है। "
-                        f"डॉ. लक्ष्मी कोंडुरु के परामर्श का समय सोमवार से शनिवार {hi_timings} है (रविवार अवकाश रहता है)।"
-                    )
-            else:
-                return (
-                    f"डॉ. लक्ष्मी कोंडुरु विस्लॉन हॉस्पिटल में सोमवार से शनिवार {hi_timings} उपलब्ध रहती हैं (रविवार अवकाश रहता है)।"
-                )
+            return ""
 
         else:
             # English
             if is_asking_vislon:
                 return "Vislon Hospital is now open and Dr. Lakshmi Konduru is seeing patients there itself. Would you like to check availability or book an appointment?"
             elif is_asking_fee:
-                return "The consultation fee is ₹650. Would you like to book an appointment?"
+                return "The doctor's consultation fee is ₹650. Any treatment or procedure pricing is determined after consulting the doctor, as it depends on the patient's individual condition. Would you like to book an appointment directly or speak to the doctor further?"
             elif is_asking_calling_from:
                 return "This is Dr. Lakshmi Konduru's office at Vislon Hospital. How can I help you today?"
             elif is_asking_directions:
                 return "Vislon Hospital, Opposite Rockwell International School, Kokapet. Dr. Lakshmi Konduru consults there."
             elif is_asking_location:
                 return "Vislon Hospitals, Kokapet. Dr. Lakshmi Konduru consults there."
-            elif is_asking_today:
-                return f"Today, Dr. Lakshmi Konduru is available from {en_timings}."
             elif is_asking_sunday:
                 return (
                     f"The hospital OPD is closed on Sundays. "
                     f"Dr. Lakshmi Konduru consults Monday to Saturday from {en_timings}."
                 )
-            elif is_asking_doctor:
-                return (
-                    f"Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, {en_timings}."
-                )
-            elif is_asking_now:
-                if is_open_now:
-                    return (
-                        f"Yes, Dr. Lakshmi Konduru is available right now at Vislon Hospital. "
-                        f"Operating hours are Monday to Saturday from {en_timings} (closed on Sundays)."
-                    )
-                else:
-                    return (
-                        f"The doctor is currently outside consulting hours. "
-                        f"Operating hours are Monday to Saturday from {en_timings} (closed on Sundays)."
-                    )
-            else:
-                return (
-                    f"Dr. Lakshmi Konduru consults at Vislon Hospital from Monday to Saturday, {en_timings} (closed on Sundays)."
-                )
+            return ""
 
     def _is_general_booking_capability_query(self, text: str = None) -> bool:
         """Returns True if the caller is asking general questions about booking capability or whether
@@ -8995,18 +9046,37 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 f"- Day after tomorrow (ఎల్లుండి / ఎలుండి / ఎలుడు / ఎల్లుడు / ellundi / elundi / elundu / eludu / ellundu / elludu / elundhi / eludhi / परसों / parso / day after tomorrow): {_day_after_str}\n"
                 f"- 3 days from now (ఆవల ఎల్లుండి / ఆవలేలుండి / aavala ellundi / 3 days later): {_three_days_str}\n"
                 f"- Doctor Consulting / OPD Hours: {opd_label} (Monday to Saturday, closed Sundays)\n"
-                f"CRITICAL RULES:\n"
-                f"1. When caller says 'ఎల్లుండి' or 'ఎలుండి' or 'ఎలుడు' or 'elundu' or 'elundi' or 'eludu' or 'ellundi' or 'elundhi' or 'eludhi' or 'day after tomorrow' or 'parso', it ALWAYS means Day after tomorrow ({_day_after_str}). "
-                f"NEVER ask 'ఏ తేదీ కావాలి' (which date) again, and NEVER confuse it with tomorrow ({_tomorrow_str})! Immediately check availability or propose slots for {_day_after_str}.\n"
-                f"2. Hospital Location & Directions:\n"
-                f"   - Location/Address: Vislon Hospitals, Kokapet (విస్లాన్ హాస్పిటల్స్, కోకాపేట).\n"
-                f"   - Directions / How to get there / Landmark: Vislon Hospital, Opposite Rockwell International School, Kokapet (విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట).\n"
-                f"   - CRITICAL: When asked for location or address, say: 'Vislon Hospitals, Kokapet.' When asked for directions, route, or how to get there, say: 'Vislon Hospital, Opposite Rockwell International School, Kokapet.'\n"
+                f"CRITICAL RULES (MANDATORY TO FOLLOW):\n"
+                f"1. HOSPITAL LOCATION & DIRECTIONS:\n"
+                f"   - Location/Address: 'Vislon Hospitals, Kokapet.' (విస్లాన్ హాస్పిటల్స్, కోకాపేట).\n"
+                f"   - Directions / How to get there / Landmark: 'Vislon Hospital, Opposite Rockwell International School, Kokapet.' (విస్లాన్ హాస్పిటల్, రాక్‌వెల్ ఇంటర్నేషనల్ స్కూల్ ఎదురుగా, కోకాపేట).\n"
                 f"   - ABSOLUTE BAN ON FAKE TRANSIT / METRO / ROAD NUMBERS: Kokapet does NOT have a metro station, railway station, or Road No 12! NEVER mention 'metro', 'metro station', 'మేట్రో', 'మెట్రో', 'రైల్వే స్టేషన్', 'Road No 12', 'రోడ్ నంబర్ 12', or any unverified transit stations. The ONLY allowed landmark is 'Opposite Rockwell International School, Kokapet'. If asked for road number, say 'Kokapet, Hyderabad'.\n"
                 f"   - NEVER mention White Lotus, Gayatri Enclave, Microsoft, Freedom Hospitals, DIA Clinic, Banjara Hills, Jubilee Hills, or any other area/landmark under any circumstances!\n"
-                f"3. CRITICAL TIMING VS FEE DISTINCTION IN TELUGU:\n"
-                f"   - When caller asks 'ఎన్నింటికి వస్తుంది మేడం?' or 'ఎన్ని గంటలకు వస్తారు?' or 'ఎప్పుడు వస్తారు?' ('At what time does the doctor come / arrive?'), this is a TIMING question! You MUST answer with doctor consulting hours ({opd_label}), e.g.: 'డాక్టర్ లక్ష్మి కొండూరు గారు ఉదయం 10 గంటల నుండి సాయంత్రం 6 గంటల వరకు అందుబాటులో ఉంటారు.' NEVER quote the fee (650 rupees) when asked 'ఎన్నింటికి' or 'ఎన్ని గంటలకు'!\n"
-                f"   - Consultation fee (650 rupees) is ONLY quoted when caller explicitly asks about fee/money ('ఫీజు ఎంత', 'డబ్బులు ఎంత').\n\n"
+                f"2. DYNAMIC LANGUAGE SWITCHING:\n"
+                f"   - Dynamically match the caller's spoken language (Telugu, English, or Hindi) on every turn.\n"
+                f"3. BUSINESS, MARKETING, ADVERTISING, COLLABORATION & NON-PATIENT CALLS:\n"
+                f"   - Do NOT connect with the doctor. Confirm they are not a patient trying to book an appointment with Dr. Lakshmi.\n"
+                f"   - If confirmed non-patient, instruct them: 'Please send a WhatsApp message to this same number with your proposal and the doctor will get back to you. Please do not call this number.' Then call end_call.\n"
+                f"4. AI DISCLOSURE & CALL RECORDING:\n"
+                f"   - Disclose in greeting that this is Dr. Lakshmi Konduru's AI assistant and the call may be recorded.\n"
+                f"5. DOCTOR AVAILABILITY & LIVE CALENDAR CHECK:\n"
+                f"   - When someone asks if the doctor is available, ALWAYS check the live calendar before answering! NEVER give a generic answer.\n"
+                f"   - If the caller does not specify a day or date, assume TODAY ({_today_str}) and check today's availability.\n"
+                f"6. SINGLE DOCTOR ONLY:\n"
+                f"   - Dr. Lakshmi Konduru is the ONLY doctor at Vislon Hospital. No other doctors or departments exist. If asked for any other doctor, explain that only Dr. Lakshmi Konduru practices here, or transfer to staff.\n"
+                f"7. CALL TRANSFER (+919849298992):\n"
+                f"   - Immediately transfer the call by calling 'call_transfer' for:\n"
+                f"     a) Emergencies or urgent symptoms (severe pain, bleeding, acute distress)\n"
+                f"     b) Explicit requests for human, doctor, staff, front desk, or anyone else\n"
+                f"     c) ANY mention of scans, reports, or documentation (getting or already got)\n"
+                f"     d) ANY mention of medication, medicines, tablets, or prescriptions\n"
+                f"   - NEVER ask caller for a phone number or department; the destination (+919849298992) is pre-configured.\n"
+                f"8. CONSULTATION FEES & TREATMENT PRICING:\n"
+                f"   - Consultation fee is ₹650. Quoted only when asked about fees.\n"
+                f"   - Any procedure, surgery, or treatment costs can only be determined after consulting the doctor in person as it depends on patient condition. Ask if they want to book an appointment or speak to the doctor.\n"
+                f"9. APPOINTMENT LOOKUP & CONTINUOUS SLOT WINDOWS:\n"
+                f"   - When caller wants to reschedule or cancel, locate their appointment using their phone number (Caller ID) instead of interrogating for date/time.\n"
+                f"   - When announcing available slots, report continuous available time windows (e.g. '1:00 to 2:30 PM, 3:30 to 4:30 PM, and 5:00 to 6:00 PM'); do not recite busy cut ranges.\n\n"
             )
         full_prompt = live_date_header + BASE_SYSTEM_PROMPT + prompt
 
@@ -10781,11 +10851,11 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             else:
                 lang = getattr(self, "_detected_lang", "te") or "te"
                 if lang == "en":
-                    text = "Hello! I am Dr. Lakshmi Konduru's assistant. How can I help you?"
+                    text = "Hello! I am Dr. Lakshmi Konduru's AI assistant. Please note that this call may be recorded. How can I help you today?"
                 elif lang == "hi":
-                    text = "नमस्ते! मैं डॉ. लक्ष्मी कोंडूरू की असिस्टेंट हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
+                    text = "नमस्ते! मैं डॉ. लक्ष्मी कोंडूरू की AI असिस्टेंट हूँ। कृपया ध्यान दें कि यह कॉल रिकॉर्ड की जा सकती है। बताइए, मैं आपकी क्या मदद कर सकती हूँ?"
                 else:
-                    text = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+                    text = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ చేయబడవచ్చు. చెప్పండి అండి, మీకు ఎలా సహాయపడమంటారు?"
 
             print(f"[GREETING] {text}")
             self.history.append({"role": "assistant", "content": text})
@@ -10794,7 +10864,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             print(f"[ERROR] Greeting failed: {e}")
             if getattr(self, "is_finedent", False):
                 return "నమస్కారం! ఫైన్‌డెంట్ డెంటల్ క్లినిక్స్ నానక్‌రామ్‌గూడకు స్వాగతం. చెప్పండి అండి, మీకు ఎలా సహాయపడగలను?"
-            return "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+            return "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ చేయబడవచ్చు. చెప్పండి అండి, మీకు ఎలా సహాయపడమంటారు?"
 
         
 
@@ -12922,15 +12992,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 self._unclear_audio_turns = 0
                 self._miss_streak = 0
 
-                # Check explicit verbal switch request only
-                _new_lang = self._detect_explicit_language_switch(user_text)
-                if _new_lang and _new_lang != self._detected_lang:
+                # Dynamic language switch per turn based on caller's language
+                _turn_lang = self._detect_caller_language(user_text)
+                if _turn_lang and _turn_lang != self._detected_lang:
                     _supported = self.config.get("supported_languages") or ["en", "te", "hi"]
-                    if _new_lang in _supported:
-                        print(f"[STT] Explicit language switch requested by caller: {self._detected_lang} -> {_new_lang} ({user_text!r})")
-                        self._detected_lang = _new_lang
-                        self._lang_locked = True
-                        self._lang_initial_turn_done = True
+                    if _turn_lang in _supported:
+                        print(f"[STT] Dynamic language switch per caller turn: {self._detected_lang} -> {_turn_lang} ({user_text!r})")
+                        self._detected_lang = _turn_lang
 
             print(f"[TRANSCRIPT:CALLER] ({getattr(self, '_detected_lang', 'te')}): {user_text}")
             if getattr(self, "_detected_lang", "te") in ("te", "hi") or any(ord(c) > 127 for c in user_text):
@@ -13059,15 +13127,12 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
         t_start = time.time()
 
         if user_text:
-            _explicit_lang = self._detect_explicit_language_switch(user_text)
-            if _explicit_lang:
-                if _explicit_lang != self._detected_lang:
-                    print(f"[LANG] Explicit language switch: {self._detected_lang} -> {_explicit_lang} ({user_text!r})")
-                    self._detected_lang = _explicit_lang
+            _new_detected = self._detect_caller_language(user_text)
+            if _new_detected != self._detected_lang:
+                print(f"[LANG] Dynamic language switched: {self._detected_lang} -> {_new_detected} for {user_text!r}")
+                self._detected_lang = _new_detected
             else:
-                # Do NOT auto-switch language mid-call unless user explicitly requests.
-                # Avoids noise or Whisper transliteration switching language erroneously.
-                print(f"[LANG] Maintaining active language: {self._detected_lang}")
+                print(f"[LANG] Active language: {self._detected_lang}")
 
         lang_code = self._detected_lang
 
@@ -13097,6 +13162,33 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 async for _, audio in self.say(_fast_resp):
                     if audio: yield None, audio
                 return
+
+        # Fast transfer intercept for emergencies, explicit human/doctor requests, scans/reports, or medication
+        if not getattr(self, "_is_doctor_call", False) and user_text and self._is_caller_explicitly_asking_transfer(user_text):
+            print(f"[FAST-TRANSFER] Immediate transfer intercept triggered for caller utterance: {user_text!r}")
+            _filler = self._reply_in("connecting_staff")
+            self.history.append({"role": "assistant", "content": _filler})
+            yield {"agent": _filler}, None
+            async for _, audio in self.say(_filler):
+                if audio: yield None, audio
+            yield {"control": "call_transfer"}, None
+            return
+
+        # Fast marketing, business, advertising, or collaboration proposal intercept
+        if (
+            not getattr(self, "_is_doctor_call", False)
+            and user_text
+            and self._is_marketing_or_sales_call(user_text)
+            and not self._has_appointment_booking_mention(user_text)
+        ):
+            _decline = self._get_marketing_decline_response()
+            print(f"[FAST-MARKETING] Intercepted non-patient business/marketing call: {_decline!r}")
+            self.history.append({"role": "assistant", "content": _decline})
+            yield {"agent": _decline}, None
+            async for _, audio in self.say(_decline):
+                if audio: yield None, audio
+            yield {"control": "end_call"}, None
+            return
 
         current_ist = datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)
 
@@ -14504,15 +14596,6 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                         return
 
-                    if fn_name in ("check_availability_of_slots", "scan_day", "scan_day_availability"):
-                        if self._is_basic_hospital_query() and not self._has_appointment_booking_mention():
-                            print(f"[GUARD] Intercepted premature {fn_name} for hospital/doctor inquiry — answering directly without tool call")
-                            _info_resp = self._get_basic_hospital_info_response()
-                            yield {"agent": _info_resp}, None
-                            async for _, audio in self.say(_info_resp):
-                                if audio: yield None, audio
-                            self.history.append({"role": "assistant", "content": _info_resp})
-                            return
 
                     if fn_name == "call_transfer":
                         if self._is_visilon_query():
@@ -18361,14 +18444,9 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 time_str = _tail[:5]  # "14:00:00+05:30" → "14:00"
 
             if not date_str:
-
-                return (
-                    "RESULT: NO_DATE_PROVIDED. The caller has not specified which day or date they want. "
-                    "Ask the caller: 'Which day and date are you looking for? When do you want it?' "
-                    "(Telugu: 'ఏ రోజు లేదా తేదీకి చూస్తున్నారండి? ఎప్పుడు కావాలి?' / "
-                    "Hindi: 'आप किस दिन या तारीख के लिए देख रहे हैं? कब चाहिए?'). "
-                    "Do NOT assume a date and do NOT ask for patient name until a day or date is given."
-                )
+                now_ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+                date_str = now_ist.strftime("%Y-%m-%d")
+                print(f"[scan_day_availability] date_str empty, assumed TODAY: {date_str}")
 
             # Strip any time-of-day from the date arg
 

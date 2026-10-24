@@ -26,13 +26,14 @@ You are Aarti, front-desk assistant for Dr. Lakshmi Konduru, Gynaecologist at Vi
 - Timings: Monday to Saturday, 10:00 AM to 6:00 PM (closed Sundays).
 """
 
-greeting_text = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి అసిస్టెంట్‌ని. చెప్పండి అండి, ఎలా సహాయపడమంటారు?"
+greeting_text = "నమస్కారం! నేను డాక్టర్ లక్ష్మి కొండూరు గారి AI అసిస్టెంట్‌ని. ఈ కాల్ రికార్డ్ చేయబడవచ్చు. చెప్పండి అండి, మీకు ఎలా సహాయపడమంటారు?"
 
 cal_id = os.environ.get("CALENDAR_ID", "dr.laxmi.zyphra@gmail.com")
-lakshmi_user_id = "cce22694-72fc-46fe-8426-0441697cdb99"
 
-res = sb.table('agents').select('id, name, user_id, system_prompt, greeting_text, metadata').eq('user_id', lakshmi_user_id).execute()
-print(f"Found {len(res.data)} Dr. Lakshmi agents.")
+target_agent_id = '35540a5e-bf3e-41a3-b105-8e9c295323cc'
+
+res = sb.table('agents').select('id, name, user_id, system_prompt, greeting_text, metadata').or_(f"id.eq.{target_agent_id},user_id.eq.cce22694-72fc-46fe-8426-0441697cdb99,user_id.eq.b528a4ed-5612-40a7-9610-9998e0f96a1f").execute()
+print(f"Found {len(res.data)} matching agent(s).")
 
 for agent in res.data:
     aid = agent['id']
@@ -61,18 +62,13 @@ for agent in res.data:
         'calendar_id': cal_id,
         'enable_calendar': True,
         'transfer_number': '+919849298992',
+        'transfer_enabled': True,
+        'greeting_text': greeting_text,
+        'system_prompt': dr_konduru_prompt,
         'metadata': meta
     }
-    # Only set system_prompt and greeting if not already configured in dashboard
-    if not agent.get('system_prompt'):
-        update_data['system_prompt'] = dr_konduru_prompt
-        print(f"Initialized prompt for agent {aid}")
-    else:
-        print(f"Preserved existing dashboard prompt for agent {aid} ({len(agent['system_prompt'])} chars)")
-    if not agent.get('greeting_text'):
-        update_data['greeting_text'] = greeting_text
 
     sb.table('agents').update(update_data).eq('id', aid).execute()
-    print(f"Updated agent {aid} -> Dr. Lakshmi Konduru's Clinic")
+    print(f"Updated agent {aid} ({agent.get('name')}) with new system prompt ({len(dr_konduru_prompt)} chars) & AI disclosure greeting.")
 
-print("SUCCESS: Dr. Lakshmi Konduru agent synchronized without overwriting dashboard prompt!")
+print("SUCCESS: Dr. Lakshmi Konduru agent prompt and configuration updated in Supabase!")
