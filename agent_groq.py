@@ -3400,9 +3400,14 @@ class GroqAgent:
             self._visilon_mentioned = True
 
         is_asking_fee = bool(
-            re.search(r'\b(fees?|cost|charges?|price|how\s+much|payment|amount)\b', t_low)
-            or any(w in t_low for w in ("ఫీజు", "ఫీజ్", "ఖర్చు", "ఎంత", "ధర", "ఫీజులు", "फीस", "खर्च", "कितना"))
-        ) and not is_asking_calling_from
+            re.search(r'\b(fees?|cost|charges?|price|how\s+much|payment|amount|bill|billing|expense|expenses|package|packages|rate|rates)\b', t_low)
+            or re.search(r'\b(consultation\s+fees?|doctor\s+fees?|checkup\s+fees?|delivery\s+fees?|surgery\s+fees?|treatment\s+fees?|other\s+fees?)\b', t_low)
+            or any(w in t_low for w in (
+                "ఫీజు", "ఫీజ్", "ఫీజులు", "చార్జ్", "చార్జెస్", "ఖర్చు", "ఎంత అవుతుంది", "ఎంత అవుద్ది", "ఎంత అవుతది", "ధర", "డబ్బులు", "డబ్బులెంత", "పేమెంట్", "బిల్లు",
+                "फीस", "चार्ज", "खर्च", "कितना", "कितने", "रुपये", "लागत", "बिल", "पेमेंट",
+                "entha", "fees entha", "fee entha", "cost entha", "dabbu", "dabbulu", "kitna hai", "kitna lagega"
+            ))
+        ) and not is_asking_calling_from and not any(w in t_low for w in ("ఎన్నింటికి", "ఎన్ని గంటలకు", "ఎప్పుడు వస్తారు", "ఎన్ని గంటలు"))
 
         is_asking_directions = bool(
             re.search(r'\b(directions?|route|way\s+to|how\s+to\s+reach|how\s+do\s+i\s+reach|how\s+can\s+i\s+reach|how\s+to\s+get\s+there|landmark|landmarks|road\s*(?:no\.?|number)?)\b', t_low)
@@ -3463,7 +3468,7 @@ class GroqAgent:
             if is_asking_vislon:
                 return "విస్లాన్ హాస్పిటల్ ఇప్పుడు తెరిచి ఉంది అండి. డాక్టర్ లక్ష్మి కొండూరు గారు విస్లాన్ హాస్పిటల్ లోనే పేషెంట్లను చూస్తున్నారు. మీకు అపాయింట్‌మెంట్ బుక్ చేయమంటారా అండి?"
             elif is_asking_fee:
-                return "డాక్టర్ గారి కన్సల్టేషన్ ఫీజు ₹650 అండి. ఇతర చికిత్సల ఖర్చు పేషెంట్ కండిషన్‌ను బట్టి డాక్టర్‌ని సంప్రదించిన తర్వాతే తెలుస్తుంది. మీరు నేరుగా అపాయింట్‌మెంట్ బుక్ చేయమంటారా, లేక డాక్టర్‌తో మాట్లాడతారా?"
+                return "డాక్టర్ గారి కన్సల్టేషన్ ఫీజు 650 రూపాయలు అండి. ఇతర సేవల లేదా చికిత్సల ఫీజులు కన్సల్టేషన్ తర్వాత డాక్టర్ గారు నిర్ణయిస్తారు. మీరు నేరుగా అపాయింట్‌మెంట్ బుక్ చేయమంటారా, లేక డాక్టర్‌తో మాట్లాడతారా?"
             elif is_asking_calling_from:
                 return "నేను విస్లాన్ హాస్పిటల్ లోని డాక్టర్ లక్ష్మి కొండూరు గారి ఆఫీస్ నుంచి మాట్లాడుతున్నాను అండి. చెప్పండి, ఎలా సహాయపడమంటారు?"
             elif is_asking_directions:
@@ -3481,7 +3486,7 @@ class GroqAgent:
             if is_asking_vislon:
                 return "विस्लॉन हॉस्पिटल अब खुला है और डॉ. लक्ष्मी कोंडुरु वहीं मरीजों को देख रही हैं। क्या आप अपॉइंटमेंट बुक करना चाहेंगे?"
             elif is_asking_fee:
-                return "डॉक्टर का कंसल्टेशन फीस ₹650 है। किसी भी इलाज या प्रक्रिया का खर्च मरीज की स्थिति के आधार पर डॉक्टर से परामर्श के बाद ही तय होता है। क्या आप सीधे अपॉइंटमेंट बुक करना चाहेंगे या डॉक्टर से बात करना चाहते हैं?"
+                return "डॉक्टर की कंसल्टेशन फीस 650 रुपये है। किसी भी अन्य सेवा या प्रक्रिया की फीस डॉक्टर से कंसल्टेशन के बाद तय की जाएगी। क्या आप सीधे अपॉइंटमेंट बुक करना चाहेंगे या डॉक्टर से बात करना चाहते हैं?"
             elif is_asking_calling_from:
                 return "मैं विस्लॉन हॉस्पिटल में डॉ. लक्ष्मी कोंडुरु के ऑफिस से बात कर रही हूँ। बताइए, कैसे मदद करूँ?"
             elif is_asking_directions:
@@ -3500,7 +3505,7 @@ class GroqAgent:
             if is_asking_vislon:
                 return "Vislon Hospital is now open and Dr. Lakshmi Konduru is seeing patients there itself. Would you like to check availability or book an appointment?"
             elif is_asking_fee:
-                return "The doctor's consultation fee is ₹650. Any treatment or procedure pricing is determined after consulting the doctor, as it depends on the patient's individual condition. Would you like to book an appointment directly or speak to the doctor further?"
+                return "The consultation fee is 650 INR. Any other fees will be determined after consultation with the doctor. Would you like to book an appointment directly or speak to the doctor further?"
             elif is_asking_calling_from:
                 return "This is Dr. Lakshmi Konduru's office at Vislon Hospital. How can I help you today?"
             elif is_asking_directions:
@@ -6731,7 +6736,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
             self.system_instruction += f"\n\n[CALL TRANSFER POLICY]: When the caller asks to transfer the call (e.g. 'transfer the call', 'call transfer please', 'కాల్ ట్రాన్స్‌ఫర్ చేయండి', 'transfer me', 'talk to human/staff/coordinator/doctor'), OR asks to speak with the clinic staff, front desk, or a doctor, acknowledge briefly (e.g. 'Sure, let me connect you with our front desk team.') and IMMEDIATELY call the 'call_transfer' tool in the exact same turn. NEVER ask the caller for a phone number or department. The transfer destination ({tx_dest}) is already preset in the system."
         else:
             self.system_instruction += f"\n\n[CALL TRANSFER POLICY]: When the caller asks to transfer the call (e.g. 'transfer the call', 'call transfer please', 'కాల్ ట్రాన్స్‌ఫర్ చేయండి', 'transfer me', 'talk to human/staff/coordinator'), OR explicitly asks to speak with the doctor, Dr. Lakshmi, or Dr. Lakshmi Konduru (e.g. 'డాక్టర్‌తో మాట్లాడాలి', 'లక్ష్మి గారితో మాట్లాడాలి', 'I want to speak with doctor / Dr. Lakshmi Konduru', 'doctor se baat karni hai'), acknowledge briefly (e.g. 'ఖచ్చితంగా అండి, నేను మిమ్మల్ని కనెక్ట్ చేస్తున్నాను, దయచేసి లైన్లో ఉండండి.') and IMMEDIATELY call the 'call_transfer' tool in the exact same turn. NEVER ask the caller for a phone number or department. The transfer destination ({tx_dest}) is already preset in the system."
-        self.system_instruction += "\n\n[PAYMENT & BILLING POLICY]: If the caller asks about payments, hospital bills, paying consultation fees, payment modes (UPI, card, cash), or billing inquiries, tell them politely that all payment and billing matters must be inquired and settled IN PERSON at the hospital / front desk ('పేమెంట్ లేదా బిల్లింగ్ వివరాల కోసం దయచేసి హాస్పిటల్‌కు వచ్చినప్పుడు నేరుగా అడగండి అండి' / 'For payment and billing details, please ask in person at the hospital'). NEVER attempt to take, process, or negotiate payments over the phone."
+        self.system_instruction += (
+            "\n\n[FEES & PRICING POLICY]:\n"
+            "1. When the caller asks about fees, consultation fees, visit charges, or doctor fees, you MUST state that the consultation fee is 650 INR (650 rupees / ₹650).\n"
+            "2. If the caller asks about ANY other fees (treatment costs, delivery charges, surgery costs, procedure fees, scan charges, medicine costs, or package pricing), you MUST state: 'The consultation fee is 650 INR, and any other fees will be determined after consultation with the doctor.' Ask if they want to book an appointment directly or speak to the doctor further.\n"
+            "3. Telugu: 'డాక్టర్ గారి కన్సల్టేషన్ ఫీజు 650 రూపాయలు అండి. ఇతర సేవల లేదా చికిత్సల ఫీజులు కన్సల్టేషన్ తర్వాత డాక్టర్ గారు నిర్ణయిస్తారు. మీరు నేరుగా అపాయింట్‌మెంట్ బుక్ చేయమంటారా, లేక డాక్టర్‌తో మాట్లాడతారా?'\n"
+            "4. Hindi: 'डॉक्टर की कंसल्टेशन फीस 650 रुपये है। किसी भी अन्य सेवा या प्रक्रिया की फीस डॉक्टर से कंसल्टेशन के बाद तय की जाएगी। क्या आप सीधे अपॉइंटमेंट बुक करना चाहेंगे या डॉक्टर से बात करना चाहते हैं?'\n"
+            "5. Payment settlement (UPI, card, cash) is settled in person at the hospital front desk."
+        )
 
         # Custom dynamic API tools guide
 
@@ -13160,6 +13172,32 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                 self.history.append({"role": "assistant", "content": _fast_resp})
                 yield {"agent": _fast_resp}, None
                 async for _, audio in self.say(_fast_resp):
+                    if audio: yield None, audio
+                return
+
+        # Fast deterministic guard for consultation & other fees inquiries (zero latency, zero hallucination)
+        _is_fee_query = bool(
+            re.search(r'\b(fees?|cost|charges?|price|how\s+much|payment|amount|bill|billing|expense|expenses|package|packages|rate|rates)\b', _u_low)
+            or re.search(r'\b(consultation\s+fees?|doctor\s+fees?|checkup\s+fees?|delivery\s+fees?|surgery\s+fees?|treatment\s+fees?|other\s+fees?)\b', _u_low)
+            or any(w in _u_low for w in (
+                "ఫీజు", "ఫీజ్", "ఫీజులు", "చార్జ్", "చార్జెస్", "ఖర్చు", "ఎంత అవుతుంది", "ఎంత అవుద్ది", "ఎంత అవుతది", "ధర", "డబ్బులు", "డబ్బులెంత", "పేమెంట్", "బిల్లు",
+                "फीस", "चार्ज", "खर्च", "कितना", "कितने", "रुपये", "लागत", "बिल", "पेमेंट",
+                "entha", "fees entha", "fee entha", "cost entha", "dabbu", "dabbulu", "kitna hai", "kitna lagega"
+            ))
+        ) and not any(w in _u_low for w in ("ఎన్నింటికి", "ఎన్ని గంటలకు", "ఎప్పుడు వస్తారు", "ఎన్ని గంటలు", "రైల్వే", "దారి", "రూట్", "how to get", "directions", "landmark", "where are you calling from", "who is calling", "ఎక్కడి నుంచి", "ఎవరు మాట్లాడేది"))
+
+        if (
+            _is_fee_query
+            and not getattr(self, "_is_doctor_call", False)
+            and not self._coerce_date_to_iso(user_text)
+            and not self._extract_time_candidate(user_text)
+        ):
+            _fast_fee = self._get_basic_hospital_info_response(user_text)
+            if _fast_fee:
+                print(f"[FAST-ANSWER] Zero-latency fee intercept: {_fast_fee!r}")
+                self.history.append({"role": "assistant", "content": _fast_fee})
+                yield {"agent": _fast_fee}, None
+                async for _, audio in self.say(_fast_fee):
                     if audio: yield None, audio
                 return
 

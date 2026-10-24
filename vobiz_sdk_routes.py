@@ -3720,57 +3720,56 @@ async def confirm_sound_endpoint(request: Request):
 
 @vobiz_sdk_router.api_route("/vobiz/transfer-xml", methods=["GET", "POST"])
 async def transfer_xml(request: Request):
-    params = dict(request.query_params)
     try:
-        form = dict(await request.form())
-        params.update(form)
-    except Exception:
-        pass
-    to_number = params.get("to", "")
-    caller_name = params.get("name", "Patient")
-    reason = params.get("reason", "Hospital consultation assistance")
-    if not to_number:
-        return Response(
-            content='<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>',
-            media_type="application/xml",
-        )
-    # Clean and validate destination number as E.164
-    clean_to = re.sub(r'[^0-9+]', '', to_number.strip())
-    if len(clean_to) == 10:
-        clean_to = "+91" + clean_to
-    elif len(clean_to) == 12 and clean_to.startswith("91"):
-        clean_to = "+" + clean_to
-    elif not clean_to.startswith("+") and len(clean_to) > 0:
-        clean_to = "+" + clean_to
-    if len(clean_to) < 10 or clean_to.endswith("12345678"):
-        clean_to = "+919849298992"
-    to_number = clean_to
+        params = dict(request.query_params)
+        try:
+            form = dict(await request.form())
+            params.update(form)
+        except Exception:
+            pass
+        to_number = params.get("to", "")
+        caller_name = params.get("name", "Patient")
+        reason = params.get("reason", "Hospital consultation assistance")
+        clinic = params.get("clinic") or params.get("business") or "Vislon Hospital"
+        doctor = params.get("doctor") or "Dr. Lakshmi Konduru"
 
-    base = "https://zyphralabs.in"
-    confirm_qs = urllib.parse.urlencode({
-        "name": caller_name,
-        "reason": reason[:80],
-        "clinic": clinic,
-        "doctor": doctor
-    })
-    # Escape & to &amp; for XML attribute compliance
-    confirm_url = f"{base}/vobiz/confirm-sound?{confirm_qs}".replace("&", "&amp;")
+        if not to_number:
+            to_number = "+919849298992"
 
-    call_uuid = params.get("call_uuid") or params.get("cid", "")
-    provider = params.get("provider") or ""
-    ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
-    caller_id = params.get("caller_id") or ctx["virtual_number"]
+        # Clean and validate destination number as E.164
+        clean_to = re.sub(r'[^0-9+]', '', to_number.strip())
+        if len(clean_to) == 10:
+            clean_to = "+91" + clean_to
+        elif len(clean_to) == 12 and clean_to.startswith("91"):
+            clean_to = "+" + clean_to
+        elif not clean_to.startswith("+") and len(clean_to) > 0:
+            clean_to = "+" + clean_to
+        if len(clean_to) < 10 or clean_to.endswith("12345678"):
+            clean_to = "+919849298992"
+        to_number = clean_to
 
-    require_key = params.get("require_key", "0") == "1"
-    key_attr = ' confirmKey="1"' if require_key else ""
-    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+        call_uuid = params.get("call_uuid") or params.get("cid", "")
+        provider = params.get("provider") or ""
+        ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
+        caller_id = params.get("caller_id") or ctx.get("virtual_number") or "+918065481676"
+
+        xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Dial callerId="{caller_id}">
-        <Number confirmSound="{confirm_url}" confirmSoundMethod="GET"{key_attr}>{to_number}</Number>
+        <Number>{to_number}</Number>
     </Dial>
 </Response>"""
-    print(f"[{ctx['provider'].upper()} TRANSFER XML] Dialing {to_number} from {caller_id} for {caller_name} with confirmSound={confirm_url} (Reason: {reason})")
-    return Response(content=xml, media_type="application/xml")
+        print(f"[{ctx.get('provider', 'TELEPHONY').upper()} TRANSFER XML] Dialing {to_number} from {caller_id} for {caller_name} (Reason: {reason})")
+        return Response(content=xml, media_type="application/xml")
+    except Exception as e:
+        print(f"[TRANSFER XML ERROR] {e} — returning safe fallback XML dialing +919849298992")
+        fallback_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+    <Dial callerId="+918065481676">
+        <Number>+919849298992</Number>
+    </Dial>
+</Response>"""
+        return Response(content=fallback_xml, media_type="application/xml")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
