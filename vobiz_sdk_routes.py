@@ -649,16 +649,15 @@ async def warm_greeting_cache():
         aud = await asyncio.to_thread(synthesize_greeting_sync, def_greet, "kavitha_te_conversation", "te-IN")
         if aud:
             print(f"[CACHE-WARM] Warmed default Telugu greeting ({len(aud)}B)")
-        # Warm other configured agents from Supabase
-        res = await asyncio.to_thread(lambda: supabase.table("agents").select("id, name, greeting_text, voice_id").execute())
-        if res and res.data:
-            for ag in res.data:
-                gt = (ag.get("greeting_text") or "").strip()
-                if gt and gt != def_greet:
-                    vid = ag.get("voice_id") or "kavitha_te_conversation"
-                    a_aud = await asyncio.to_thread(synthesize_greeting_sync, gt, vid)
-                    if a_aud:
-                        print(f"[CACHE-WARM] Warmed greeting for '{ag.get('name')}' ({len(a_aud)}B)")
+        # Warm phone -> agent cache for primary numbers (+918065491422, +918065481676)
+        for num in ["+918065491422", "918065491422", "8065491422", "08065491422", "+918065481676", "918065481676", "8065481676"]:
+            try:
+                _ag = await asyncio.to_thread(supabase_adapter.get_agent_by_phone, num)
+                if _ag:
+                    _AGENT_BY_PHONE_CACHE[num] = {"data": _ag, "at": time.time()}
+                    print(f"[CACHE-WARM] Warmed phone->agent cache for {num} -> {_ag.get('name')}")
+            except Exception as _pe:
+                print(f"[CACHE-WARM] Phone cache notice for {num}: {_pe}")
     except Exception as e:
         print(f"[CACHE-WARM] Greeting cache warming notice: {e}")
 

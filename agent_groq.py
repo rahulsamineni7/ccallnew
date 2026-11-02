@@ -12221,56 +12221,43 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             return
 
-        self._sarvam_reconnecting = True
+        _lang_bcp47 = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN"}
+        sarvam_lang = _lang_bcp47.get(getattr(self, "_detected_lang", "te"), "te-IN")
+        _stt_model = getattr(self, "_sarvam_stt_model", os.environ.get("SARVAM_STT_MODEL", "saaras:v4"))
+        keyterms = self._get_sarvam_keyterms()
+        req_opts = None
+        if "saaras:v4" in _stt_model and keyterms:
+            req_opts = {"additional_query_parameters": {"keyterms": json.dumps(keyterms)}}
 
-        try:
+        client = SarvamAI(api_subscription_key=self._sarvam_api_key)
+        connect_kwargs = {
+            "language_code": sarvam_lang,
+            "model": _stt_model,
+            "mode": "codemix",
+            "sample_rate": "16000",
+            "input_audio_codec": "pcm_s16le",
+            "high_vad_sensitivity": "false",
+        }
+        if req_opts:
+            connect_kwargs["request_options"] = req_opts
 
-            # If language is already locked (DTMF or earlier detection), use BCP-47 code for Sarvam
-
-            # so Sarvam stops guessing and gets better Telugu/Hindi/English digit recognition.
-
-            _lang_bcp47 = {"te": "te-IN", "hi": "hi-IN", "en": "en-IN"}
-            sarvam_lang = _lang_bcp47.get(getattr(self, "_detected_lang", "te"), "te-IN")
-
-            _stt_model = getattr(self, "_sarvam_stt_model", os.environ.get("SARVAM_STT_MODEL", "saaras:v4"))
-            keyterms = self._get_sarvam_keyterms()
-            req_opts = None
-            if "saaras:v4" in _stt_model and keyterms:
-                req_opts = {"additional_query_parameters": {"keyterms": json.dumps(keyterms)}}
-
-            client = SarvamAI(api_subscription_key=self._sarvam_api_key)
-            connect_kwargs = {
-                "language_code": sarvam_lang,
-                "model": _stt_model,
-                "mode": "codemix",
-                "sample_rate": "16000",
-                "input_audio_codec": "pcm_s16le",
-                "high_vad_sensitivity": "false",
-            }
-            if req_opts:
-                connect_kwargs["request_options"] = req_opts
-
-            self._sarvam_ctx = client.speech_to_text_streaming.connect(**connect_kwargs)
-
-            self._sarvam_ws = self._sarvam_ctx.__enter__()
-
-            self._sarvam_connected = True
-
-            self._sarvam_reconnecting = False
-
-            self._sarvam_receiver_task = asyncio.create_task(self._sarvam_receive_loop())
-
-            print(f"[STT] Sarvam WS connected (lang={sarvam_lang}, mode=codemix, model={_stt_model}, keyterms={len(keyterms)})")
-
-        except Exception as e:
-
-            print(f"[STT] Sarvam connect error: {e}")
-
-            self._sarvam_ws = None
-
-            self._sarvam_connected = False
-
-            self._sarvam_reconnecting = False
+        for attempt in range(1, 4):
+            try:
+                self._sarvam_ctx = client.speech_to_text_streaming.connect(**connect_kwargs)
+                self._sarvam_ws = self._sarvam_ctx.__enter__()
+                self._sarvam_connected = True
+                self._sarvam_reconnecting = False
+                self._sarvam_receiver_task = asyncio.create_task(self._sarvam_receive_loop())
+                print(f"[STT] Sarvam WS connected (attempt {attempt}, lang={sarvam_lang}, mode=codemix, model={_stt_model}, keyterms={len(keyterms)})")
+                return
+            except Exception as e:
+                print(f"[STT] Sarvam connect error (attempt {attempt}/3): {e}")
+                if attempt < 3:
+                    await asyncio.sleep(0.3)
+                    continue
+                self._sarvam_ws = None
+                self._sarvam_connected = False
+                self._sarvam_reconnecting = False
 
     async def _sarvam_receive_loop(self):
 
@@ -12506,6 +12493,14 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     print(f"[STT] Sarvam send failed — triggering reconnect...")
 
                     asyncio.create_task(self._reconnect_scribe())
+
+        elif not self._sarvam_connected and not getattr(self, "_sarvam_reconnecting", False):
+
+            self._sarvam_reconnecting = True
+
+            print("[STT] Sarvam not connected during audio chunk — triggering reconnect...")
+
+            asyncio.create_task(self._reconnect_scribe())
 
     def _on_el_committed(self, data):
 
