@@ -180,7 +180,7 @@ async def send_appointment_confirmation(
         f"{f'🆔 *UHID:* {uhid}' + chr(10) if uhid else ''}"
         f"{f'🎫 *Booking ID:* {booking_id}' + chr(10) if booking_id else ''}\n"
         f"📍 *Location:* Vislon Hospital, Hyderabad\n"
-        f"📞 *Helpline:* +91 8065481676\n\n"
+        f"📞 *Helpline:* +91 8065491422\n\n"
         f"_Please arrive 10 minutes prior to your scheduled slot._"
     )
 
@@ -259,7 +259,7 @@ async def send_appointment_rescheduled(
         f"⏰ *New Time:* {new_time}\n"
         f"{f'🆔 *UHID:* {uhid}' + chr(10) if uhid else ''}\n"
         f"📍 *Location:* Vislon Hospital, Hyderabad\n"
-        f"📞 *Helpline:* +91 8065481676"
+        f"📞 *Helpline:* +91 8065491422"
     )
 
     return await send_whatsapp_text_message(to_phone=to, message_text=text_msg)
@@ -292,7 +292,7 @@ async def send_appointment_cancelled(
         f"❌ *Appointment Cancelled*\n\n"
         f"Dear {patient_name},\n"
         f"Your appointment with *{doctor_name}*{f' on {app_date} at {app_time}' if app_time else ''} has been cancelled.\n\n"
-        f"To book a new appointment at any time, please call us at *+91 8065481676*."
+        f"To book a new appointment at any time, please call us at *+91 8065491422*."
     )
 
     return await send_whatsapp_text_message(to_phone=to, message_text=text_msg)
@@ -337,7 +337,7 @@ async def send_payment_confirmation(
         f"{f'🆔 *UHID:* {uhid}' + chr(10) if uhid else ''}"
         f"📅 *Timestamp:* {current_date}\n\n"
         f"📍 *Location:* Vislon Hospital, Hyderabad\n"
-        f"📞 *Helpline:* +91 8065481676\n\n"
+        f"📞 *Helpline:* +91 8065491422\n\n"
         f"_Thank you for choosing Vislon Hospital._"
     )
 
@@ -386,7 +386,7 @@ async def send_payment_link(
         f"To confirm your {service_name}{f' with *{doctor_name}*' if doctor_name else ''}, please complete the payment of *{formatted_amount}* using the secure link below:\n\n"
         f"🔗 *Pay Online:* {payment_url}\n\n"
         f"Once the payment is completed, your appointment token will be automatically activated.\n"
-        f"📞 *Helpline:* +91 8065481676"
+        f"📞 *Helpline:* +91 8065491422"
     )
 
     tpl_ok = await send_whatsapp_template_message(

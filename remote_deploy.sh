@@ -56,11 +56,36 @@ if [ -f /opt/zyphra/.env ]; then
         echo "SARVAM_STT_MODEL=saaras:v4" >> /opt/zyphra/.env
     fi
     if grep -q '^TELEPHONY_PROVIDER=' /opt/zyphra/.env; then
-        sed -i 's/^TELEPHONY_PROVIDER=.*/TELEPHONY_PROVIDER=vobiz/' /opt/zyphra/.env
+        sed -i 's/^TELEPHONY_PROVIDER=.*/TELEPHONY_PROVIDER=plivo/' /opt/zyphra/.env
     else
-        echo "TELEPHONY_PROVIDER=vobiz" >> /opt/zyphra/.env
+        echo "TELEPHONY_PROVIDER=plivo" >> /opt/zyphra/.env
     fi
-    # Uncomment Vobiz credentials if commented out
+    # Set Plivo credentials for active Dr. Lakshmi number (+918065491422)
+    sed -i 's/^# *PLIVO_AUTH_ID=/PLIVO_AUTH_ID=/' /opt/zyphra/.env
+    sed -i 's/^# *PLIVO_AUTH_TOKEN=/PLIVO_AUTH_TOKEN=/' /opt/zyphra/.env
+    sed -i 's/^# *PLIVO_VIRTUAL_NUMBER=/PLIVO_VIRTUAL_NUMBER=/' /opt/zyphra/.env
+    sed -i 's/^PLIVO_AUTH_ID=.*/PLIVO_AUTH_ID=REDACTED_PLIVO_AUTH_ID/' /opt/zyphra/.env
+    sed -i 's/^PLIVO_AUTH_TOKEN=.*/PLIVO_AUTH_TOKEN=REDACTED_PLIVO_AUTH_TOKEN/' /opt/zyphra/.env
+    sed -i 's/^PLIVO_VIRTUAL_NUMBER=.*/PLIVO_VIRTUAL_NUMBER=+918065491422/' /opt/zyphra/.env
+    if ! grep -q '^PLIVO_AUTH_ID=' /opt/zyphra/.env; then
+        echo "PLIVO_AUTH_ID=REDACTED_PLIVO_AUTH_ID" >> /opt/zyphra/.env
+    fi
+    if ! grep -q '^PLIVO_AUTH_TOKEN=' /opt/zyphra/.env; then
+        echo "PLIVO_AUTH_TOKEN=REDACTED_PLIVO_AUTH_TOKEN" >> /opt/zyphra/.env
+    fi
+    if ! grep -q '^PLIVO_VIRTUAL_NUMBER=' /opt/zyphra/.env; then
+        echo "PLIVO_VIRTUAL_NUMBER=+918065491422" >> /opt/zyphra/.env
+    fi
+    if ! grep -q '^PLIVO_AUTH_ID_FINEDENT=' /opt/zyphra/.env; then
+        echo "PLIVO_AUTH_ID_FINEDENT=REDACTED_PLIVO_AUTH_ID" >> /opt/zyphra/.env
+    fi
+    if ! grep -q '^PLIVO_AUTH_TOKEN_FINEDENT=' /opt/zyphra/.env; then
+        echo "PLIVO_AUTH_TOKEN_FINEDENT=REDACTED_PLIVO_AUTH_TOKEN" >> /opt/zyphra/.env
+    fi
+    if ! grep -q '^PLIVO_VIRTUAL_NUMBER_FINEDENT=' /opt/zyphra/.env; then
+        echo "PLIVO_VIRTUAL_NUMBER_FINEDENT=+918065491422" >> /opt/zyphra/.env
+    fi
+    # Ensure Vobiz credentials remain intact as secondary
     sed -i 's/^# *VOBIZ_AUTH_ID=/VOBIZ_AUTH_ID=/' /opt/zyphra/.env
     sed -i 's/^# *VOBIZ_AUTH_TOKEN=/VOBIZ_AUTH_TOKEN=/' /opt/zyphra/.env
     sed -i 's/^# *VOBIZ_VIRTUAL_NUMBER=/VOBIZ_VIRTUAL_NUMBER=/' /opt/zyphra/.env
@@ -73,17 +98,6 @@ if [ -f /opt/zyphra/.env ]; then
     if ! grep -q '^VOBIZ_VIRTUAL_NUMBER=' /opt/zyphra/.env; then
         echo "VOBIZ_VIRTUAL_NUMBER=+918065481676" >> /opt/zyphra/.env
     fi
-    if ! grep -q '^PLIVO_AUTH_ID_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_ID_FINEDENT=REDACTED_PLIVO_AUTH_ID" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_AUTH_TOKEN_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_TOKEN_FINEDENT=REDACTED_PLIVO_AUTH_TOKEN" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_VIRTUAL_NUMBER_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_VIRTUAL_NUMBER_FINEDENT=+918065491422" >> /opt/zyphra/.env
-    fi
-    # Ensure legacy Plivo 2269852012 number is deactivated
-    sed -i 's/^PLIVO_VIRTUAL_NUMBER=+912269852012/# PLIVO_VIRTUAL_NUMBER=+912269852012/' /opt/zyphra/.env
 fi
 
 echo "5. Compiling Python files with venv python..."

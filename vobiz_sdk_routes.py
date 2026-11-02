@@ -57,16 +57,16 @@ _ACTIVE_CALL_PROVIDER: dict = {}
 _ACTIVE_CALL_NUMBER: dict = {}
 
 # ── Provider Configuration (Dual Telephony: Plivo + Vobiz) ───────────────────
-# Active provider defaults or explicitly configured providers (defaults to vobiz for Dr. Lakshmi)
-TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "vobiz").lower()
+# Active provider defaults or explicitly configured providers (defaults to plivo for Dr. Lakshmi +918065491422)
+TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
 
-# Plivo credentials (ACTIVE)
-PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID", "REDACTED_PLIVO_AUTH_ID")
-PLIVO_AUTH_TOKEN     = os.environ.get("PLIVO_AUTH_TOKEN", "REDACTED_PLIVO_AUTH_TOKEN")
-PLIVO_VIRTUAL_NUMBER = os.environ.get("PLIVO_VIRTUAL_NUMBER", "+912269852012")
+# Plivo credentials (ACTIVE - Dr. Lakshmi Konduru: +918065491422)
+PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID", os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID"))
+PLIVO_AUTH_TOKEN     = os.environ.get("PLIVO_AUTH_TOKEN", os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN"))
+PLIVO_VIRTUAL_NUMBER = os.environ.get("PLIVO_VIRTUAL_NUMBER", os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422"))
 PLIVO_API_BASE       = f"https://api.plivo.com/v1/Account/{PLIVO_AUTH_ID}"
 
-# Vobiz credentials (ACTIVE)
+# Vobiz credentials (SECONDARY - +918065481676)
 VOBIZ_AUTH_ID        = os.environ.get("VOBIZ_AUTH_ID", "REDACTED_VOBIZ_AUTH_ID")
 VOBIZ_AUTH_TOKEN     = os.environ.get("VOBIZ_AUTH_TOKEN", "REDACTED_VOBIZ_AUTH_TOKEN")
 VOBIZ_FROM_NUMBER    = os.environ.get("VOBIZ_VIRTUAL_NUMBER", "+918065481676")
@@ -148,24 +148,10 @@ def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number:
         virtual_number = os.environ.get("VOBIZ_VIRTUAL_NUMBER", VOBIZ_FROM_NUMBER)
         api_base = f"https://api.vobiz.ai/api/v1/Account/{auth_id}"
     else:
-        # Check if call belongs to the Nanakramguda Plivo account / number (+918065491422)
-        is_nanakramguda = False
-        p_str = str(phone_number or "")
-        if "8065491422" in p_str:
-            is_nanakramguda = True
-        elif call_uuid and call_uuid in _CALL_META:
-            m = _CALL_META[call_uuid]
-            if "8065491422" in str(m.get("called", "")) or "8065491422" in str(m.get("caller", "")):
-                is_nanakramguda = True
-
-        if is_nanakramguda:
-            auth_id = os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID")
-            auth_token = os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN")
-            virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
-        else:
-            auth_id = os.environ.get("PLIVO_AUTH_ID", PLIVO_AUTH_ID)
-            auth_token = os.environ.get("PLIVO_AUTH_TOKEN", PLIVO_AUTH_TOKEN)
-            virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", PLIVO_VIRTUAL_NUMBER)
+        # Plivo carrier context (+918065491422)
+        auth_id = os.environ.get("PLIVO_AUTH_ID", os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID"))
+        auth_token = os.environ.get("PLIVO_AUTH_TOKEN", os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN"))
+        virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422"))
         api_base = f"https://api.plivo.com/v1/Account/{auth_id}"
 
     return {
@@ -3661,7 +3647,7 @@ async def whisper_audio_endpoint(request: Request):
     reason = params.get("reason") or "Hospital consultation assistance"
     clinic = params.get("clinic") or params.get("business")
     if not clinic:
-        is_fd = params.get("is_finedent") == "1" or params.get("to") in ["+918065491422", "918065491422", "08065491422", "8065491422"]
+        is_fd = params.get("is_finedent") == "1"
         clinic = "Finedent Dental Clinics" if is_fd else "Vislon Hospital"
     doctor = params.get("doctor") or ("the clinic" if "Finedent" in clinic else "Dr. Lakshmi Konduru")
     text = f"Incoming call transfer for {doctor} at {clinic}. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
@@ -3695,7 +3681,7 @@ async def confirm_sound_endpoint(request: Request):
     reason = params.get("reason") or "Hospital consultation assistance"
     clinic = params.get("clinic") or params.get("business")
     if not clinic:
-        is_fd = params.get("is_finedent") == "1" or params.get("to") in ["+918065491422", "918065491422", "08065491422", "8065491422"]
+        is_fd = params.get("is_finedent") == "1"
         clinic = "Finedent Dental Clinics" if is_fd else "Vislon Hospital"
     doctor = params.get("doctor") or ("the clinic" if "Finedent" in clinic else "Dr. Lakshmi Konduru")
     spoken_text = f"Incoming call transfer for {doctor} at {clinic}. Patient {caller_name} is on the line. Reason: {reason}. Press 1 to accept this call."
@@ -3751,7 +3737,7 @@ async def transfer_xml(request: Request):
         call_uuid = params.get("call_uuid") or params.get("cid", "")
         provider = params.get("provider") or ""
         ctx = get_telephony_ctx(provider=provider, call_uuid=call_uuid)
-        caller_id = params.get("caller_id") or ctx.get("virtual_number") or "+918065481676"
+        caller_id = params.get("caller_id") or ctx.get("virtual_number") or "+918065491422"
 
         xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
@@ -3765,7 +3751,7 @@ async def transfer_xml(request: Request):
         print(f"[TRANSFER XML ERROR] {e} — returning safe fallback XML dialing +919849298992")
         fallback_xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-    <Dial callerId="+918065481676">
+    <Dial callerId="+918065491422">
         <Number>+919849298992</Number>
     </Dial>
 </Response>"""
@@ -4092,13 +4078,13 @@ async def make_vobiz_outbound(
             agent_phones.sort(key=lambda p: 0 if p.get("is_default") else 1)
             for p in agent_phones:
                 p_num = str(p.get("phone_number", ""))
-                if "8065481676" in p_num:
+                if "8065491422" in p_num:
+                    if not outbound_provider: outbound_provider = "plivo"
+                    if not caller_id: caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER", "+918065491422")
+                    break
+                elif "8065481676" in p_num:
                     if not outbound_provider: outbound_provider = "vobiz"
                     if not caller_id: caller_id = VOBIZ_FROM_NUMBER
-                    break
-                elif "8065491422" in p_num:
-                    if not outbound_provider: outbound_provider = "plivo"
-                    if not caller_id: caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
                     break
         except Exception as _e_map:
             print(f"[OUTBOUND] Mapping lookup error: {_e_map}")
@@ -4480,13 +4466,13 @@ async def make_vobiz_batch(req: BatchCallReq, request: Request, user: dict = Dep
             agent_phones.sort(key=lambda p: 0 if p.get("is_default") else 1)
             for p in agent_phones:
                 p_num = str(p.get("phone_number", ""))
-                if "8065481676" in p_num:
+                if "8065491422" in p_num:
+                    if not batch_provider: batch_provider = "plivo"
+                    if not batch_caller_id: batch_caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER", "+918065491422")
+                    break
+                elif "8065481676" in p_num:
                     if not batch_provider: batch_provider = "vobiz"
                     if not batch_caller_id: batch_caller_id = VOBIZ_FROM_NUMBER
-                    break
-                elif "8065491422" in p_num:
-                    if not batch_provider: batch_provider = "plivo"
-                    if not batch_caller_id: batch_caller_id = os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422")
                     break
         except Exception:
             pass
