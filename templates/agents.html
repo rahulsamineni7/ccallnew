@@ -607,8 +607,13 @@
                             </div>
                         </div>
 
-                        <!-- Action Button: Run Calls -->
+                        <!-- Action Buttons: Upload Doc & Run Calls -->
                         <div class="flex items-center gap-2">
+                            <button onclick="openDocUploadForAppointment && openDocUploadForAppointment()"
+                                class="px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm bg-white hover:bg-slate-50 text-[#1f655d] border border-slate-200 cursor-pointer">
+                                <i class="fa-solid fa-file-medical text-[11px]"></i>
+                                <span>Upload Doc</span>
+                            </button>
                             <button id="btn-table-run-calls" onclick="openRunModal()" disabled
                                 class="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-200/60">
                                 <i class="fa-solid fa-play text-[10px]"></i>
@@ -5073,11 +5078,10 @@ function renderGoogleSyncedTable() {
                 </th>
                 <th class="py-2.5 px-4">Patient</th>
                 <th class="py-2.5 px-4">Phone</th>
-                <th class="py-2.5 px-4">Documents</th>
                 <th class="py-2.5 px-4">Reason</th>
                 <th class="py-2.5 px-4">Appointment</th>
                 <th class="py-2.5 px-4">Status</th>
-                <th class="py-2.5 px-4 text-right">Actions</th>
+                <th class="py-2.5 px-4 text-right">Docs &amp; Actions</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 bg-white">`;
@@ -5126,9 +5130,6 @@ function renderGoogleSyncedTable() {
                 ${esc(formatPhone(l.phone))}
             </td>
             <td class="py-3 px-4">
-                ${renderLeadDocChips(l)}
-            </td>
-            <td class="py-3 px-4">
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
                     ${esc(reason)}
                 </span>
@@ -5145,7 +5146,8 @@ function renderGoogleSyncedTable() {
                 </span>
             </td>
             <td class="py-3 px-4 text-right">
-                <div class="flex items-center justify-end gap-1.5">
+                <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                    ${renderLeadDocChips(l)}
                     <button onclick="openRunModalForLead('${esc(l.id)}')" title="Configure prompt and call or send to Walk-ins"
                         class="text-xs bg-slate-900 hover:bg-black text-white font-bold px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1 shadow-xs cursor-pointer">
                         <i class="fa-solid fa-play text-[9px]"></i>
