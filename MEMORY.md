@@ -1,5 +1,5 @@
 - [Session progress](session_progress.md) — Voice agent: Cerebras→Sambanova LLM, Sarvam→ElevenLabs STT migration in progress
-- [Deployment](deployment.md) — EC2 ubuntu@3.89.97.245, /opt/zyphra, zyphra.service; deploy steps + stale-local caveat
+- [Deployment](deployment.md) — EC2 ubuntu@13.233.145.138 (ap-south-1, zyphra-aws-new.pem), /opt/zyphra, zyphra.service; deploy via do_deploy.py
 - [Graphify context is stale](graphify-context-is-stale.md) — local repo lags deployed server code; pull /opt/zyphra before editing
 - [Turn-wedge root cause](turn-wedge-root-cause.md) — agent goes deaf mid-call from thread-pool starvation (2 vCPU); fix = dedicated STT executor + LLM timeouts
 - [Appointment lookup rule](appointment-lookup-rule.md) — find_appointment must match EXACT date+time then verify phone; never take closest/fetch-all

@@ -20,7 +20,7 @@ import zipfile
 import asyncio
 from typing import Any, Dict, List, Optional, Tuple
 
-import fitz  # PyMuPDF
+import pymupdf
 from PIL import Image, ImageOps
 from groq import AsyncGroq
 from sarvamai import SarvamAI
@@ -60,7 +60,7 @@ def normalize_and_render_pages(
         raw_key = f"{s3_prefix}/original.pdf"
         doc_storage.upload_bytes(raw_key, file_bytes, content_type="application/pdf")
 
-        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=file_bytes, filetype="pdf")
         try:
             total = min(len(doc), MAX_RENDER_PAGES)
             for idx in range(total):
