@@ -4913,7 +4913,7 @@ function _docChipMeta(docType) {
     return map[docType] || map.other;
 }
 
-function renderLeadDocChips(lead) {
+function renderLeadDocChips(lead, isFirstRow = false) {
     const docs = getDocsForLead(lead);
     const ctx = lead.context_json || {};
     const payload = JSON.stringify({
@@ -4924,30 +4924,53 @@ function renderLeadDocChips(lead) {
         patient_email: ctx.email || ctx.patient_email || '',
         doctor_name: ctx.doctor_name || ''
     }).replace(/"/g, '&quot;');
+    const tipPos = isFirstRow ? 'top-full right-0 mt-1.5' : 'bottom-full right-0 mb-1.5';
 
-    const chips = docs.slice(0, 4).map(d => {
+    const chips = docs.slice(0, 5).map(d => {
         const m = _docChipMeta(d.doc_type);
-        let cls = 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100';
-        if (d.critical_flag) cls = 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
-        else if (d.validation_status === 'verified') cls = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
-        else if (d.validation_status === 'processing') cls = 'bg-slate-100 text-slate-600 border-slate-200';
-        const pg = d.page_count > 1 ? ` · ${d.page_count}p` : '';
-        const title = `${m.full}${d.clinical_brief ? ': ' + d.clinical_brief : ''}`;
-        return `<button type="button" onclick="openDocBboxModal && openDocBboxModal('${esc(d.id)}')" title="${esc(title)}"
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${cls}">
-            <i class="fa-solid ${m.icon} text-[9px]"></i>
-            <span>${esc(m.label)}${pg}</span>
-            ${d.critical_flag ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>' : ''}
-        </button>`;
+        let cls = 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100';
+        let statusLbl = 'Pending Review';
+        if (d.critical_flag) {
+            cls = 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+            statusLbl = 'CRITICAL';
+        } else if (d.validation_status === 'verified') {
+            cls = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+            statusLbl = 'Verified';
+        } else if (d.validation_status === 'processing') {
+            cls = 'bg-slate-100 text-slate-600 border-slate-200';
+            statusLbl = 'Processing';
+        }
+        const pg = d.page_count > 1 ? ` (${d.page_count} pages)` : '';
+        const hoverTitle = `${m.full}${pg} · ${statusLbl}${d.clinical_brief ? ' — ' + d.clinical_brief : ''}`;
+        return `<div class="relative group/doc inline-flex">
+            <button type="button" onclick="openDocBboxModal && openDocBboxModal('${esc(d.id)}')" title="${esc(hoverTitle)}"
+                class="w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer relative ${cls}">
+                <i class="fa-solid ${m.icon} text-[11px]"></i>
+                ${d.page_count > 1 ? `<span class="absolute -top-1 -right-1 px-1 rounded-full bg-slate-800 text-white text-[8px] font-bold leading-tight">${d.page_count}</span>` : ''}
+                ${d.critical_flag ? '<span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-600 ring-1 ring-white"></span>' : ''}
+            </button>
+            <div class="pointer-events-none opacity-0 group-hover/doc:opacity-100 transition-opacity duration-150 absolute ${tipPos} z-50 w-max max-w-[230px] px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[10px] leading-snug shadow-lg text-left">
+                <div class="font-bold flex items-center gap-1.5">
+                    <span>${esc(m.full)}${esc(pg)}</span>
+                    <span class="px-1 py-0.2 rounded bg-white/15 text-[9px]">${esc(statusLbl)}</span>
+                </div>
+                ${d.clinical_brief ? `<div class="text-slate-300 mt-0.5 line-clamp-2">${esc(d.clinical_brief)}</div>` : ''}
+            </div>
+        </div>`;
     }).join('');
 
-    const extra = docs.length > 4 ? `<span class="text-[10px] font-semibold text-slate-400">+${docs.length - 4}</span>` : '';
-    return `<div class="flex flex-wrap items-center gap-1">
+    const extra = docs.length > 5 ? `<span class="text-[10px] font-semibold text-slate-400">+${docs.length - 5}</span>` : '';
+    return `<div class="flex items-center gap-1">
         ${chips}${extra}
-        <button type="button" onclick="openDocUploadForAppointment && openDocUploadForAppointment(${payload})" title="Upload prescription, bill, insurance or report for this patient"
-            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-dashed border-slate-300 text-slate-500 hover:text-[#1f655d] hover:border-[#1f655d] text-[10px] font-semibold transition cursor-pointer">
-            <i class="fa-solid fa-plus text-[8px]"></i> Doc
-        </button>
+        <div class="relative group/doc inline-flex">
+            <button type="button" onclick="openDocUploadForAppointment && openDocUploadForAppointment(${payload})" title="Upload Prescription, Bill, Insurance, or Lab Report"
+                class="w-7 h-7 rounded-lg border border-dashed border-slate-300 text-slate-400 hover:text-[#1f655d] hover:border-[#1f655d] hover:bg-emerald-50/40 inline-flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-file-circle-plus text-[11px]"></i>
+            </button>
+            <div class="pointer-events-none opacity-0 group-hover/doc:opacity-100 transition-opacity duration-150 absolute ${tipPos} z-50 w-max px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-medium shadow-lg whitespace-nowrap">
+                Upload Doc (Rx / Bill / Insurance / Lab)
+            </div>
+        </div>
     </div>`;
 }
 
@@ -5081,12 +5104,13 @@ function renderGoogleSyncedTable() {
                 <th class="py-2.5 px-4">Reason</th>
                 <th class="py-2.5 px-4">Appointment</th>
                 <th class="py-2.5 px-4">Status</th>
-                <th class="py-2.5 px-4 text-right">Docs &amp; Actions</th>
+                <th class="py-2.5 px-4 text-right">Actions</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 bg-white">`;
 
-    for (const l of _tableLeads) {
+    for (let _li = 0; _li < _tableLeads.length; _li++) {
+        const l = _tableLeads[_li];
         const isChecked = _selectedTableLeads.has(l.id) ? 'checked' : '';
         const isPending = l.status === 'pending';
         const isWalkin = (l.source === 'walk_in') || (l.context_json && l.context_json.is_walkin);
@@ -5147,7 +5171,7 @@ function renderGoogleSyncedTable() {
             </td>
             <td class="py-3 px-4 text-right">
                 <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                    ${renderLeadDocChips(l)}
+                    ${renderLeadDocChips(l, _li === 0)}
                     <button onclick="openRunModalForLead('${esc(l.id)}')" title="Configure prompt and call or send to Walk-ins"
                         class="text-xs bg-slate-900 hover:bg-black text-white font-bold px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1 shadow-xs cursor-pointer">
                         <i class="fa-solid fa-play text-[9px]"></i>
@@ -6234,6 +6258,6 @@ setInterval(() => {
      injects the panel and wraps showPanel. See migrations/009_human_escalations.sql. -->
 <script src="/static/escalation_panel.js"></script>
 <script src="/static/concierge_panel.js?v=5"></script>
-<script src="/static/docs_panel.js?v=2"></script>
+<script src="/static/docs_panel.js?v=3"></script>
 </body>
 </html>
