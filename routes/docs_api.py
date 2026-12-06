@@ -44,6 +44,14 @@ from backend.doc_matcher import (
     normalize_email,
     normalize_phone_last10,
 )
+from backend.gmail_doc_sync import (
+    _already_ingested_message_ids,
+    build_gmail_connect_url,
+    fetch_imap_attachments_sync,
+    get_email_intake_status,
+    is_imap_configured,
+    sync_gmail_documents_for_user,
+)
 from backend.sarvam_doc_engine import VALID_DOC_TYPES, process_document_pipeline
 from backend.supabase_client import supabase, supabase_adapter
 from backend.whatsapp_client import normalize_recipient_msisdn, send_whatsapp_text_message
@@ -76,6 +84,7 @@ async def _run_doc_job(
     language: str = "en-IN",
     doc_type_hint: str = "",
     sender_email: str = "",
+    email_message_id: str = "",
     lead_id: str = "",
     notify_phone: Optional[str] = None,
     magic_token: Optional[str] = None,
@@ -139,6 +148,8 @@ async def _run_doc_job(
         extracted_json = dict(result.get("extracted_json") or {})
         if patient_email:
             extracted_json["patient_email"] = patient_email
+        if email_message_id:
+            extracted_json["email_message_id"] = email_message_id
         extracted_json["agentic_match"] = {
             "matched": bool(match.get("matched")),
             "lead_id": match.get("lead_id"),
@@ -153,6 +164,7 @@ async def _run_doc_job(
         next_status = "pending_doctor" if existing.get("source_channel") == "portal" else "pending_patient"
 
         update_payload = {
+            "s3_key": result["storage_key"],
             "storage_key": result["storage_key"],
             "page_image_keys": result["page_image_keys"],
             "page_count": result["page_count"],
@@ -247,11 +259,14 @@ def _queue_inbound_doc(
     patient_name: Optional[str] = None,
     patient_phone: Optional[str] = None,
     sender_email: str = "",
+    email_message_id: str = "",
     notify_phone: Optional[str] = None,
 ) -> str:
     """Insert an inbound document record and launch Sarvam OCR + agentic matching."""
     doc_id = str(uuid.uuid4())
     magic_token = secrets.token_urlsafe(18)
+    pending_key = f"clinics/{clinic_user_id}/pending/{doc_id}_{filename}"
+    initial_extracted = {"email_message_id": email_message_id} if email_message_id else {}
     supabase.table("patient_documents").insert(
         {
             "id": doc_id,
@@ -261,7 +276,9 @@ def _queue_inbound_doc(
             "source_channel": source_channel,
             "original_filename": filename,
             "mime_type": mime_type,
-            "storage_key": f"clinics/{clinic_user_id}/pending/{doc_id}_{filename}",
+            "s3_key": pending_key,
+            "storage_key": pending_key,
+            "extracted_json": initial_extracted,
             "validation_status": "processing",
             "magic_token": magic_token,
         }
@@ -275,6 +292,7 @@ def _queue_inbound_doc(
             filename=filename,
             mime_type=mime_type,
             sender_email=sender_email,
+            email_message_id=email_message_id,
             notify_phone=notify_phone,
             magic_token=magic_token,
         )
@@ -483,6 +501,7 @@ async def upload_document(
         "source_channel": "portal",
         "original_filename": file.filename or "upload",
         "mime_type": file.content_type or "application/octet-stream",
+        "s3_key": placeholder_key,
         "storage_key": placeholder_key,
         "validation_status": "processing",
         "magic_token": magic_token,
@@ -539,6 +558,7 @@ async def create_patient_upload_link(req: CreateMagicLinkReq, user: dict = Depen
             "patient_phone": req.patient_phone.strip(),
             "doctor_name": req.doctor_name.strip() or None,
             "source_channel": "web",
+            "s3_key": f"clinics/{user_id}/awaiting/{doc_id}",
             "storage_key": f"clinics/{user_id}/awaiting/{doc_id}",
             "validation_status": "pending_patient",
             "magic_token": magic_token,
@@ -1047,4 +1067,129 @@ async def receive_email_doc_webhook(request: Request):
         queued_ids.append(did)
 
     return {"status": "ok", "queued": len(queued_ids), "doc_ids": queued_ids}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 5. CURRENT CONNECTED EMAIL (GMAIL API + IMAP) SYNC & BACKGROUND POLLER
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_EMAIL_POLLER_TASK: Optional[asyncio.Task] = None
+_ACTIVE_EMAIL_POLL_USERS: set[str] = set()
+
+
+def _oauth_redirect_uri(request: Request) -> str:
+    env_uri = os.environ.get("GOOGLE_REDIRECT_URI", "").strip()
+    host = request.headers.get("host", "")
+    if host and ("localhost" in host or "127.0.0.1" in host):
+        return f"http://{host}/api/oauth/google/callback"
+    if env_uri:
+        return env_uri
+    scheme = "https" if host and "localhost" not in host else "http"
+    return f"{scheme}://{host or 'zyphralabs.in'}/api/oauth/google/callback"
+
+
+async def _run_email_sync_for_user(user_id: str, request: Request = None) -> Dict[str, Any]:
+    res = await sync_gmail_documents_for_user(
+        user_id=user_id,
+        queue_fn=_queue_inbound_doc,
+        days_back=7,
+        max_messages=15,
+    )
+
+    imap_queued: List[str] = []
+    if is_imap_configured():
+        try:
+            seen_ids = _already_ingested_message_ids(user_id)
+            items = await asyncio.to_thread(fetch_imap_attachments_sync, seen_ids, 15)
+            for item in items:
+                for att in item["attachments"]:
+                    did = _queue_inbound_doc(
+                        clinic_user_id=str(user_id),
+                        file_bytes=att["bytes"],
+                        filename=att["filename"],
+                        mime_type=att["mime_type"],
+                        source_channel="email",
+                        patient_name=item.get("patient_name"),
+                        patient_phone=item.get("patient_phone"),
+                        sender_email=item.get("sender_email") or "",
+                        email_message_id=item["message_id"],
+                    )
+                    imap_queued.append(did)
+        except Exception as imap_err:
+            print(f"[EMAIL-IMAP] Sync error for {user_id}: {imap_err}")
+
+    if imap_queued:
+        res["ok"] = True
+        res["queued"] = int(res.get("queued", 0)) + len(imap_queued)
+        res["doc_ids"] = list(res.get("doc_ids") or []) + imap_queued
+
+    if res.get("needs_reauth") and request is not None:
+        try:
+            res["connect_url"] = build_gmail_connect_url(user_id, _oauth_redirect_uri(request))
+        except Exception:
+            pass
+    return res
+
+
+async def _email_poll_loop():
+    while True:
+        await asyncio.sleep(120)
+        for uid in list(_ACTIVE_EMAIL_POLL_USERS):
+            try:
+                await _run_email_sync_for_user(uid)
+            except Exception as exc:
+                print(f"[EMAIL-POLLER] Poll error for {uid}: {exc}")
+
+
+def _ensure_email_poller(user_id: str):
+    global _EMAIL_POLLER_TASK
+    if os.environ.get("DISABLE_EMAIL_POLLER", "0") == "1":
+        return
+    if user_id:
+        _ACTIVE_EMAIL_POLL_USERS.add(str(user_id))
+    try:
+        loop = asyncio.get_running_loop()
+        if _EMAIL_POLLER_TASK is None or _EMAIL_POLLER_TASK.done():
+            _EMAIL_POLLER_TASK = loop.create_task(_email_poll_loop())
+    except RuntimeError:
+        pass
+
+
+@router.get("/api/docs/email/status")
+async def docs_email_status(request: Request, user: dict = Depends(get_current_user)):
+    """Check whether the user's connected Google email / IMAP is ready to ingest doc attachments."""
+    user_id = _extract_user_id(user)
+    status_data = await get_email_intake_status(user_id)
+    if status_data.get("gmail_scope_granted") or status_data.get("imap_configured"):
+        _ensure_email_poller(user_id)
+    connect_url = None
+    try:
+        connect_url = build_gmail_connect_url(user_id, _oauth_redirect_uri(request))
+    except Exception:
+        pass
+    return {
+        "status": "success",
+        **status_data,
+        "connect_url": connect_url,
+        "webhook_url": f"{PUBLIC_BASE_URL}/api/webhooks/email-doc",
+    }
+
+
+@router.get("/api/docs/email/connect")
+async def docs_email_connect(request: Request, user: dict = Depends(get_current_user)):
+    """Return OAuth consent URL granting gmail.readonly on the user's current Google email."""
+    user_id = _extract_user_id(user)
+    url = build_gmail_connect_url(user_id, _oauth_redirect_uri(request))
+    return {"status": "success", "url": url}
+
+
+@router.post("/api/docs/email/sync")
+async def docs_email_sync(request: Request, user: dict = Depends(get_current_user)):
+    """Scan current connected Gmail (and IMAP if set) for PDF/image attachments and process them."""
+    user_id = _extract_user_id(user)
+    res = await _run_email_sync_for_user(user_id, request=request)
+    if res.get("ok"):
+        _ensure_email_poller(user_id)
+    return {"status": "success" if res.get("ok") else "auth_required", **res}
+
 

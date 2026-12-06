@@ -11,6 +11,15 @@
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    <span id="docs-email-pill" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-envelope text-[#1f655d]"></i>
+                        <span id="docs-email-addr">Email</span>
+                    </span>
+                    <button id="docs-email-btn" onclick="syncEmailDocs()"
+                            class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-envelope-open-text text-blue-600"></i>
+                        <span id="docs-email-btn-text">Sync Email Inbox</span>
+                    </button>
                     <a href="/api/docs/export.csv" target="_blank" id="docs-export-btn"
                        class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 inline-flex items-center gap-1.5">
                         <i class="fa-solid fa-file-csv text-emerald-600"></i> Export CSV
@@ -424,6 +433,7 @@
                     if (name === 'docs') {
                         el.classList.remove('hidden');
                         loadDocsQueue();
+                        loadEmailIntakeStatus();
                     } else {
                         el.classList.add('hidden');
                     }
@@ -927,4 +937,85 @@ async function sendDocPatientLink() {
     const res = await _docsFetch(`/api/docs/${_activeDoc.id}/send-patient-link`, { method: 'POST' });
     const data = await res.json();
     alert(res.ok ? `Link: ${data.url}\nWhatsApp sent: ${data.whatsapp_sent}` : (data.detail || 'Failed'));
+}
+
+let _emailConnectUrl = null;
+
+async function loadEmailIntakeStatus() {
+    try {
+        const res = await _docsFetch('/api/docs/email/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        _emailConnectUrl = data.connect_url || null;
+        const pill = document.getElementById('docs-email-pill');
+        const addr = document.getElementById('docs-email-addr');
+        const btnTxt = document.getElementById('docs-email-btn-text');
+        if (pill && addr && data.email_address) {
+            addr.textContent = data.email_address + (data.gmail_scope_granted || data.imap_configured ? ' · Live' : ' · Needs Gmail Read');
+            pill.classList.remove('hidden');
+        }
+        if (btnTxt) {
+            btnTxt.textContent = (data.gmail_scope_granted || data.imap_configured) ? 'Sync Email Inbox' : 'Connect Current Email';
+        }
+    } catch (e) {
+        console.warn('loadEmailIntakeStatus:', e);
+    }
+}
+
+function _openGmailConsentPopup(url) {
+    const popup = window.open(url, 'zyphra-gmail-connect', 'width=540,height=660');
+    const onMsg = (ev) => {
+        if (ev.data && ev.data.type === 'google-connected') {
+            window.removeEventListener('message', onMsg);
+            if (ev.data.token) localStorage.setItem('supabase_token', ev.data.token);
+            setTimeout(() => {
+                loadEmailIntakeStatus();
+                syncEmailDocs();
+            }, 600);
+        }
+    };
+    window.addEventListener('message', onMsg);
+    if (!popup) {
+        window.location.href = url;
+    }
+}
+
+async function syncEmailDocs() {
+    const btn = document.getElementById('docs-email-btn');
+    const txt = document.getElementById('docs-email-btn-text');
+    const origLabel = txt ? txt.textContent : 'Sync Email Inbox';
+    if (btn) btn.disabled = true;
+    if (txt) txt.textContent = 'Checking inbox...';
+    try {
+        const res = await _docsFetch('/api/docs/email/sync', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (data.needs_reauth) {
+            const url = data.connect_url || _emailConnectUrl;
+            if (url) {
+                if (confirm(`Allow Zyphra to read attachments sent to your current email (${data.email_address || 'Google account'})?`)) {
+                    _openGmailConsentPopup(url);
+                }
+            } else {
+                alert('Please connect your Google account first to read email attachments.');
+            }
+            return;
+        }
+        if (data.ok) {
+            loadDocsQueue();
+            loadEmailIntakeStatus();
+            if (typeof window.loadGoogleSyncedTable === 'function') {
+                setTimeout(() => window.loadGoogleSyncedTable(), 4000);
+            }
+            if (typeof showToast === 'function') {
+                showToast(`Email sync: ${data.queued || 0} new doc(s) queued from ${data.email_address || 'inbox'}`, 'success');
+            } else {
+                alert(`Email sync complete (${data.email_address || 'inbox'}): ${data.queued || 0} new document(s) queued, ${data.skipped_duplicates || 0} already synced.`);
+            }
+        } else {
+            alert('Email sync failed: ' + (data.reason || res.statusText));
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+        if (txt) txt.textContent = origLabel;
+    }
 }

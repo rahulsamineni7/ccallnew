@@ -297,3 +297,91 @@ def test_agentic_matcher_searches_daily_tables(monkeypatch):
     m_none = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Rajesh Sharma"))
     assert m_none["matched"] is False
 
+
+def test_gmail_status_connect_and_sync(monkeypatch):
+    from backend import gmail_doc_sync
+
+    app = FastAPI()
+    app.include_router(docs_api.router)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="clinic-user-1")
+
+    inserted = []
+
+    class FakeTable:
+        def select(self, *a, **kw):
+            return self
+        def eq(self, *a, **kw):
+            return self
+        def order(self, *a, **kw):
+            return self
+        def limit(self, *a, **kw):
+            return self
+        def insert(self, payload):
+            inserted.append(payload)
+            return self
+        def execute(self):
+            return SimpleNamespace(data=[])
+
+    fake_sb = MagicMock()
+    fake_sb.table.return_value = FakeTable()
+    monkeypatch.setattr(docs_api, "supabase", fake_sb)
+    monkeypatch.setattr(gmail_doc_sync, "supabase", fake_sb)
+    monkeypatch.setenv("DISABLE_EMAIL_POLLER", "1")
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id")
+
+    async def fake_status(uid):
+        return {
+            "google_connected": True,
+            "gmail_scope_granted": True,
+            "email_address": "clinic@example.com",
+            "imap_configured": False,
+        }
+
+    async def fake_sync(*, user_id, queue_fn, days_back=7, max_messages=15):
+        did = queue_fn(
+            clinic_user_id=user_id,
+            file_bytes=b"%PDF-1.4 rx",
+            filename="ajay_rx.pdf",
+            mime_type="application/pdf",
+            source_channel="email",
+            patient_name="Ajay Kumar",
+            patient_phone="+919876543210",
+            sender_email="ajay@example.com",
+            email_message_id="gmail-msg-123",
+        )
+        return {
+            "ok": True,
+            "needs_reauth": False,
+            "email_address": "clinic@example.com",
+            "scanned_messages": 1,
+            "skipped_duplicates": 0,
+            "queued": 1,
+            "doc_ids": [did],
+        }
+
+    async def fake_run_job(**kw):
+        return None
+
+    monkeypatch.setattr(docs_api, "get_email_intake_status", fake_status)
+    monkeypatch.setattr(docs_api, "sync_gmail_documents_for_user", fake_sync)
+    monkeypatch.setattr(docs_api, "_run_doc_job", fake_run_job)
+
+    client = TestClient(app)
+
+    r_st = client.get("/api/docs/email/status")
+    assert r_st.status_code == 200
+    assert r_st.json()["email_address"] == "clinic@example.com"
+    assert "gmail.readonly" in r_st.json()["connect_url"]
+
+    r_conn = client.get("/api/docs/email/connect")
+    assert r_conn.status_code == 200
+    assert "gmail.readonly" in r_conn.json()["url"]
+
+    r_sync = client.post("/api/docs/email/sync")
+    assert r_sync.status_code == 200
+    assert r_sync.json()["queued"] == 1
+    assert inserted[-1]["source_channel"] == "email"
+    assert inserted[-1]["s3_key"] == inserted[-1]["storage_key"]
+    assert inserted[-1]["extracted_json"]["email_message_id"] == "gmail-msg-123"
+
+
