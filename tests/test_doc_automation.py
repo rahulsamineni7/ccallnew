@@ -220,3 +220,83 @@ def test_docs_api_summary_verify_and_email_webhook(monkeypatch):
     assert r_email.json()["queued"] == 1
     assert inserted_rows[-1]["source_channel"] == "email"
     assert inserted_rows[-1]["patient_phone"] == "+919876543210"
+
+
+def test_agentic_matcher_searches_daily_tables_and_bahmni(monkeypatch):
+    """When only a name or UHID is on a prescription/bill, resolve phone & person across daily tables."""
+    table_data = {
+        "follow_up_leads": [],
+        "patient_documents": [],
+        "scheduled_calls": [
+            {
+                "phone": "+919988776655",
+                "trigger_at": "2026-12-06T09:00:00Z",
+                "cal_booking_uid": "cal-sched-99",
+                "context_json": {"patient_name": "Kiran Rao", "doctor_name": "Dr. Lakshmi Konduru"},
+            }
+        ],
+        "concierge_tracks": [
+            {
+                "patient_name": "Meena Iyer",
+                "patient_phone": "+919112233445",
+                "doctor_name": "Dr. Lakshmi Konduru",
+                "visit_date": "2026-12-04",
+                "followup_appointment_id": "cal-conc-44",
+            }
+        ],
+        "waitlist_entries": [],
+        "calls": [
+            {
+                "direction": "inbound",
+                "from_number": "+919000112233",
+                "to_number": "+918065491422",
+                "metadata": {"patient_name": "Suresh Babu"},
+                "created_at": "2026-12-05T15:00:00Z",
+            }
+        ],
+    }
+
+    class FakeTable:
+        def __init__(self, name):
+            self.name = name
+        def select(self, *a, **kw):
+            return self
+        def eq(self, *a, **kw):
+            return self
+        def order(self, *a, **kw):
+            return self
+        def limit(self, *a, **kw):
+            return self
+        def execute(self):
+            return SimpleNamespace(data=table_data.get(self.name, []))
+
+    fake_sb = MagicMock()
+    fake_sb.table.side_effect = lambda name: FakeTable(name)
+    monkeypatch.setattr(doc_matcher, "supabase", fake_sb)
+
+    # 1. Name from scheduled_calls resolves phone & calendar event
+    m_sched = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Kiran"))
+    assert m_sched["matched"] is True
+    assert m_sched["matched_via"] == "scheduled_calls_name"
+    assert m_sched["patient_phone"] == "+919988776655"
+    assert m_sched["calendar_event_id"] == "cal-sched-99"
+
+    # 2. Name from concierge_tracks resolves phone
+    m_conc = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Meena Iyer"))
+    assert m_conc["matched"] is True
+    assert m_conc["matched_via"] == "concierge_tracks_name"
+    assert m_conc["patient_phone"] == "+919112233445"
+
+    # 3. Name from daily calls log resolves phone
+    m_calls = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Suresh"))
+    assert m_calls["matched"] is True
+    assert m_calls["matched_via"] == "calls_name"
+    assert m_calls["patient_phone"] == "+919000112233"
+
+    # 4. Name/UHID from Bahmni EHR store (data/bahmni_ehr_store.json has Rajesh Sharma / UNI2026-0012)
+    m_ehr = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Rajesh Sharma"))
+    assert m_ehr["matched"] is True
+    assert m_ehr["matched_via"] == "bahmni_ehr"
+    assert m_ehr["uhid"] == "UNI2026-0012"
+    assert m_ehr["patient_phone"] == "9876543210"
+

@@ -1,12 +1,20 @@
-"""Agentic Document-to-Appointment Matcher.
+"""Agentic Document-to-Patient & Appointment Matcher.
 
 Automatically connects inbound documents (from WhatsApp, Email, Magic Link, or Portal)
-to the right patient and appointment across `follow_up_leads`, `calls`, and Google Calendar
-using phone normalization, email matching, and fuzzy name/date scoring.
+to the right patient and appointment across all day-by-day clinic tables:
+  1. follow_up_leads      (Appointments inbox & synced bookings)
+  2. scheduled_calls      (Daily reminder / follow-up / no-show calls)
+  3. concierge_tracks     (Daily post-surgery / appointment care tracks)
+  4. waitlist_entries     (Daily waitlisted patients)
+  5. calls                (Daily inbound / outbound call logs & metadata)
+  6. patient_documents    (Previously verified docs with phone/email/name)
+  7. Bahmni / OpenMRS EHR (UHID, phone, name & past visits)
+  8. Google Calendar      (Live calendar events)
 """
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import difflib
 import re
@@ -85,6 +93,146 @@ def _pick_best_lead(candidates: List[Dict[str, Any]]) -> Optional[Dict[str, Any]
     return nodate[0][1]
 
 
+def _safe_select(table_name: str, cols: str, user_id: str, order_col: str = "created_at", limit: int = 200) -> List[Dict[str, Any]]:
+    if not supabase:
+        return []
+    try:
+        return (
+            supabase.table(table_name)
+            .select(cols)
+            .eq("user_id", str(user_id))
+            .order(order_col, desc=True)
+            .limit(limit)
+            .execute()
+        ).data or []
+    except Exception:
+        return []
+
+
+def _search_daily_patient_directory(
+    *,
+    user_id: str,
+    p10: str,
+    email: str,
+    name: str,
+    uhid: str,
+) -> Optional[Dict[str, Any]]:
+    """Search daily patient records across scheduled_calls, concierge_tracks, waitlist_entries, calls, and Bahmni EHR."""
+    records: List[Dict[str, Any]] = []
+
+    # 1. scheduled_calls (daily reminders/follow-ups)
+    for r in _safe_select("scheduled_calls", "phone, trigger_at, context_json, cal_booking_uid", user_id, order_col="trigger_at"):
+        ctx = r.get("context_json") or {}
+        records.append({
+            "source": "scheduled_calls",
+            "name": ctx.get("patient_name") or ctx.get("name"),
+            "phone": r.get("phone"),
+            "email": normalize_email(ctx.get("email") or ctx.get("patient_email")),
+            "doctor_name": ctx.get("doctor_name"),
+            "calendar_event_id": r.get("cal_booking_uid") or ctx.get("calendar_event_id"),
+            "date": r.get("trigger_at"),
+            "uhid": ctx.get("uhid"),
+        })
+
+    # 2. concierge_tracks (day-by-day care tracks)
+    for r in _safe_select("concierge_tracks", "patient_name, patient_phone, doctor_name, visit_date, followup_appointment_id", user_id, order_col="visit_date"):
+        records.append({
+            "source": "concierge_tracks",
+            "name": r.get("patient_name"),
+            "phone": r.get("patient_phone"),
+            "email": "",
+            "doctor_name": r.get("doctor_name"),
+            "calendar_event_id": r.get("followup_appointment_id"),
+            "date": r.get("visit_date"),
+            "uhid": None,
+        })
+
+    # 3. waitlist_entries
+    for r in _safe_select("waitlist_entries", "patient_name, phone, doctor_name, wanted_date, calendar_id", user_id, order_col="created_at"):
+        records.append({
+            "source": "waitlist_entries",
+            "name": r.get("patient_name"),
+            "phone": r.get("phone"),
+            "email": "",
+            "doctor_name": r.get("doctor_name"),
+            "calendar_event_id": None,
+            "date": r.get("wanted_date"),
+            "uhid": None,
+        })
+
+    # 4. calls (daily call log metadata)
+    for r in _safe_select("calls", "direction, from_number, to_number, metadata, created_at", user_id, order_col="created_at", limit=250):
+        meta = r.get("metadata") or {}
+        if not isinstance(meta, dict):
+            meta = {}
+        c_phone = r.get("from_number") if r.get("direction") == "inbound" else r.get("to_number")
+        c_phone = c_phone or meta.get("phone_number") or meta.get("phone")
+        c_name = meta.get("patient_name") or meta.get("customer_name") or meta.get("name")
+        records.append({
+            "source": "calls",
+            "name": c_name,
+            "phone": c_phone,
+            "email": normalize_email(meta.get("email")),
+            "doctor_name": meta.get("doctor_name"),
+            "calendar_event_id": meta.get("calendar_event_id"),
+            "date": r.get("created_at"),
+            "uhid": meta.get("uhid"),
+        })
+
+    # 5. Match against collected daily records: phone -> email -> uhid -> fuzzy name
+    if p10:
+        for rec in records:
+            if normalize_phone_last10(rec.get("phone")) == p10 and (rec.get("name") or rec.get("calendar_event_id")):
+                return {**rec, "matched_via": f"{rec['source']}_phone", "confidence": 0.93}
+
+    if email:
+        for rec in records:
+            if rec.get("email") and rec["email"] == email:
+                return {**rec, "matched_via": f"{rec['source']}_email", "confidence": 0.92}
+
+    if uhid:
+        u_low = uhid.strip().lower()
+        for rec in records:
+            if rec.get("uhid") and str(rec["uhid"]).strip().lower() == u_low:
+                return {**rec, "matched_via": f"{rec['source']}_uhid", "confidence": 0.95}
+
+    if name:
+        best_rec = None
+        best_score = 0.0
+        for rec in records:
+            score = _name_similarity(name, rec.get("name"))
+            if score >= 0.78 and score > best_score:
+                best_score = score
+                best_rec = rec
+        if best_rec:
+            return {**best_rec, "matched_via": f"{best_rec['source']}_name", "confidence": round(best_score, 2)}
+
+    # 6. Bahmni / OpenMRS EHR patient lookup (UHID / phone / name)
+    try:
+        from backend.bahmni_openmrs_client import bahmni_client
+        for q in [uhid, p10, name]:
+            if not q:
+                continue
+            pat = bahmni_client.lookup_patient(q)
+            if pat:
+                return {
+                    "source": "bahmni_ehr",
+                    "name": pat.get("name"),
+                    "phone": pat.get("phone"),
+                    "email": "",
+                    "doctor_name": pat.get("last_doctor"),
+                    "calendar_event_id": None,
+                    "date": pat.get("last_date"),
+                    "uhid": pat.get("identifier"),
+                    "matched_via": "bahmni_ehr",
+                    "confidence": 0.90,
+                }
+    except Exception:
+        pass
+
+    return None
+
+
 async def match_document_to_appointment(
     *,
     user_id: str,
@@ -93,28 +241,23 @@ async def match_document_to_appointment(
     patient_email: Optional[str] = None,
     doctor_name: Optional[str] = None,
     document_date: Optional[str] = None,
+    patient_uhid: Optional[str] = None,
     existing_calendar_event_id: Optional[str] = None,
     existing_lead_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Agentically resolve the best matching patient & appointment for a document."""
+    """Agentically resolve the best matching patient & appointment across all daily clinic DBs."""
     p10 = normalize_phone_last10(patient_phone)
     email = normalize_email(patient_email)
     name = (patient_name or "").strip()
+    uhid = (patient_uhid or "").strip()
 
-    leads: List[Dict[str, Any]] = []
-    if supabase:
-        try:
-            res = (
-                supabase.table("follow_up_leads")
-                .select("id, patient_name, phone, appointment_at, source_uid, source, status, context_json")
-                .eq("user_id", str(user_id))
-                .order("appointment_at", desc=True)
-                .limit(250)
-                .execute()
-            )
-            leads = res.data or []
-        except Exception as exc:
-            print(f"[DOC-MATCHER] Leads query failed: {exc}")
+    leads = _safe_select(
+        "follow_up_leads",
+        "id, patient_name, phone, appointment_at, source_uid, source, status, context_json",
+        user_id,
+        order_col="appointment_at",
+        limit=250,
+    )
 
     # 1. Explicit manual link by lead_id or calendar_event_id
     if existing_lead_id or existing_calendar_event_id:
@@ -126,7 +269,7 @@ async def match_document_to_appointment(
             ):
                 return _build_match_result(l, matched_via="manual", confidence=1.0, extra_email=email)
 
-    # 2. Phone match (most reliable across WhatsApp & voice)
+    # 2. Direct phone match in follow_up_leads (appointments)
     if p10:
         phone_hits = [l for l in leads if normalize_phone_last10(l.get("phone")) == p10]
         best = _pick_best_lead(phone_hits)
@@ -149,31 +292,18 @@ async def match_document_to_appointment(
         if best:
             return _build_match_result(best, matched_via="email", confidence=0.94, extra_email=email)
 
-        # Fallback: check prior patient_documents with the same email to learn their phone/name
-        if supabase:
-            try:
-                prev_docs = (
-                    supabase.table("patient_documents")
-                    .select("patient_name, patient_phone, calendar_event_id, extracted_json")
-                    .eq("user_id", str(user_id))
-                    .order("created_at", desc=True)
-                    .limit(100)
-                    .execute()
-                ).data or []
-                for pd in prev_docs:
-                    ex = pd.get("extracted_json") or {}
-                    pd_email = normalize_email(ex.get("patient_email") or (ex.get("agentic_match") or {}).get("sender_email"))
-                    if pd_email == email:
-                        learned_p10 = normalize_phone_last10(pd.get("patient_phone"))
-                        if learned_p10:
-                            hits = [l for l in leads if normalize_phone_last10(l.get("phone")) == learned_p10]
-                            best = _pick_best_lead(hits)
-                            if best:
-                                return _build_match_result(best, matched_via="email_history", confidence=0.9, extra_email=email)
-            except Exception:
-                pass
+        for pd in _safe_select("patient_documents", "patient_name, patient_phone, calendar_event_id, extracted_json", user_id, limit=100):
+            ex = pd.get("extracted_json") or {}
+            pd_email = normalize_email(ex.get("patient_email") or (ex.get("agentic_match") or {}).get("sender_email"))
+            if pd_email == email:
+                learned_p10 = normalize_phone_last10(pd.get("patient_phone"))
+                if learned_p10:
+                    hits = [l for l in leads if normalize_phone_last10(l.get("phone")) == learned_p10]
+                    best = _pick_best_lead(hits)
+                    if best:
+                        return _build_match_result(best, matched_via="email_history", confidence=0.9, extra_email=email)
 
-    # 4. Name similarity match (when phone/email wasn't printed on paper)
+    # 4. Name similarity match in follow_up_leads
     if name:
         scored = []
         for l in leads:
@@ -188,7 +318,43 @@ async def match_document_to_appointment(
             if best:
                 return _build_match_result(best, matched_via="name", confidence=round(top_score, 2), extra_email=email)
 
-    # 5. Best-effort Google Calendar scan (if patient booked directly on Calendar and not synced to leads yet)
+    # 5. Daily patient DB lookup across scheduled_calls, concierge_tracks, waitlist_entries, calls & Bahmni EHR
+    daily_hit = await asyncio.to_thread(
+        _search_daily_patient_directory,
+        user_id=user_id,
+        p10=p10,
+        email=email,
+        name=name,
+        uhid=uhid,
+    )
+    if daily_hit:
+        learned_p10 = normalize_phone_last10(daily_hit.get("phone"))
+        if learned_p10:
+            hits = [l for l in leads if normalize_phone_last10(l.get("phone")) == learned_p10]
+            best = _pick_best_lead(hits)
+            if best:
+                return _build_match_result(
+                    best,
+                    matched_via=daily_hit["matched_via"],
+                    confidence=daily_hit["confidence"],
+                    extra_email=email or daily_hit.get("email", ""),
+                )
+        return {
+            "matched": True,
+            "lead_id": None,
+            "calendar_event_id": daily_hit.get("calendar_event_id"),
+            "calendar_id": "primary",
+            "patient_name": daily_hit.get("name") or name or None,
+            "patient_phone": daily_hit.get("phone") or patient_phone or None,
+            "patient_email": email or daily_hit.get("email") or None,
+            "doctor_name": daily_hit.get("doctor_name") or doctor_name,
+            "uhid": daily_hit.get("uhid") or uhid or None,
+            "appointment_at": daily_hit.get("date"),
+            "matched_via": daily_hit["matched_via"],
+            "confidence": daily_hit["confidence"],
+        }
+
+    # 6. Best-effort Google Calendar scan (if booked directly on Calendar and not synced to leads yet)
     if p10 or email or name:
         try:
             tokens = supabase_adapter.get_google_tokens(str(user_id))
@@ -268,6 +434,7 @@ def _build_match_result(
         "patient_phone": lead.get("phone"),
         "patient_email": extra_email or normalize_email(ctx.get("email") or ctx.get("patient_email")) or None,
         "doctor_name": ctx.get("doctor_name"),
+        "uhid": ctx.get("uhid"),
         "appointment_at": lead.get("appointment_at"),
         "matched_via": matched_via,
         "confidence": confidence,

@@ -105,8 +105,18 @@ async def _run_doc_job(
         patient_phone = result.get("patient_phone") or existing.get("patient_phone")
         patient_email = normalize_email(sender_email or result.get("patient_email"))
         doctor_name = result.get("doctor_name") or existing.get("doctor_name")
+        raw_fields = (result.get("extracted_json") or {}).get("fields") or []
+        patient_uhid = next(
+            (
+                str(f.get("value") or "").strip()
+                for f in raw_fields
+                if any(k in str(f.get("key") or "").lower() for k in ("uhid", "patient_id", "mrn"))
+                and str(f.get("value") or "").strip()
+            ),
+            None,
+        )
 
-        # Agentic appointment matching (connects WhatsApp / Email / Portal docs to appointments)
+        # Agentic appointment matching (connects WhatsApp / Email / Portal docs across daily clinic DBs)
         match = await match_document_to_appointment(
             user_id=user_id,
             patient_name=patient_name,
@@ -114,6 +124,7 @@ async def _run_doc_job(
             patient_email=patient_email,
             doctor_name=doctor_name,
             document_date=(result.get("extracted_json") or {}).get("document_date"),
+            patient_uhid=patient_uhid,
             existing_calendar_event_id=existing.get("calendar_event_id"),
             existing_lead_id=lead_id or None,
         )
@@ -135,6 +146,7 @@ async def _run_doc_job(
             "matched_via": match.get("matched_via"),
             "confidence": match.get("confidence", 0.0),
             "appointment_at": match.get("appointment_at"),
+            "uhid": match.get("uhid") or patient_uhid,
             "sender_email": patient_email or None,
         }
 
