@@ -8,8 +8,7 @@ to the right patient and appointment across all day-by-day clinic tables:
   4. waitlist_entries     (Daily waitlisted patients)
   5. calls                (Daily inbound / outbound call logs & metadata)
   6. patient_documents    (Previously verified docs with phone/email/name)
-  7. Bahmni / OpenMRS EHR (UHID, phone, name & past visits)
-  8. Google Calendar      (Live calendar events)
+  7. Google Calendar      (Live calendar events)
 """
 
 from __future__ import annotations
@@ -117,7 +116,7 @@ def _search_daily_patient_directory(
     name: str,
     uhid: str,
 ) -> Optional[Dict[str, Any]]:
-    """Search daily patient records across scheduled_calls, concierge_tracks, waitlist_entries, calls, and Bahmni EHR."""
+    """Search daily patient records across scheduled_calls, concierge_tracks, waitlist_entries, and calls."""
     records: List[Dict[str, Any]] = []
 
     # 1. scheduled_calls (daily reminders/follow-ups)
@@ -207,29 +206,6 @@ def _search_daily_patient_directory(
         if best_rec:
             return {**best_rec, "matched_via": f"{best_rec['source']}_name", "confidence": round(best_score, 2)}
 
-    # 6. Bahmni / OpenMRS EHR patient lookup (UHID / phone / name)
-    try:
-        from backend.bahmni_openmrs_client import bahmni_client
-        for q in [uhid, p10, name]:
-            if not q:
-                continue
-            pat = bahmni_client.lookup_patient(q)
-            if pat:
-                return {
-                    "source": "bahmni_ehr",
-                    "name": pat.get("name"),
-                    "phone": pat.get("phone"),
-                    "email": "",
-                    "doctor_name": pat.get("last_doctor"),
-                    "calendar_event_id": None,
-                    "date": pat.get("last_date"),
-                    "uhid": pat.get("identifier"),
-                    "matched_via": "bahmni_ehr",
-                    "confidence": 0.90,
-                }
-    except Exception:
-        pass
-
     return None
 
 
@@ -318,7 +294,7 @@ async def match_document_to_appointment(
             if best:
                 return _build_match_result(best, matched_via="name", confidence=round(top_score, 2), extra_email=email)
 
-    # 5. Daily patient DB lookup across scheduled_calls, concierge_tracks, waitlist_entries, calls & Bahmni EHR
+    # 5. Daily patient DB lookup across scheduled_calls, concierge_tracks, waitlist_entries & calls
     daily_hit = await asyncio.to_thread(
         _search_daily_patient_directory,
         user_id=user_id,

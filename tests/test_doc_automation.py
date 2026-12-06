@@ -222,8 +222,8 @@ def test_docs_api_summary_verify_and_email_webhook(monkeypatch):
     assert inserted_rows[-1]["patient_phone"] == "+919876543210"
 
 
-def test_agentic_matcher_searches_daily_tables_and_bahmni(monkeypatch):
-    """When only a name or UHID is on a prescription/bill, resolve phone & person across daily tables."""
+def test_agentic_matcher_searches_daily_tables(monkeypatch):
+    """When only a name or phone is on a prescription/bill, resolve person across daily Supabase tables (no EHR)."""
     table_data = {
         "follow_up_leads": [],
         "patient_documents": [],
@@ -293,10 +293,7 @@ def test_agentic_matcher_searches_daily_tables_and_bahmni(monkeypatch):
     assert m_calls["matched_via"] == "calls_name"
     assert m_calls["patient_phone"] == "+919000112233"
 
-    # 4. Name/UHID from Bahmni EHR store (data/bahmni_ehr_store.json has Rajesh Sharma / UNI2026-0012)
-    m_ehr = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Rajesh Sharma"))
-    assert m_ehr["matched"] is True
-    assert m_ehr["matched_via"] == "bahmni_ehr"
-    assert m_ehr["uhid"] == "UNI2026-0012"
-    assert m_ehr["patient_phone"] == "9876543210"
+    # 4. Unknown name not in Supabase daily tables should NOT fall back to mock Bahmni EHR
+    m_none = asyncio.run(doc_matcher.match_document_to_appointment(user_id="u1", patient_name="Rajesh Sharma"))
+    assert m_none["matched"] is False
 
