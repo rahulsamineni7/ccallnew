@@ -338,10 +338,11 @@ app.include_router(docs_router)
 # Include knowledge base routes (disabled - knowledge_router not yet implemented)
 # app.include_router(knowledge_router)
 
-# Mount static files for landing page assets
-app.mount("/assets", StaticFiles(directory="ccall_landing/assets"), name="assets")
-# Mount /static for dashboard JS/CSS assets (billing.js etc.)
+# Mount static files for landing page assets and dashboard /static assets
 import os as _os
+_assets_dir = _os.path.join(_os.path.dirname(__file__), "ccall_landing", "assets")
+if _os.path.isdir(_assets_dir):
+    app.mount("/assets", StaticFiles(directory=_assets_dir), name="assets")
 _static_dir = _os.path.join(_os.path.dirname(__file__), "static")
 if _os.path.isdir(_static_dir):
     app.mount("/static", StaticFiles(directory=_static_dir), name="static")
