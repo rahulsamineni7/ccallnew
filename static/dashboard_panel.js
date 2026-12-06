@@ -36,7 +36,7 @@ window.showPanel = function(name) {
     }
 
     // 2. Toggle panels manually to cover all unified tabs
-    const allPanels = ['agents','analytics','numbers','knowledge','history','billing','chat','voice','escalation','appointments','settings','concierge','outbound'];
+    const allPanels = ['agents','analytics','numbers','knowledge','history','billing','chat','voice','escalation','appointments','settings','concierge','docs','outbound'];
     allPanels.forEach(p => {
         const el = document.getElementById('panel-'+p);
         if (el) {

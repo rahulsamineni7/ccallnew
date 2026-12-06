@@ -331,6 +331,10 @@ app.include_router(sarvam_router)
 from routes.concierge_api import router as concierge_router
 app.include_router(concierge_router)
 
+# Document Automation & Sarvam Bounding-Box Validation API
+from routes.docs_api import router as docs_router
+app.include_router(docs_router)
+
 # Include knowledge base routes (disabled - knowledge_router not yet implemented)
 # app.include_router(knowledge_router)
 

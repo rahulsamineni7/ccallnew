@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verify Document — Zyphra Labs</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <header class="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-sm sm:text-base font-bold text-slate-900">Zyphra Labs · Document Verification</h1>
+        <p id="sub-title" class="text-xs text-slate-500">Loading document...</p>
+      </div>
+      <span id="status-pill" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">Loading</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto p-4 space-y-4">
+    <!-- Upload Box (shown if patient received link before uploading) -->
+    <section id="upload-section" class="hidden bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4 shadow-sm">
+      <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg">↑</div>
+      <div>
+        <h2 class="text-base font-semibold">Upload Your Prescription or Lab Report</h2>
+        <p class="text-xs text-slate-500 mt-1">Supported: Photo (JPG/PNG) or PDF up to 25 MB. Stored securely in your clinic's Supabase vault.</p>
+      </div>
+      <input id="patient-file" type="file" accept="image/*,.pdf" class="block mx-auto text-xs text-slate-600" />
+      <button onclick="uploadPatientFile()" class="px-5 py-2.5 rounded-xl bg-[#1f655d] text-white text-xs font-semibold hover:opacity-90">
+        Upload &amp; Extract Details
+      </button>
+    </section>
+
+    <!-- Processing Spinner -->
+    <section id="processing-section" class="hidden bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2 shadow-sm">
+      <div class="text-sm font-semibold text-slate-800">Reading your document with Sarvam Vision...</div>
+      <p class="text-xs text-slate-500">Extracting details and highlighting bounding boxes. This usually takes 10–25 seconds.</p>
+    </section>
+
+    <!-- Error Banner -->
+    <section id="error-section" class="hidden bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-5 text-xs"></section>
+
+    <!-- Side-by-Side Bounding Box Viewer -->
+    <section id="viewer-section" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-3 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+          <span id="page-label">Page 1</span>
+          <div id="page-nav" class="flex gap-1.5"></div>
+        </div>
+        <div class="relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+          <img id="doc-img" src="" alt="Uploaded Document" class="w-full h-auto block" />
+          <svg id="bbox-overlay" class="absolute inset-0 w-full h-full pointer-events-auto" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Confirm Extracted Details</h2>
+          <p class="text-xs text-slate-500">Tap any field below to highlight where it came from on your document.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-medium text-slate-500">Patient Name</label>
+            <input id="inp-name" type="text" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 mt-0.5" />
+          </div>
+          <div>
+            <label class="text-[11px] font-medium text-slate-500">Phone</label>
+            <input id="inp-phone" type="text" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 mt-0.5" />
+          </div>
+        </div>
+
+        <div id="fields-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+
+        <button id="confirm-btn" onclick="confirmDetails()" class="w-full py-2.5 rounded-xl bg-[#1f655d] text-white text-xs font-semibold hover:opacity-90">
+          Confirm Details Are Accurate
+        </button>
+        <p id="confirm-msg" class="hidden text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-center"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const MAGIC_TOKEN = "{{ magic_token }}";
+    let _doc = null;
+    let _currentPage = 1;
+    let _activeIdx = -1;
+    let _pollTimer = null;
+
+    async function loadDoc() {
+      const res = await fetch(`/api/public/verify-doc/${MAGIC_TOKEN}`);
+      if (!res.ok) {
+        showError("Verification link not found or expired.");
+        return;
+      }
+      const data = await res.json();
+      _doc = data.document;
+      renderState();
+    }
+
+    function showError(msg) {
+      document.getElementById("error-section").textContent = msg;
+      document.getElementById("error-section").classList.remove("hidden");
+    }
+
+    function renderState() {
+      const st = _doc.validation_status;
+      document.getElementById("status-pill").textContent = st.replace("_", " ").toUpperCase();
+      document.getElementById("sub-title").textContent =
+        `${(_doc.doc_type || "document").replace("_", " ").toUpperCase()} · ${_doc.patient_name || "Patient"}`;
+
+      document.getElementById("upload-section").classList.add("hidden");
+      document.getElementById("processing-section").classList.add("hidden");
+      document.getElementById("viewer-section").classList.add("hidden");
+      document.getElementById("error-section").classList.add("hidden");
+
+      if (st === "processing") {
+        document.getElementById("processing-section").classList.remove("hidden");
+        if (!_pollTimer) _pollTimer = setInterval(loadDoc, 3000);
+        return;
+      }
+      if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+
+      if (st === "failed") {
+        showError("Processing failed: " + (_doc.error_message || "Please try re-uploading a clearer image."));
+        document.getElementById("upload-section").classList.remove("hidden");
+        return;
+      }
+
+      if (!(_doc.page_urls && _doc.page_urls.length)) {
+        document.getElementById("upload-section").classList.remove("hidden");
+        return;
+      }
+
+      document.getElementById("viewer-section").classList.remove("hidden");
+      document.getElementById("inp-name").value = _doc.patient_name || "";
+      document.getElementById("inp-phone").value = _doc.patient_phone || "";
+      renderPage(1);
+      renderFields();
+    }
+
+    function renderPage(pnum) {
+      _currentPage = pnum;
+      const urls = _doc.page_urls || [];
+      document.getElementById("doc-img").src = urls[pnum - 1] || "";
+      document.getElementById("page-label").textContent = `Page ${pnum} of ${urls.length}`;
+
+      const nav = document.getElementById("page-nav");
+      nav.innerHTML = urls.map((_, i) =>
+        `<button onclick="renderPage(${i+1})" class="px-2 py-0.5 rounded border ${i+1===pnum ? 'bg-slate-800 text-white border-slate-800' : 'bg-white border-slate-300'}">${i+1}</button>`
+      ).join("");
+      drawBoxes();
+    }
+
+    function drawBoxes() {
+      const svg = document.getElementById("bbox-overlay");
+      svg.innerHTML = "";
+      const fields = (_doc.extracted_json && _doc.extracted_json.fields) || [];
+
+      fields.forEach((f, idx) => {
+        const boxes = (f.boxes || []).filter(b => (b.page || 1) === _currentPage && Array.isArray(b.bbox_norm));
+        boxes.forEach(b => {
+          const [x1, y1, x2, y2] = b.bbox_norm;
+          const color = f.flag === "critical" ? "#e11d48" : (f.flag === "check" ? "#d97706" : "#059669");
+          const isActive = idx === _activeIdx;
+          const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          rect.setAttribute("x", x1 * 1000);
+          rect.setAttribute("y", y1 * 1000);
+          rect.setAttribute("width", Math.max((x2 - x1) * 1000, 8));
+          rect.setAttribute("height", Math.max((y2 - y1) * 1000, 8));
+          rect.setAttribute("rx", "4");
+          rect.setAttribute("fill", color);
+          rect.setAttribute("fill-opacity", isActive ? "0.28" : "0.10");
+          rect.setAttribute("stroke", color);
+          rect.setAttribute("stroke-width", isActive ? "4" : "2");
+          rect.style.cursor = "pointer";
+          rect.onclick = () => selectField(idx);
+          svg.appendChild(rect);
+        });
+      });
+    }
+
+    function renderFields() {
+      const list = document.getElementById("fields-list");
+      const fields = (_doc.extracted_json && _doc.extracted_json.fields) || [];
+      if (!fields.length) {
+        list.innerHTML = `<div class="text-xs text-slate-500 p-3 bg-slate-50 rounded-lg">No structured fields extracted yet.</div>`;
+        return;
+      }
+      list.innerHTML = fields.map((f, idx) => {
+        const badge = f.flag === "critical"
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Flag</span>`
+          : (f.flag === "check"
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">Check</span>`
+            : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">${Math.round((f.confidence||0.8)*100)}%</span>`);
+        const activeRing = idx === _activeIdx ? "border-[#1f655d] ring-2 ring-[#1f655d]/20" : "border-slate-200";
+        return `
+          <div onclick="selectField(${idx})" class="p-2.5 rounded-xl border ${activeRing} bg-slate-50/70 cursor-pointer">
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="font-semibold text-slate-700">${f.label || f.key}</span>
+              ${badge}
+            </div>
+            <input type="text" value="${String(f.value||'').replace(/"/g, '&quot;')}"
+              oninput="updateFieldValue(${idx}, this.value)"
+              class="w-full text-xs px-2 py-1 rounded border border-slate-300 bg-white" />
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectField(idx) {
+      _activeIdx = idx;
+      const fields = (_doc.extracted_json && _doc.extracted_json.fields) || [];
+      const f = fields[idx];
+      if (f && f.boxes && f.boxes.length && f.boxes[0].page && f.boxes[0].page !== _currentPage) {
+        renderPage(f.boxes[0].page);
+      } else {
+        drawBoxes();
+      }
+      renderFields();
+    }
+
+    function updateFieldValue(idx, val) {
+      if (_doc && _doc.extracted_json && _doc.extracted_json.fields && _doc.extracted_json.fields[idx]) {
+        _doc.extracted_json.fields[idx].value = val;
+      }
+    }
+
+    async function uploadPatientFile() {
+      const inp = document.getElementById("patient-file");
+      if (!inp.files || !inp.files[0]) return alert("Please select a photo or PDF first.");
+      const fd = new FormData();
+      fd.append("file", inp.files[0]);
+      document.getElementById("upload-section").classList.add("hidden");
+      document.getElementById("processing-section").classList.remove("hidden");
+      const res = await fetch(`/api/public/verify-doc/${MAGIC_TOKEN}/upload`, { method: "POST", body: fd });
+      if (!res.ok) {
+        showError("Upload failed. Please try again.");
+        return;
+      }
+      _pollTimer = setInterval(loadDoc, 3000);
+    }
+
+    async function confirmDetails() {
+      const btn = document.getElementById("confirm-btn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      const res = await fetch(`/api/public/verify-doc/${MAGIC_TOKEN}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: document.getElementById("inp-name").value,
+          patient_phone: document.getElementById("inp-phone").value,
+          fields: (_doc.extracted_json && _doc.extracted_json.fields) || []
+        })
+      });
+      btn.disabled = false;
+      btn.textContent = "Confirm Details Are Accurate";
+      if (res.ok) {
+        const msg = document.getElementById("confirm-msg");
+        msg.textContent = "Thank you! Your verified details have been shared with your doctor.";
+        msg.classList.remove("hidden");
+      } else {
+        alert("Failed to save. Please try again.");
+      }
+    }
+
+    loadDoc();
+  </script>
+</body>
+</html>
+

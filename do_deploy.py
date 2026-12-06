@@ -3,8 +3,8 @@ import os
 import sys
 import tarfile
 
-KEY = os.path.abspath("zyphra-deploy-key.pem")
-HOST = "ubuntu@15.252.140.156"
+KEY = os.path.abspath("zyphra-aws-new.pem")
+HOST = "ubuntu@13.233.145.138"
 TAR_PATH = os.path.abspath("project_deploy.tar.gz")
 
 # Files/dirs to exclude from deployment archive
