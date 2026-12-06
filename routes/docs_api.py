@@ -10,11 +10,13 @@ Supports:
 from __future__ import annotations
 
 import asyncio
+import base64
 import csv
 import datetime as dt
 import io
 import json
 import os
+import re
 import secrets
 import uuid
 from typing import Any, Dict, List, Optional
@@ -36,7 +38,13 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from backend import doc_storage
-from backend.sarvam_doc_engine import process_document_pipeline
+from backend.doc_matcher import (
+    attach_doc_summary_to_lead,
+    match_document_to_appointment,
+    normalize_email,
+    normalize_phone_last10,
+)
+from backend.sarvam_doc_engine import VALID_DOC_TYPES, process_document_pipeline
 from backend.supabase_client import supabase, supabase_adapter
 from backend.whatsapp_client import normalize_recipient_msisdn, send_whatsapp_text_message
 from dependencies import get_current_user
@@ -66,10 +74,13 @@ async def _run_doc_job(
     filename: str,
     mime_type: str,
     language: str = "en-IN",
+    doc_type_hint: str = "",
+    sender_email: str = "",
+    lead_id: str = "",
     notify_phone: Optional[str] = None,
     magic_token: Optional[str] = None,
 ) -> None:
-    """Run Supabase Storage + Sarvam Vision + LLM structuring in the background and persist to Supabase."""
+    """Run Supabase Storage + Sarvam Vision + LLM structuring + agentic appointment matching."""
     s3_prefix = f"clinics/{user_id}/{dt.datetime.now(dt.timezone.utc).strftime('%Y/%m')}/{doc_id}"
     try:
         result = await process_document_pipeline(
@@ -78,12 +89,13 @@ async def _run_doc_job(
             mime_type=mime_type,
             s3_prefix=s3_prefix,
             language=language,
+            doc_type_hint=doc_type_hint,
         )
 
-        # Preserve user-supplied name/phone if Sarvam didn't detect one
+        # Preserve user-supplied name/phone/event if Sarvam didn't detect one
         existing = (
             supabase.table("patient_documents")
-            .select("patient_name, patient_phone, doctor_name, source_channel")
+            .select("patient_name, patient_phone, doctor_name, source_channel, calendar_event_id, calendar_id")
             .eq("id", doc_id)
             .single()
             .execute()
@@ -91,7 +103,41 @@ async def _run_doc_job(
 
         patient_name = result.get("patient_name") or existing.get("patient_name")
         patient_phone = result.get("patient_phone") or existing.get("patient_phone")
+        patient_email = normalize_email(sender_email or result.get("patient_email"))
         doctor_name = result.get("doctor_name") or existing.get("doctor_name")
+
+        # Agentic appointment matching (connects WhatsApp / Email / Portal docs to appointments)
+        match = await match_document_to_appointment(
+            user_id=user_id,
+            patient_name=patient_name,
+            patient_phone=patient_phone,
+            patient_email=patient_email,
+            doctor_name=doctor_name,
+            document_date=(result.get("extracted_json") or {}).get("document_date"),
+            existing_calendar_event_id=existing.get("calendar_event_id"),
+            existing_lead_id=lead_id or None,
+        )
+
+        # Prefer explicit upload info if present, else fill gaps from matched appointment
+        patient_name = existing.get("patient_name") or result.get("patient_name") or match.get("patient_name")
+        patient_phone = existing.get("patient_phone") or result.get("patient_phone") or match.get("patient_phone")
+        doctor_name = existing.get("doctor_name") or result.get("doctor_name") or match.get("doctor_name")
+        cal_event_id = existing.get("calendar_event_id") or match.get("calendar_event_id")
+        cal_id = existing.get("calendar_id") or match.get("calendar_id") or "primary"
+
+        extracted_json = dict(result.get("extracted_json") or {})
+        if patient_email:
+            extracted_json["patient_email"] = patient_email
+        extracted_json["agentic_match"] = {
+            "matched": bool(match.get("matched")),
+            "lead_id": match.get("lead_id"),
+            "calendar_event_id": cal_event_id,
+            "matched_via": match.get("matched_via"),
+            "confidence": match.get("confidence", 0.0),
+            "appointment_at": match.get("appointment_at"),
+            "sender_email": patient_email or None,
+        }
+
         next_status = "pending_doctor" if existing.get("source_channel") == "portal" else "pending_patient"
 
         update_payload = {
@@ -100,11 +146,13 @@ async def _run_doc_job(
             "page_count": result["page_count"],
             "sarvam_job_id": result["sarvam_job_id"],
             "raw_ocr_blocks": result["raw_ocr_blocks"],
-            "extracted_json": result["extracted_json"],
+            "extracted_json": extracted_json,
             "doc_type": result["doc_type"],
             "patient_name": patient_name,
             "patient_phone": patient_phone,
             "doctor_name": doctor_name,
+            "calendar_event_id": cal_event_id,
+            "calendar_id": cal_id,
             "clinical_brief": result["clinical_brief"],
             "critical_flag": result["critical_flag"],
             "confidence_score": result["confidence_score"],
@@ -114,13 +162,29 @@ async def _run_doc_job(
         }
         supabase.table("patient_documents").update(update_payload).eq("id", doc_id).execute()
 
+        if match.get("lead_id"):
+            attach_doc_summary_to_lead(
+                lead_id=match["lead_id"],
+                doc_id=doc_id,
+                doc_type=result["doc_type"],
+                clinical_brief=result["clinical_brief"],
+                critical_flag=result["critical_flag"],
+                validation_status=next_status,
+                sender_email=patient_email or None,
+            )
+
         # Notify patient via WhatsApp if uploaded from WhatsApp
         if notify_phone and magic_token:
             verify_url = f"{PUBLIC_BASE_URL}/verify-doc/{magic_token}"
             brief = result.get("clinical_brief") or "Document processed."
+            match_line = (
+                f"\nAppointment linked: {match['appointment_at'][:16].replace('T', ' ')}"
+                if match.get("matched") and match.get("appointment_at")
+                else ""
+            )
             msg = (
                 f"✅ *Document Received & Read*\n"
-                f"Type: *{result['doc_type'].replace('_', ' ').title()}*\n"
+                f"Type: *{result['doc_type'].replace('_', ' ').title()}*{match_line}\n"
                 f"Summary: {brief[:180]}\n\n"
                 f"Tap below to verify the highlighted boxes:\n{verify_url}"
             )
@@ -159,6 +223,51 @@ async def _run_doc_job(
             ).eq("id", doc_id).execute()
         except Exception:
             pass
+
+
+def _queue_inbound_doc(
+    *,
+    clinic_user_id: str,
+    file_bytes: bytes,
+    filename: str,
+    mime_type: str,
+    source_channel: str,
+    patient_name: Optional[str] = None,
+    patient_phone: Optional[str] = None,
+    sender_email: str = "",
+    notify_phone: Optional[str] = None,
+) -> str:
+    """Insert an inbound document record and launch Sarvam OCR + agentic matching."""
+    doc_id = str(uuid.uuid4())
+    magic_token = secrets.token_urlsafe(18)
+    supabase.table("patient_documents").insert(
+        {
+            "id": doc_id,
+            "user_id": clinic_user_id,
+            "patient_name": (patient_name or "").strip() or None,
+            "patient_phone": (patient_phone or "").strip() or None,
+            "source_channel": source_channel,
+            "original_filename": filename,
+            "mime_type": mime_type,
+            "storage_key": f"clinics/{clinic_user_id}/pending/{doc_id}_{filename}",
+            "validation_status": "processing",
+            "magic_token": magic_token,
+        }
+    ).execute()
+
+    asyncio.create_task(
+        _run_doc_job(
+            doc_id=doc_id,
+            user_id=clinic_user_id,
+            file_bytes=file_bytes,
+            filename=filename,
+            mime_type=mime_type,
+            sender_email=sender_email,
+            notify_phone=notify_phone,
+            magic_token=magic_token,
+        )
+    )
+    return doc_id
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -215,6 +324,69 @@ async def list_documents_queue(
         raise HTTPException(500, f"Failed to load documents: {exc}")
 
 
+@router.get("/api/docs/appointments-summary")
+async def docs_appointments_summary(user: dict = Depends(get_current_user)):
+    """Batch-index documents by calendar_event_id, lead_id, and phone10 for Appointments UI."""
+    user_id = _extract_user_id(user)
+    try:
+        rows = (
+            supabase.table("patient_documents")
+            .select(
+                "id, patient_name, patient_phone, doctor_name, source_channel, doc_type, "
+                "page_count, clinical_brief, critical_flag, confidence_score, validation_status, "
+                "calendar_event_id, extracted_json, created_at"
+            )
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(400)
+            .execute()
+        ).data or []
+    except Exception as exc:
+        if _is_missing_table_error(exc):
+            return {"status": "migration_required", "by_event": {}, "by_phone10": {}, "by_lead": {}}
+        raise HTTPException(500, f"Failed to load appointment docs: {exc}")
+
+    by_event: Dict[str, List[Dict[str, Any]]] = {}
+    by_phone10: Dict[str, List[Dict[str, Any]]] = {}
+    by_lead: Dict[str, List[Dict[str, Any]]] = {}
+
+    for r in rows:
+        ex = r.get("extracted_json") or {}
+        match_meta = ex.get("agentic_match") or {}
+        compact = {
+            "id": r.get("id"),
+            "doc_type": r.get("doc_type") or "other",
+            "patient_name": r.get("patient_name"),
+            "patient_phone": r.get("patient_phone"),
+            "source_channel": r.get("source_channel") or "portal",
+            "page_count": r.get("page_count") or 1,
+            "clinical_brief": r.get("clinical_brief") or "",
+            "handwritten_notes": ex.get("handwritten_notes"),
+            "critical_flag": bool(r.get("critical_flag")),
+            "validation_status": r.get("validation_status") or "processing",
+            "calendar_event_id": r.get("calendar_event_id"),
+            "lead_id": match_meta.get("lead_id"),
+            "matched_via": match_meta.get("matched_via"),
+            "created_at": r.get("created_at"),
+        }
+        ev_id = str(r.get("calendar_event_id") or "").strip()
+        if ev_id:
+            by_event.setdefault(ev_id, []).append(compact)
+        lid = str(match_meta.get("lead_id") or "").strip()
+        if lid:
+            by_lead.setdefault(lid, []).append(compact)
+        p10 = normalize_phone_last10(r.get("patient_phone"))
+        if p10:
+            by_phone10.setdefault(p10, []).append(compact)
+
+    return {
+        "status": "success",
+        "by_event": by_event,
+        "by_phone10": by_phone10,
+        "by_lead": by_lead,
+    }
+
+
 @router.get("/api/docs/export.csv")
 async def export_documents_csv(user: dict = Depends(get_current_user)):
     """1-click CSV export replacing Google Sheets for accountants / backups."""
@@ -266,10 +438,13 @@ async def upload_document(
     file: UploadFile = File(...),
     patient_name: str = Form(""),
     patient_phone: str = Form(""),
+    patient_email: str = Form(""),
     doctor_name: str = Form(""),
     language: str = Form("en-IN"),
+    doc_type_hint: str = Form(""),
     calendar_event_id: str = Form(""),
     calendar_id: str = Form("primary"),
+    lead_id: str = Form(""),
     user: dict = Depends(get_current_user),
 ):
     """Upload a document from the doctor/staff portal and start Sarvam OCR in background."""
@@ -283,6 +458,8 @@ async def upload_document(
     doc_id = str(uuid.uuid4())
     magic_token = secrets.token_urlsafe(18)
     placeholder_key = f"clinics/{user_id}/pending/{doc_id}_{file.filename or 'doc'}"
+    hint_clean = doc_type_hint.strip().lower()
+    initial_type = hint_clean if hint_clean in VALID_DOC_TYPES else "other"
 
     record = {
         "id": doc_id,
@@ -290,6 +467,7 @@ async def upload_document(
         "patient_name": patient_name.strip() or None,
         "patient_phone": patient_phone.strip() or None,
         "doctor_name": doctor_name.strip() or None,
+        "doc_type": initial_type,
         "source_channel": "portal",
         "original_filename": file.filename or "upload",
         "mime_type": file.content_type or "application/octet-stream",
@@ -315,6 +493,9 @@ async def upload_document(
             filename=file.filename or "upload.png",
             mime_type=file.content_type or "application/octet-stream",
             language=language or "en-IN",
+            doc_type_hint=hint_clean,
+            sender_email=patient_email.strip(),
+            lead_id=lead_id.strip(),
             magic_token=magic_token,
         )
     )
@@ -410,18 +591,22 @@ async def get_document_detail(doc_id: str, user: dict = Depends(get_current_user
 
 
 class VerifyDocumentReq(BaseModel):
+    doc_type: Optional[str] = None
     patient_name: Optional[str] = None
     patient_phone: Optional[str] = None
     doctor_name: Optional[str] = None
     clinical_brief: Optional[str] = None
+    handwritten_notes: Optional[str] = None
     critical_flag: Optional[bool] = None
     fields: Optional[List[Dict[str, Any]]] = None
+    calendar_event_id: Optional[str] = None
+    lead_id: Optional[str] = None
     sync_calendar: bool = True
 
 
 @router.post("/api/docs/{doc_id}/verify")
 async def verify_document(doc_id: str, req: VerifyDocumentReq, user: dict = Depends(get_current_user)):
-    """Save verified fields/brief and optionally sync the 3-line summary to Google Calendar."""
+    """Save validated doc_type, fields, handwritten brief, and sync to appointment + Google Calendar."""
     user_id = _extract_user_id(user)
     existing = (
         supabase.table("patient_documents")
@@ -434,18 +619,38 @@ async def verify_document(doc_id: str, req: VerifyDocumentReq, user: dict = Depe
     if not existing:
         raise HTTPException(404, "Document not found")
 
+    next_doc_type = existing.get("doc_type") or "other"
+    if req.doc_type and req.doc_type.strip().lower() in VALID_DOC_TYPES:
+        next_doc_type = req.doc_type.strip().lower()
+
     extracted = dict(existing.get("extracted_json") or {})
+    extracted["doc_type"] = next_doc_type
     if req.fields is not None:
         extracted["fields"] = req.fields
     if req.clinical_brief is not None:
         extracted["clinical_brief"] = req.clinical_brief
+    if req.handwritten_notes is not None:
+        extracted["handwritten_notes"] = req.handwritten_notes
+
+    cal_event_id = req.calendar_event_id if req.calendar_event_id is not None else existing.get("calendar_event_id")
+    match_meta = dict(extracted.get("agentic_match") or {})
+    lead_id = req.lead_id or match_meta.get("lead_id")
+    if req.lead_id:
+        match_meta["lead_id"] = req.lead_id
+        match_meta["matched"] = True
+        match_meta["matched_via"] = match_meta.get("matched_via") or "manual"
+    if cal_event_id:
+        match_meta["calendar_event_id"] = cal_event_id
+    extracted["agentic_match"] = match_meta
 
     update_data = {
+        "doc_type": next_doc_type,
         "patient_name": req.patient_name if req.patient_name is not None else existing.get("patient_name"),
         "patient_phone": req.patient_phone if req.patient_phone is not None else existing.get("patient_phone"),
         "doctor_name": req.doctor_name if req.doctor_name is not None else existing.get("doctor_name"),
         "clinical_brief": req.clinical_brief if req.clinical_brief is not None else existing.get("clinical_brief"),
         "critical_flag": req.critical_flag if req.critical_flag is not None else existing.get("critical_flag"),
+        "calendar_event_id": cal_event_id,
         "extracted_json": extracted,
         "validation_status": "verified",
         "verified_by": f"doctor:{user_id}",
@@ -454,23 +659,33 @@ async def verify_document(doc_id: str, req: VerifyDocumentReq, user: dict = Depe
     }
     supabase.table("patient_documents").update(update_data).eq("id", doc_id).execute()
 
+    if lead_id:
+        attach_doc_summary_to_lead(
+            lead_id=str(lead_id),
+            doc_id=doc_id,
+            doc_type=next_doc_type,
+            clinical_brief=update_data["clinical_brief"],
+            critical_flag=bool(update_data["critical_flag"]),
+            validation_status="verified",
+        )
+
     calendar_synced = False
-    if req.sync_calendar and existing.get("calendar_event_id"):
+    if req.sync_calendar and cal_event_id:
         try:
             from automation_engine import get_google_access_token
             tokens = supabase_adapter.get_google_tokens(user_id)
             if tokens:
                 access_token = await get_google_access_token(tokens)
                 cal_id = existing.get("calendar_id") or "primary"
-                ev = await gcal_client.get_event(access_token, existing["calendar_event_id"], calendar_id=cal_id)
+                ev = await gcal_client.get_event(access_token, cal_event_id, calendar_id=cal_id)
                 if ev:
                     prev_desc = ev.get("description") or ""
                     magic_url = f"{PUBLIC_BASE_URL}/verify-doc/{existing.get('magic_token')}"
-                    tag = "🚨 CRITICAL DOC" if update_data["critical_flag"] else "✅ DOCS READY"
+                    tag = "🚨 CRITICAL DOC" if update_data["critical_flag"] else f"✅ {next_doc_type.upper()}"
                     addition = f"\n\n[{tag}] {update_data['clinical_brief'] or ''}\nBoxes: {magic_url}"
                     await gcal_client.patch_event(
                         access_token,
-                        existing["calendar_event_id"],
+                        cal_event_id,
                         description=(prev_desc + addition).strip(),
                         calendar_id=cal_id,
                     )
@@ -478,7 +693,7 @@ async def verify_document(doc_id: str, req: VerifyDocumentReq, user: dict = Depe
         except Exception as cal_exc:
             print(f"[DOCS] Calendar brief sync warning: {cal_exc}")
 
-    return {"status": "success", "validation_status": "verified", "calendar_synced": calendar_synced}
+    return {"status": "success", "doc_type": next_doc_type, "validation_status": "verified", "calendar_synced": calendar_synced}
 
 
 @router.post("/api/docs/{doc_id}/send-patient-link")
@@ -708,34 +923,116 @@ async def receive_whatsapp_webhook(request: Request):
                 doc_id = str(uuid.uuid4())
                 magic_token = secrets.token_urlsafe(18)
                 norm_phone = normalize_recipient_msisdn(sender_phone) or sender_phone
+                formatted_phone = f"+{norm_phone}" if norm_phone and not norm_phone.startswith("+") else norm_phone
 
-                supabase.table("patient_documents").insert(
-                    {
-                        "id": doc_id,
-                        "user_id": clinic_user_id,
-                        "patient_name": sender_name or None,
-                        "patient_phone": f"+{norm_phone}" if norm_phone and not norm_phone.startswith("+") else norm_phone,
-                        "source_channel": "whatsapp",
-                        "original_filename": filename,
-                        "mime_type": mime_type,
-                        "storage_key": f"clinics/{clinic_user_id}/pending/{doc_id}_{filename}",
-                        "validation_status": "processing",
-                        "magic_token": magic_token,
-                    }
-                ).execute()
-
-                asyncio.create_task(
-                    _run_doc_job(
-                        doc_id=doc_id,
-                        user_id=clinic_user_id,
-                        file_bytes=file_bytes,
-                        filename=filename,
-                        mime_type=mime_type,
-                        notify_phone=sender_phone,
-                        magic_token=magic_token,
-                    )
+                _queue_inbound_doc(
+                    clinic_user_id=clinic_user_id,
+                    file_bytes=file_bytes,
+                    filename=filename,
+                    mime_type=mime_type,
+                    source_channel="whatsapp",
+                    patient_name=sender_name or None,
+                    patient_phone=formatted_phone,
+                    notify_phone=sender_phone,
                 )
                 queued += 1
 
     return {"status": "ok", "queued": queued}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 4. INBOUND EMAIL DOCUMENT WEBHOOK (Resend / SendGrid / Mailgun / IMAP Bridge)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@router.post("/api/webhooks/email-doc")
+async def receive_email_doc_webhook(request: Request):
+    """Ingest PDF/image attachments from patient/lab emails & auto-link to appointments."""
+    expected_secret = os.environ.get("EMAIL_WEBHOOK_SECRET", "").strip()
+    if expected_secret:
+        got = (
+            request.headers.get("x-webhook-secret")
+            or request.headers.get("authorization", "").replace("Bearer ", "")
+            or request.query_params.get("secret", "")
+        ).strip()
+        if got != expected_secret:
+            raise HTTPException(403, "Invalid email webhook secret")
+
+    clinic_user_id = _resolve_default_clinic_user_id()
+    if not clinic_user_id:
+        return {"status": "ignored", "reason": "no_clinic_user"}
+
+    ctype = (request.headers.get("content-type") or "").lower()
+    sender_raw = ""
+    subject = ""
+    body_text = ""
+    attachments: List[Dict[str, Any]] = []
+
+    if "multipart/form-data" in ctype or "application/x-www-form-urlencoded" in ctype:
+        form = await request.form()
+        sender_raw = str(form.get("from") or form.get("sender") or form.get("from_email") or "")
+        subject = str(form.get("subject") or "")
+        body_text = str(form.get("text") or form.get("plain") or "")
+        for _, val in form.multi_items():
+            if hasattr(val, "read"):
+                raw_bytes = await val.read()
+                if raw_bytes:
+                    attachments.append({
+                        "filename": getattr(val, "filename", None) or "email_attachment.pdf",
+                        "content_type": getattr(val, "content_type", None) or "application/octet-stream",
+                        "bytes": raw_bytes,
+                    })
+    else:
+        payload = await request.json()
+        sender_raw = str(payload.get("from") or payload.get("sender") or payload.get("from_email") or "")
+        subject = str(payload.get("subject") or "")
+        body_text = str(payload.get("text") or payload.get("plain") or payload.get("body") or "")
+        for att in (payload.get("attachments") or []):
+            b64 = att.get("content_base64") or att.get("content") or att.get("data") or ""
+            if not b64:
+                continue
+            try:
+                raw_bytes = base64.b64decode(b64)
+                attachments.append({
+                    "filename": att.get("filename") or "email_attachment.pdf",
+                    "content_type": att.get("content_type") or att.get("mime_type") or "application/octet-stream",
+                    "bytes": raw_bytes,
+                })
+            except Exception as b64_err:
+                print(f"[EMAIL-DOC] Invalid base64 attachment: {b64_err}")
+
+    sender_email = normalize_email(sender_raw)
+    name_hint = None
+    if "<" in sender_raw:
+        cand = sender_raw.split("<")[0].strip().strip('"')
+        if cand and "@" not in cand:
+            name_hint = cand
+    phone_hint = None
+    m_phone = re.search(r"(?:\+91[\s\-]?)?[6-9]\d{9}", f"{subject} {body_text}")
+    if m_phone:
+        norm_p = normalize_recipient_msisdn(m_phone.group(0))
+        if norm_p:
+            phone_hint = f"+{norm_p}" if not norm_p.startswith("+") else norm_p
+
+    queued_ids: List[str] = []
+    for att in attachments:
+        fname = att["filename"]
+        mtype = att["content_type"].lower()
+        ext = os.path.splitext(fname)[1].lower()
+        if not ("pdf" in mtype or "image" in mtype or ext in (".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+            continue
+        if len(att["bytes"]) > 25 * 1024 * 1024:
+            continue
+        did = _queue_inbound_doc(
+            clinic_user_id=clinic_user_id,
+            file_bytes=att["bytes"],
+            filename=fname,
+            mime_type=mtype,
+            source_channel="email",
+            patient_name=name_hint,
+            patient_phone=phone_hint,
+            sender_email=sender_email,
+        )
+        queued_ids.append(did)
+
+    return {"status": "ok", "queued": len(queued_ids), "doc_ids": queued_ids}
 

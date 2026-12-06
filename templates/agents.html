@@ -4864,6 +4864,88 @@ async function loadMonthlyStats() {
 }
 
 // ── SECTION 1: GOOGLE SYNCED TABLE ──────────────────────────────
+let _apptDocsIndex = { by_event: {}, by_phone10: {}, by_lead: {} };
+
+function _normPhone10(raw) {
+    const d = String(raw || '').replace(/\D/g, '');
+    return d.length >= 10 ? d.slice(-10) : d;
+}
+
+function getDocsForLead(lead) {
+    if (!lead) return [];
+    const seen = new Set();
+    const out = [];
+    const pushList = (arr) => {
+        if (!Array.isArray(arr)) return;
+        for (const d of arr) {
+            if (d && d.id && !seen.has(d.id)) {
+                seen.add(d.id);
+                out.push(d);
+            }
+        }
+    };
+    const ctx = lead.context_json || {};
+    const calUid = lead.source_uid || ctx.calendar_event_id || ctx.booking_id;
+    if (lead.id) pushList(_apptDocsIndex.by_lead[String(lead.id)]);
+    if (calUid) pushList(_apptDocsIndex.by_event[String(calUid)]);
+    const p10 = _normPhone10(lead.phone);
+    if (p10) pushList(_apptDocsIndex.by_phone10[p10]);
+    return out;
+}
+
+function _docChipMeta(docType) {
+    const map = {
+        prescription: { label: 'Rx', full: 'Prescription', icon: 'fa-prescription' },
+        bill_invoice: { label: 'Bill', full: 'Bill / Invoice', icon: 'fa-file-invoice-dollar' },
+        id_insurance: { label: 'Insurance', full: 'Insurance / ID', icon: 'fa-shield-halved' },
+        lab_report: { label: 'Lab', full: 'Lab Report', icon: 'fa-flask' },
+        imaging_report: { label: 'Scan', full: 'Imaging / Scan', icon: 'fa-x-ray' },
+        discharge_summary: { label: 'Discharge', full: 'Discharge Summary', icon: 'fa-hospital' },
+        referral: { label: 'Referral', full: 'Referral', icon: 'fa-share-from-square' },
+        consent_form: { label: 'Consent', full: 'Consent Form', icon: 'fa-file-signature' },
+        other: { label: 'Doc', full: 'Document', icon: 'fa-file-medical' },
+    };
+    return map[docType] || map.other;
+}
+
+function renderLeadDocChips(lead) {
+    const docs = getDocsForLead(lead);
+    const ctx = lead.context_json || {};
+    const payload = JSON.stringify({
+        lead_id: lead.id || '',
+        calendar_event_id: lead.source_uid || ctx.calendar_event_id || '',
+        patient_name: lead.patient_name || '',
+        patient_phone: lead.phone || '',
+        patient_email: ctx.email || ctx.patient_email || '',
+        doctor_name: ctx.doctor_name || ''
+    }).replace(/"/g, '&quot;');
+
+    const chips = docs.slice(0, 4).map(d => {
+        const m = _docChipMeta(d.doc_type);
+        let cls = 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100';
+        if (d.critical_flag) cls = 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100';
+        else if (d.validation_status === 'verified') cls = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+        else if (d.validation_status === 'processing') cls = 'bg-slate-100 text-slate-600 border-slate-200';
+        const pg = d.page_count > 1 ? ` · ${d.page_count}p` : '';
+        const title = `${m.full}${d.clinical_brief ? ': ' + d.clinical_brief : ''}`;
+        return `<button type="button" onclick="openDocBboxModal && openDocBboxModal('${esc(d.id)}')" title="${esc(title)}"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${cls}">
+            <i class="fa-solid ${m.icon} text-[9px]"></i>
+            <span>${esc(m.label)}${pg}</span>
+            ${d.critical_flag ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>' : ''}
+        </button>`;
+    }).join('');
+
+    const extra = docs.length > 4 ? `<span class="text-[10px] font-semibold text-slate-400">+${docs.length - 4}</span>` : '';
+    return `<div class="flex flex-wrap items-center gap-1">
+        ${chips}${extra}
+        <button type="button" onclick="openDocUploadForAppointment && openDocUploadForAppointment(${payload})" title="Upload prescription, bill, insurance or report for this patient"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-dashed border-slate-300 text-slate-500 hover:text-[#1f655d] hover:border-[#1f655d] text-[10px] font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-plus text-[8px]"></i> Doc
+        </button>
+    </div>`;
+}
+
 async function loadGoogleSyncedTable() {
     const tableEl = document.getElementById('inbox-table');
     if (tableEl && (!_tableLeads || !_tableLeads.length)) {
@@ -4878,7 +4960,17 @@ async function loadGoogleSyncedTable() {
     if (reason) qs.set('reason', reason);
     if (status) qs.set('status', status);
 
-    const r = await api('/api/follow_ups?' + qs.toString());
+    const [r, docsSummary] = await Promise.all([
+        api('/api/follow_ups?' + qs.toString()),
+        api('/api/docs/appointments-summary').catch(() => null),
+    ]);
+    if (docsSummary && docsSummary.status === 'success') {
+        _apptDocsIndex = {
+            by_event: docsSummary.by_event || {},
+            by_phone10: docsSummary.by_phone10 || {},
+            by_lead: docsSummary.by_lead || {},
+        };
+    }
     if (!r) {
         if (tableEl) {
             tableEl.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">
@@ -4981,6 +5073,7 @@ function renderGoogleSyncedTable() {
                 </th>
                 <th class="py-2.5 px-4">Patient</th>
                 <th class="py-2.5 px-4">Phone</th>
+                <th class="py-2.5 px-4">Documents</th>
                 <th class="py-2.5 px-4">Reason</th>
                 <th class="py-2.5 px-4">Appointment</th>
                 <th class="py-2.5 px-4">Status</th>
@@ -5031,6 +5124,9 @@ function renderGoogleSyncedTable() {
             </td>
             <td class="py-3 px-4 font-mono text-slate-600 text-[11px] font-medium">
                 ${esc(formatPhone(l.phone))}
+            </td>
+            <td class="py-3 px-4">
+                ${renderLeadDocChips(l)}
             </td>
             <td class="py-3 px-4">
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
@@ -5660,9 +5756,38 @@ async function showLeadDetail(id) {
     if (!lead) return;
     const ctx = lead.context_json || {};
     let ctxHtml = '';
-    for (const k of Object.keys(ctx).filter(k => !k.startsWith('_'))) {
-        ctxHtml += `<div class="flex gap-2 py-1"><span class="text-slate-400 w-32 shrink-0 font-medium">${esc(k)}</span><span class="text-slate-900 font-mono">${esc(String(ctx[k]))}</span></div>`;
+    for (const k of Object.keys(ctx).filter(k => !k.startsWith('_') && k !== 'attached_docs')) {
+        const v = typeof ctx[k] === 'object' ? JSON.stringify(ctx[k]) : String(ctx[k]);
+        ctxHtml += `<div class="flex gap-2 py-1"><span class="text-slate-400 w-32 shrink-0 font-medium">${esc(k)}</span><span class="text-slate-900 font-mono">${esc(v)}</span></div>`;
     }
+    const docs = getDocsForLead(lead);
+    const payload = JSON.stringify({
+        lead_id: lead.id || '',
+        calendar_event_id: lead.source_uid || ctx.calendar_event_id || '',
+        patient_name: lead.patient_name || '',
+        patient_phone: lead.phone || '',
+        patient_email: ctx.email || ctx.patient_email || '',
+        doctor_name: ctx.doctor_name || ''
+    }).replace(/"/g, '&quot;');
+    const docsHtml = docs.length
+        ? docs.map(d => {
+            const m = _docChipMeta(d.doc_type);
+            return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white">
+                <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <i class="fa-solid ${m.icon} text-[#1f655d]"></i>
+                        <span>${esc(m.full)}</span>
+                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(d.source_channel || 'portal')}</span>
+                        ${d.critical_flag ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">CRITICAL</span>' : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-600 mt-0.5 truncate">${esc(d.clinical_brief || d.handwritten_notes || 'Ready for inspection')}</p>
+                </div>
+                <button onclick="openDocBboxModal && openDocBboxModal('${esc(d.id)}')" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#1f655d] text-white text-[11px] font-semibold hover:opacity-90">
+                    Inspect Boxes
+                </button>
+            </div>`;
+        }).join('')
+        : '<p class="text-xs text-slate-400">No documents received for this patient yet.</p>';
     const b = document.getElementById('detail-body');
     if (b) {
         b.innerHTML = `
@@ -5675,7 +5800,21 @@ async function showLeadDetail(id) {
                     <div class="col-span-2"><span class="text-slate-400 font-medium">Appointment:</span> <span class="text-slate-800 ml-1">${esc(fmtTime(lead.appointment_at))}</span></div>
                     ${lead.source_uid ? `<div class="col-span-2"><span class="text-slate-400 font-medium">Source UID:</span> <span class="font-mono text-[10px] text-slate-600 ml-1">${esc(lead.source_uid)}</span></div>` : ''}
                 </div>
-                ${ctxHtml ? `<div><h4 class="text-[11px] font-bold uppercase text-slate-500 mb-2 tracking-wider">Metadata & EHR Context</h4><div class="bg-slate-50 p-3 rounded-xl border border-slate-100 divide-y divide-slate-100 text-xs">${ctxHtml}</div></div>` : ''}
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Documents &amp; Scans</h4>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="openDocRequestForAppointment && openDocRequestForAppointment(${payload})" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                                <i class="fa-brands fa-whatsapp text-emerald-600 mr-1"></i>Request Link
+                            </button>
+                            <button onclick="openDocUploadForAppointment && openDocUploadForAppointment(${payload})" class="px-2 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-black">
+                                <i class="fa-solid fa-plus mr-1"></i>Upload Doc
+                            </button>
+                        </div>
+                    </div>
+                    <div class="space-y-2">${docsHtml}</div>
+                </div>
+                ${ctxHtml ? `<div><h4 class="text-[11px] font-bold uppercase text-slate-500 mb-2 tracking-wider">Metadata &amp; EHR Context</h4><div class="bg-slate-50 p-3 rounded-xl border border-slate-100 divide-y divide-slate-100 text-xs">${ctxHtml}</div></div>` : ''}
                 <div class="flex justify-end pt-2">
                     <button onclick="callNowDirect('${esc(lead.id)}')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm">
                         <i class="fa-solid fa-phone text-[10px]"></i>
@@ -6093,6 +6232,6 @@ setInterval(() => {
      injects the panel and wraps showPanel. See migrations/009_human_escalations.sql. -->
 <script src="/static/escalation_panel.js"></script>
 <script src="/static/concierge_panel.js?v=5"></script>
-<script src="/static/docs_panel.js?v=1"></script>
+<script src="/static/docs_panel.js?v=2"></script>
 </body>
 </html>

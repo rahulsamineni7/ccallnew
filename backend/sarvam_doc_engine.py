@@ -141,7 +141,23 @@ def _run_sarvam_sync(
         return job.job_id, pages
 
 
-async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, Any]:
+VALID_DOC_TYPES = (
+    "prescription",
+    "lab_report",
+    "imaging_report",
+    "discharge_summary",
+    "referral",
+    "consent_form",
+    "id_insurance",
+    "bill_invoice",
+    "other",
+)
+
+
+async def structure_blocks_with_llm(
+    pages: List[Dict[str, Any]],
+    doc_type_hint: str = "",
+) -> Dict[str, Any]:
     """Classify document and extract structured fields grounded to Sarvam block_ids."""
     compact_blocks: List[Dict[str, Any]] = []
     block_lookup: Dict[str, Dict[str, Any]] = {}
@@ -162,12 +178,19 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
             }
             compact_blocks.append({"block_id": bid, "page": pnum, "text": text})
 
+    hint_clean = (doc_type_hint or "").strip().lower()
+    if hint_clean not in VALID_DOC_TYPES:
+        hint_clean = ""
+
     if not compact_blocks:
         return {
-            "doc_type": "other",
+            "doc_type": hint_clean or "other",
             "patient_name": None,
             "patient_phone": None,
+            "patient_email": None,
             "doctor_name": None,
+            "handwritten_notes": None,
+            "important_highlights": [],
             "clinical_brief": "No readable text blocks detected in document.",
             "critical_flag": False,
             "fields": [],
@@ -179,10 +202,13 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
         # Fallback without LLM if GROQ_API_KEY missing
         all_text = " ".join(b["text"] for b in compact_blocks)[:300]
         return {
-            "doc_type": "other",
+            "doc_type": hint_clean or "other",
             "patient_name": None,
             "patient_phone": None,
+            "patient_email": None,
             "doctor_name": None,
+            "handwritten_notes": None,
+            "important_highlights": [],
             "clinical_brief": all_text,
             "critical_flag": False,
             "fields": [
@@ -191,6 +217,7 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
                     "label": f"Text Block ({b['block_id']})",
                     "value": b["text"],
                     "flag": "normal",
+                    "is_handwritten": False,
                     "block_ids": [b["block_id"]],
                     "confidence": block_lookup[b["block_id"]]["confidence"],
                     "boxes": [
@@ -209,25 +236,39 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
             ),
         }
 
+    hint_clause = (
+        f"\nStaff indicated this document is likely '{hint_clean}' — use it unless the OCR clearly contradicts it."
+        if hint_clean else ""
+    )
+
     system_prompt = (
-        "You are a clinical document extraction engine for an Indian mini-hospital / evening OPD clinic. "
+        "You are a clinical & billing document extraction engine for an Indian clinic / hospital. "
         "Given OCR blocks with block_id, page, and text, classify the document and extract structured fields. "
         "Every extracted field MUST cite exact block_id(s) from the input so the UI can draw bounding boxes.\n"
+        f"{hint_clause}\n"
         "Return strict JSON matching:\n"
         "{\n"
         '  "doc_type": "prescription|lab_report|imaging_report|discharge_summary|referral|consent_form|id_insurance|bill_invoice|other",\n'
         '  "patient_name": string or null,\n'
         '  "patient_phone": string or null,\n'
+        '  "patient_email": string or null,\n'
         '  "doctor_name": string or null,\n'
         '  "document_date": string or null,\n'
         '  "follow_up_instruction": string or null,\n'
-        '  "clinical_brief": "Concise 1-2 line doctor cheat-sheet summary of key clinical/billing takeaways",\n'
-        '  "critical_flag": boolean (true if severely abnormal lab value, emergency, or urgent flag),\n'
+        '  "handwritten_notes": "Summary of any handwritten doctor/clinical notes, dosages, signatures, or margin remarks (null if none)",\n'
+        '  "important_highlights": ["Up to 5 short bullet strings calling out the most important medical, handwritten, or payment facts"],\n'
+        '  "clinical_brief": "Concise 1-2 line doctor/desk cheat-sheet summary of key clinical/billing takeaways",\n'
+        '  "critical_flag": boolean (true if severely abnormal lab value, emergency, or urgent discrepancy),\n'
         '  "fields": [\n'
-        '    {"key": "snake_case_key", "label": "Human Label", "value": "Extracted Value", "flag": "normal|check|critical", "block_ids": ["p1-b1"]}\n'
+        '    {"key": "snake_case_key", "label": "Human Label", "value": "Extracted Value", "flag": "normal|check|critical", "is_handwritten": boolean, "block_ids": ["p1-b1"]}\n'
         "  ]\n"
         "}\n"
-        "Never invent values not present in blocks. Flag low-clarity handwritten or abnormal test values as 'check' or 'critical'."
+        "Extraction priorities by document type:\n"
+        "- prescription: diagnosis, chief complaints, medications (drug + dose + frequency + duration), advised tests, handwritten doctor notes.\n"
+        "- bill_invoice: invoice_no, payer_name, total_amount, paid_amount, balance_due, payment_mode (UPI/Card/Cash), utr_or_txn_id, payment_status.\n"
+        "- id_insurance: insurer_or_tpa, policy_number, member_id, insured_name, valid_until, id_number.\n"
+        "- lab_report / imaging_report: test names, numeric values, units, reference ranges, abnormal/critical findings.\n"
+        "Never invent values not present in blocks. Set is_handwritten=true and flag='check' for handwritten or low-clarity entries, and flag='critical' for urgent/abnormal findings."
     )
 
     client = AsyncGroq(api_key=groq_key)
@@ -237,10 +278,17 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps({"blocks": compact_blocks[:180]})},
+            {"role": "user", "content": json.dumps({"blocks": compact_blocks[:220]})},
         ],
     )
     parsed = json.loads(resp.choices[0].message.content)
+
+    doc_type = str(parsed.get("doc_type") or "").strip().lower()
+    if doc_type not in VALID_DOC_TYPES:
+        doc_type = hint_clean or "other"
+    if hint_clean and doc_type == "other":
+        doc_type = hint_clean
+    parsed["doc_type"] = doc_type
 
     enriched_fields: List[Dict[str, Any]] = []
     confs: List[float] = []
@@ -260,8 +308,9 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
         f_conf = round(sum(f_confs) / len(f_confs), 3) if f_confs else 0.75
         confs.append(f_conf)
 
+        is_hw = bool(f.get("is_handwritten", False))
         flag = f.get("flag", "normal")
-        if flag == "normal" and f_conf < 0.72:
+        if flag == "normal" and (f_conf < 0.72 or is_hw):
             flag = "check"
 
         enriched_fields.append(
@@ -270,6 +319,7 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
                 "label": f.get("label") or "Field",
                 "value": f.get("value") or "",
                 "flag": flag if flag in ("normal", "check", "critical") else "normal",
+                "is_handwritten": is_hw,
                 "confidence": f_conf,
                 "block_ids": bids,
                 "boxes": boxes,
@@ -284,6 +334,8 @@ async def structure_blocks_with_llm(pages: List[Dict[str, Any]]) -> Dict[str, An
 
     parsed["fields"] = enriched_fields
     parsed["avg_confidence"] = avg_conf
+    if not isinstance(parsed.get("important_highlights"), list):
+        parsed["important_highlights"] = []
     return parsed
 
 
@@ -294,6 +346,7 @@ async def process_document_pipeline(
     mime_type: str,
     s3_prefix: str,
     language: str = "en-IN",
+    doc_type_hint: str = "",
 ) -> Dict[str, Any]:
     """Full pipeline: Supabase upload + PDF/image normalization -> Sarvam OCR -> LLM field grounding."""
     raw_key, upload_bytes, upload_name, page_keys = await asyncio.to_thread(
@@ -309,7 +362,7 @@ async def process_document_pipeline(
         upload_name,
         language,
     )
-    structured = await structure_blocks_with_llm(pages)
+    structured = await structure_blocks_with_llm(pages, doc_type_hint=doc_type_hint)
 
     return {
         "storage_key": raw_key,
@@ -321,7 +374,10 @@ async def process_document_pipeline(
         "doc_type": structured.get("doc_type", "other"),
         "patient_name": structured.get("patient_name"),
         "patient_phone": structured.get("patient_phone"),
+        "patient_email": structured.get("patient_email"),
         "doctor_name": structured.get("doctor_name"),
+        "handwritten_notes": structured.get("handwritten_notes"),
+        "important_highlights": structured.get("important_highlights", []),
         "clinical_brief": structured.get("clinical_brief"),
         "critical_flag": bool(structured.get("critical_flag", False)),
         "confidence_score": float(structured.get("avg_confidence", 0.0)),
