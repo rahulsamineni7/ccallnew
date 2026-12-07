@@ -1401,6 +1401,64 @@ _SPOKEN_TIME_RULE = (
 )
 _spoken_time_rule = _SPOKEN_TIME_RULE
 
+_DEFAULT_SENTENCE_RE = re.compile(r'[.?!।॥\n]')
+_CONTROL_TAG_RX = re.compile(
+    r'\[(?:CHECK_AVAILABILITY|BOOK_APPOINTMENT|END_CALL|CALL_TRANSFER|SCAN_DAY)\]'
+)
+_CLAUSE_SPLIT_RE = re.compile(r'[,،—;]')
+_ABBREV_END_RX = re.compile(
+    r'(?:'
+    r'\b(?:dr|mr|mrs|ms|prof|doc|sr|jr|vs|am|pm|st|nd|rd|th|approx|dept|apt|no|gen|col|lt|capt)\b'
+    r'|\b[a-zA-Z]\b'
+    r'|\b[a-zA-Z]\.[a-zA-Z]\b'
+    r'|\b\d+'
+    r'|(?:^|[\s(\"\'“‘])(?:డా|ప్రొ|శ్రీ|శ్రీమతి|చి|కు|डॉ|डा|प्रो|श्री|श्रीमती|पं|चि|कु)'
+    r')\.?[^\w]*$',
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _split_stream_chunk(buf: str, has_spoken: bool, sentence_re=_DEFAULT_SENTENCE_RE):
+    """Extract at most one complete TTS chunk from a multi-word SSE buffer.
+
+    Returns ``(kind, chunk, tail)`` where ``kind`` is ``'terminal'``,
+    ``'control'``, ``'clause'``, or ``None`` when ``buf`` should wait for
+    more streamed tokens. Splitting at the exact delimiter index prevents
+    multi-word deltas from leaking half-words of the next sentence into TTS
+    or truncating a sentence mid-word on turn completion.
+    """
+    if not buf:
+        return None, "", buf
+
+    for m in sentence_re.finditer(buf):
+        pos = m.start()
+        if buf[pos] == "." and 0 < pos < len(buf) - 1 and buf[pos - 1].isdigit() and buf[pos + 1].isdigit():
+            continue
+        candidate = buf[:pos + 1]
+        if _ABBREV_END_RX.search(candidate.strip()):
+            continue
+        return "terminal", candidate, buf[pos + 1:]
+
+    tag_match = _CONTROL_TAG_RX.search(buf)
+    if tag_match:
+        return "control", buf[:tag_match.end()], buf[tag_match.end():]
+
+    if not has_spoken:
+        for cm in _CLAUSE_SPLIT_RE.finditer(buf):
+            pos = cm.start()
+            if buf[pos] == "," and 0 < pos < len(buf) - 1 and buf[pos - 1].isdigit() and buf[pos + 1].isdigit():
+                continue
+            clause = buf[:pos + 1]
+            if len(clause.strip()) >= 15:
+                return "clause", clause, buf[pos + 1:]
+        if len(buf) >= 35:
+            sp = buf.rfind(" ")
+            if sp != -1 and len(buf[:sp].strip()) >= 20:
+                return "clause", buf[:sp + 1], buf[sp + 1:]
+
+    return None, "", buf
+
+
 class GroqAgent:
 
     # Key pool — built once, shared across all agent instances
@@ -6949,6 +7007,10 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             _llm_provider, _llm_model = "Mercury (dLLM)", self.model_llm
 
+        elif getattr(self, "_use_sarvam_llm", False):
+
+            _llm_provider, _llm_model = "Sarvam", getattr(self, "_sarvam_model_id", "sarvam-105b-conversations")
+
         elif self._use_groq_primary:
 
             _llm_provider, _llm_model = "Groq", self._groq_model_id
@@ -12068,17 +12130,12 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                     clean.append({"role": role, "content": content if isinstance(content, str) else str(content)})
 
-                resp = await self.client.chat.completions.create(
-
-                    model=self._groq_model_id,
-
-                    messages=clean,
-
-                    max_tokens=max_tokens,
-
-                    temperature=temperature,
-
-                )
+                _warm_kw = self._groq_tune({
+                    "messages": clean,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                })
+                resp = await self.client.chat.completions.create(**_warm_kw)
 
                 return resp
 
@@ -15129,23 +15186,24 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                     stream = None
 
-                    for _ki in range(len(GroqAgent._groq_clients) - 1):
+                    _retry_count = (
+                        len(GroqAgent._groq_clients or [])
+                        if getattr(self, "_use_sarvam_llm", False)
+                        else max(0, len(GroqAgent._groq_clients or []) - 1)
+                    )
+                    for _ki in range(_retry_count):
 
                         _fallback = self._rotate_client()
+
+                        _sk = self._groq_tune(dict(_sk))
 
                         print(f"[GROQ] 429 in stream — trying key {GroqAgent._groq_index + 1}")
 
                         try:
 
-                            # Reuses _sk, so the rotated key gets the same model AND the
+                            # Reuses _sk (re-tuned after rotation so a Sarvam->Groq failover
 
-                            # same tools. The old literal here passed no tools= at all, so a
-
-                            # turn that survived a 429 rotation silently lost the ability to
-
-                            # call anything — it could talk about checking the calendar but
-
-                            # not check it.
+                            # stamps the Groq model id and reasoning params alongside tools).
 
                             stream = await _fallback.chat.completions.create(**_sk)
 
@@ -15223,7 +15281,13 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         # Terminal punctuation only — Cartesia buffers non-terminal chunks (up to 3s).
 
-        _sentence_re = re.compile(r'[.?!।॥\n]')
+        _sentence_re = _DEFAULT_SENTENCE_RE
+
+        _stream_provider = (
+            "Mercury"
+            if self.use_mercury
+            else ("Sarvam" if getattr(self, "_use_sarvam_llm", False) else "Groq")
+        )
 
         _first_token = True
 
@@ -15389,43 +15453,20 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                 sentence_buf += token
 
-                _is_terminal = bool(_sentence_re.search(token))
+                while sentence_buf:
+                    _kind, _chunk, _tail = _split_stream_chunk(sentence_buf, bool(_spoken_parts), _sentence_re)
+                    if not _kind:
+                        break
+                    sentence_buf = _tail
+                    _is_terminal = (_kind == "terminal")
 
-                if _is_terminal:
-                    # Ignore period if part of an abbreviation (Dr., Mr., Mrs., Prof., etc.), initials (A., N., A.N., M., etc.), time (AM., PM.), numbers, or Indic doctor/title honorifics
-                    _stripped = sentence_buf.strip()
-                    if re.search(
-                        r'(?:'
-                        r'\b(?:dr|mr|mrs|ms|prof|doc|sr|jr|vs|am|pm|st|nd|rd|th|approx|dept|apt|no|gen|col|lt|capt)\b'
-                        r'|\b[a-zA-Z]\b'
-                        r'|\b[a-zA-Z]\.[a-zA-Z]\b'
-                        r'|\b\d+'
-                        r'|(?:డా|ప్రొ|శ్రీ|శ్రీమతి|చి|కు)'
-                        r'|(?:डॉ|डा|प्रो|श्री|श्रीमती|पं|चि|कु)'
-                        r')\.?[^\w]*$',
-                        _stripped,
-                        re.IGNORECASE | re.UNICODE
-                    ):
-                        _is_terminal = False
-
-                # Early clause flush for initial chunk: flush on comma or after 35+ chars at a word boundary
-                _is_clause = False
-                if not _spoken_parts and not _is_terminal:
-                    if ("," in token or "،" in token or "—" in token or ";" in token) and len(sentence_buf.strip()) >= 15:
-                        _is_clause = True
-                    elif len(sentence_buf) >= 35 and token.endswith(" "):
-                        _is_clause = True
-
-                if _is_terminal or _is_clause or "[CHECK_AVAILABILITY]" in sentence_buf or "[BOOK_APPOINTMENT]" in sentence_buf or "[END_CALL]" in sentence_buf or "[CALL_TRANSFER]" in sentence_buf or "[SCAN_DAY]" in sentence_buf:
-
-                    clean = re.sub(r'<think>.*?</think>|\[CHECK_AVAILABILITY\]|\[BOOK_APPOINTMENT\]|\[END_CALL\]|\[CALL_TRANSFER\]|\[SCAN_DAY\]', '', sentence_buf, flags=re.DOTALL).strip()
+                    clean = re.sub(r'<think>.*?</think>|\[CHECK_AVAILABILITY\]|\[BOOK_APPOINTMENT\]|\[END_CALL\]|\[CALL_TRANSFER\]|\[SCAN_DAY\]', '', _chunk, flags=re.DOTALL).strip()
 
                     # Also run the shared sanitizer so leaked <function=...> tags / meta never
 
                     # reach TTS (a raw "<function=></function>" plays as silence and kills the turn).
 
                     clean = self._clean_assistant(clean)
-                    sentence_buf = ""
 
                     # Mid-call reset guard: only applies well into the call (6+ turns), never on initial turns
                     if len(self.history) >= 6:
@@ -15558,8 +15599,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                         if not _first_audio_sent:
                             _first_audio_sent = True
                             _e2e_ms = int((time.time() - t_start) * 1000)
-                            _provider = "Mercury" if self.use_mercury else "Groq"
-                            print(f"[E2E] {_provider} | User spoke → first audio: {_e2e_ms}ms")
+                            print(f"[E2E] {_stream_provider} | User spoke → first audio: {_e2e_ms}ms")
                         yield None, _aud
 
                     yield {"agent": clean}, None
@@ -15572,14 +15612,23 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
                     _is_just_greeting = clean.strip(" !.,?").lower() in (
                         "నమస్కారం", "నమస్తే", "హలో", "hello", "hi", "hey", "namaste", "namaskaram"
                     ) or len(clean.strip().split()) <= 1
-                    if not _is_just_greeting and (_is_question or _is_terminal or _sentences_spoken >= 1):
+                    _is_tiny_ack = (
+                        _is_terminal
+                        and not _is_question
+                        and len(clean.strip()) < 22
+                        and _sentences_spoken <= 1
+                    )
+                    if not _is_just_greeting and not _is_tiny_ack and (_is_question or _is_terminal or _sentences_spoken >= 1):
                         print(f"[TURN COMPLETE] Exactly 1 sentence spoken: {clean[:60]!r} — stopping stream to wait for caller")
                         _turn_stopped_early = True
                         sentence_buf = ""
                         break
 
-            # Flush remaining tail ONLY if 0 full sentences were completed yet this turn
-            if _sentences_spoken == 0 and not _turn_stopped_early and sentence_buf.strip():
+                if _turn_stopped_early:
+                    break
+
+            # Flush remaining tail if turn was not stopped early (e.g. only a clause, greeting, or tiny ack spoke)
+            if not _turn_stopped_early and sentence_buf.strip():
 
                 clean = re.sub(r'<think>.*?</think>|\[CHECK_AVAILABILITY\]|\[BOOK_APPOINTMENT\]|\[END_CALL\]|\[CALL_TRANSFER\]|\[SCAN_DAY\]', '', sentence_buf, flags=re.DOTALL).strip()
 
@@ -15604,9 +15653,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                             _e2e_ms = int((time.time() - t_start) * 1000)
 
-                            _provider = "Mercury" if self.use_mercury else "Groq"
-
-                            print(f"[E2E] {_provider} | User spoke → first audio: {_e2e_ms}ms")
+                            print(f"[E2E] {_stream_provider} | User spoke → first audio: {_e2e_ms}ms")
 
                         yield None, _aud
 
@@ -15683,9 +15730,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             _tps = _token_count / _gen_time if _gen_time > 0 else 0
 
-            _provider = "Mercury" if self.use_mercury else "Groq"
-
-            print(f"[PERF] {_provider} | TTFT: {_ttft_ms}ms | {_token_count} tokens | {_tps:.0f} tok/s | total: {_llm_total:.2f}s")
+            print(f"[PERF] {_stream_provider} | TTFT: {_ttft_ms}ms | {_token_count} tokens | {_tps:.0f} tok/s | total: {_llm_total:.2f}s")
 
             if getattr(self, "_interrupted", False):
                 self._interrupted = False
