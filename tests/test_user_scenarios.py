@@ -5,14 +5,16 @@
 - end_call guard, premature book_appointment guard, phone auto-trim, anti-hallucination check
 """
 import os, json, time, datetime, re, sys
+from dotenv import load_dotenv
 import boto3
 
+load_dotenv()
 REGION = "us-east-1"
 MODEL_ID = "us.meta.llama3-3-70b-instruct-v1:0"
 
 client = boto3.client("bedrock-runtime", region_name=REGION,
-    aws_access_key_id=os.environ.get("AWS_KEY", "REDACTED_AWS_ACCESS_KEY"),
-    aws_secret_access_key=os.environ.get("AWS_SECRET_KEY", "REDACTED_AWS_SECRET_KEY"))
+    aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID") or os.environ.get("AWS_KEY", ""),
+    aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY") or os.environ.get("AWS_SECRET_KEY", ""))
 
 TOOLS_BEDROCK = {"tools": [
     {"toolSpec": {"name": "check_availability_of_slots",

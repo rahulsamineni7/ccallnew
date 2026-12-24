@@ -880,8 +880,8 @@ async def verify_whatsapp_webhook(request: Request):
     mode = request.query_params.get("hub.mode")
     token = request.query_params.get("hub.verify_token")
     challenge = request.query_params.get("hub.challenge", "")
-    expected = os.environ.get("META_WA_VERIFY_TOKEN", "REDACTED_WA_VERIFY_TOKEN")
-    if mode == "subscribe" and token == expected:
+    expected = os.environ.get("META_WA_VERIFY_TOKEN", "")
+    if expected and mode == "subscribe" and token == expected:
         return Response(content=challenge, media_type="text/plain")
     raise HTTPException(403, "Invalid WhatsApp verify token")
 

@@ -61,14 +61,14 @@ _ACTIVE_CALL_NUMBER: dict = {}
 TELEPHONY_PROVIDER = os.environ.get("TELEPHONY_PROVIDER", "plivo").lower()
 
 # Plivo credentials (ACTIVE - Dr. Lakshmi Konduru: +918065491422)
-PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID", os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID"))
-PLIVO_AUTH_TOKEN     = os.environ.get("PLIVO_AUTH_TOKEN", os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN"))
+PLIVO_AUTH_ID        = os.environ.get("PLIVO_AUTH_ID") or os.environ.get("PLIVO_AUTH_ID_FINEDENT", "")
+PLIVO_AUTH_TOKEN     = os.environ.get("PLIVO_AUTH_TOKEN") or os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "")
 PLIVO_VIRTUAL_NUMBER = os.environ.get("PLIVO_VIRTUAL_NUMBER", os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422"))
 PLIVO_API_BASE       = f"https://api.plivo.com/v1/Account/{PLIVO_AUTH_ID}"
 
 # Vobiz credentials (SECONDARY - +918065481676)
-VOBIZ_AUTH_ID        = os.environ.get("VOBIZ_AUTH_ID", "REDACTED_VOBIZ_AUTH_ID")
-VOBIZ_AUTH_TOKEN     = os.environ.get("VOBIZ_AUTH_TOKEN", "REDACTED_VOBIZ_AUTH_TOKEN")
+VOBIZ_AUTH_ID        = os.environ.get("VOBIZ_AUTH_ID", "")
+VOBIZ_AUTH_TOKEN     = os.environ.get("VOBIZ_AUTH_TOKEN", "")
 VOBIZ_FROM_NUMBER    = os.environ.get("VOBIZ_VIRTUAL_NUMBER", "+918065481676")
 VOBIZ_API_BASE       = f"https://api.vobiz.ai/api/v1/Account/{VOBIZ_AUTH_ID}"
 
@@ -110,9 +110,9 @@ def _detect_provider(request: Request = None, params: dict = None) -> str:
     headers = request.headers if request else {}
     ua = headers.get("user-agent", "").lower()
 
-    if "8065481676" in all_nums or "REDACTED_VOBIZ_AUTH_ID" in parent_auth or "vobiz" in ua or "x-vobiz-signature-v3" in headers:
+    if "8065481676" in all_nums or (VOBIZ_AUTH_ID and VOBIZ_AUTH_ID in parent_auth) or "vobiz" in ua or "x-vobiz-signature-v3" in headers:
         return "vobiz"
-    if "8065491422" in all_nums or "2269852012" in all_nums or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "REDACTED_PLIVO_AUTH_ID" in parent_auth or "plivo" in ua or "x-plivo-signature-v2" in headers:
+    if "8065491422" in all_nums or "2269852012" in all_nums or (PLIVO_AUTH_ID and PLIVO_AUTH_ID in parent_auth) or "plivo" in ua or "x-plivo-signature-v2" in headers:
         return "plivo"
 
     # Default fallback
@@ -149,8 +149,8 @@ def get_telephony_ctx(provider: str = None, call_uuid: str = None, phone_number:
         api_base = f"https://api.vobiz.ai/api/v1/Account/{auth_id}"
     else:
         # Plivo carrier context (+918065491422)
-        auth_id = os.environ.get("PLIVO_AUTH_ID", os.environ.get("PLIVO_AUTH_ID_FINEDENT", "REDACTED_PLIVO_AUTH_ID"))
-        auth_token = os.environ.get("PLIVO_AUTH_TOKEN", os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "REDACTED_PLIVO_AUTH_TOKEN"))
+        auth_id = os.environ.get("PLIVO_AUTH_ID") or os.environ.get("PLIVO_AUTH_ID_FINEDENT", "")
+        auth_token = os.environ.get("PLIVO_AUTH_TOKEN") or os.environ.get("PLIVO_AUTH_TOKEN_FINEDENT", "")
         virtual_number = os.environ.get("PLIVO_VIRTUAL_NUMBER", os.environ.get("PLIVO_VIRTUAL_NUMBER_FINEDENT", "+918065491422"))
         api_base = f"https://api.plivo.com/v1/Account/{auth_id}"
 

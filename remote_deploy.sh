@@ -60,44 +60,18 @@ if [ -f /opt/zyphra/.env ]; then
     else
         echo "TELEPHONY_PROVIDER=plivo" >> /opt/zyphra/.env
     fi
-    # Set Plivo credentials for active Dr. Lakshmi number (+918065491422)
+    # Ensure Plivo & Vobiz env vars are uncommented; manage actual secrets directly in /opt/zyphra/.env
     sed -i 's/^# *PLIVO_AUTH_ID=/PLIVO_AUTH_ID=/' /opt/zyphra/.env
     sed -i 's/^# *PLIVO_AUTH_TOKEN=/PLIVO_AUTH_TOKEN=/' /opt/zyphra/.env
     sed -i 's/^# *PLIVO_VIRTUAL_NUMBER=/PLIVO_VIRTUAL_NUMBER=/' /opt/zyphra/.env
-    sed -i 's/^PLIVO_AUTH_ID=.*/PLIVO_AUTH_ID=REDACTED_PLIVO_AUTH_ID/' /opt/zyphra/.env
-    sed -i 's/^PLIVO_AUTH_TOKEN=.*/PLIVO_AUTH_TOKEN=REDACTED_PLIVO_AUTH_TOKEN/' /opt/zyphra/.env
-    sed -i 's/^PLIVO_VIRTUAL_NUMBER=.*/PLIVO_VIRTUAL_NUMBER=+918065491422/' /opt/zyphra/.env
-    if ! grep -q '^PLIVO_AUTH_ID=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_ID=REDACTED_PLIVO_AUTH_ID" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_AUTH_TOKEN=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_TOKEN=REDACTED_PLIVO_AUTH_TOKEN" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_VIRTUAL_NUMBER=' /opt/zyphra/.env; then
-        echo "PLIVO_VIRTUAL_NUMBER=+918065491422" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_AUTH_ID_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_ID_FINEDENT=REDACTED_PLIVO_AUTH_ID" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_AUTH_TOKEN_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_AUTH_TOKEN_FINEDENT=REDACTED_PLIVO_AUTH_TOKEN" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^PLIVO_VIRTUAL_NUMBER_FINEDENT=' /opt/zyphra/.env; then
-        echo "PLIVO_VIRTUAL_NUMBER_FINEDENT=+918065491422" >> /opt/zyphra/.env
-    fi
-    # Ensure Vobiz credentials remain intact as secondary
     sed -i 's/^# *VOBIZ_AUTH_ID=/VOBIZ_AUTH_ID=/' /opt/zyphra/.env
     sed -i 's/^# *VOBIZ_AUTH_TOKEN=/VOBIZ_AUTH_TOKEN=/' /opt/zyphra/.env
     sed -i 's/^# *VOBIZ_VIRTUAL_NUMBER=/VOBIZ_VIRTUAL_NUMBER=/' /opt/zyphra/.env
-    if ! grep -q '^VOBIZ_AUTH_ID=' /opt/zyphra/.env; then
-        echo "VOBIZ_AUTH_ID=REDACTED_VOBIZ_AUTH_ID" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^VOBIZ_AUTH_TOKEN=' /opt/zyphra/.env; then
-        echo "VOBIZ_AUTH_TOKEN=REDACTED_VOBIZ_AUTH_TOKEN" >> /opt/zyphra/.env
-    fi
-    if ! grep -q '^VOBIZ_VIRTUAL_NUMBER=' /opt/zyphra/.env; then
-        echo "VOBIZ_VIRTUAL_NUMBER=+918065481676" >> /opt/zyphra/.env
-    fi
+    for var in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN PLIVO_VIRTUAL_NUMBER VOBIZ_AUTH_ID VOBIZ_AUTH_TOKEN; do
+        if ! grep -q "^${var}=.\+" /opt/zyphra/.env; then
+            echo "WARNING: ${var} is not set in /opt/zyphra/.env"
+        fi
+    done
 fi
 
 echo "5. Compiling Python files with venv python..."

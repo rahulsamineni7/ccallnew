@@ -19,10 +19,10 @@ if not logger.handlers:
 
 class VobizClient:
     def __init__(self):
-        self.plivo_auth_id = os.environ.get("PLIVO_AUTH_ID", "REDACTED_PLIVO_AUTH_ID")
-        self.plivo_auth_token = os.environ.get("PLIVO_AUTH_TOKEN", "REDACTED_PLIVO_AUTH_TOKEN")
-        self.vobiz_auth_id = os.environ.get('VOBIZ_AUTH_ID', "REDACTED_VOBIZ_AUTH_ID")
-        self.vobiz_auth_token = os.environ.get('VOBIZ_AUTH_TOKEN', "REDACTED_VOBIZ_AUTH_TOKEN")
+        self.plivo_auth_id = os.environ.get("PLIVO_AUTH_ID", "")
+        self.plivo_auth_token = os.environ.get("PLIVO_AUTH_TOKEN", "")
+        self.vobiz_auth_id = os.environ.get("VOBIZ_AUTH_ID", "")
+        self.vobiz_auth_token = os.environ.get("VOBIZ_AUTH_TOKEN", "")
         self.base_url = "https://api.vobiz.ai/api/v1/account"
         self.max_retries = 3
         

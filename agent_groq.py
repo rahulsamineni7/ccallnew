@@ -6821,7 +6821,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
                 print(f"[CUSTOM TOOLS] Error appending tool prompt guide in init: {_e}")
 
-        self._sarvam_api_key = os.environ.get("SARVAM_STT_API_KEY") or os.environ.get("SARVAM_API_KEY") or "REDACTED_SARVAM_KEY"
+        self._sarvam_api_key = os.environ.get("SARVAM_STT_API_KEY") or os.environ.get("SARVAM_API_KEY") or ""
         self._stt_provider = os.environ.get("STT_PROVIDER", "sarvam").lower()
         self._sarvam_stt_model = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
         self.model_stt = self._sarvam_stt_model if self._stt_provider == "sarvam" else "whisper-large-v3-turbo"
@@ -6854,7 +6854,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
         self._lang_locked = True
 
-        self._sarvam_api_key = os.environ.get("SARVAM_STT_API_KEY") or os.environ.get("SARVAM_API_KEY") or "REDACTED_SARVAM_KEY"
+        self._sarvam_api_key = os.environ.get("SARVAM_STT_API_KEY") or os.environ.get("SARVAM_API_KEY") or ""
 
         self._sarvam_ws = None
 
@@ -10329,7 +10329,7 @@ If you feel an urge to plan, reason, explain, or comment — DON'T. Just write t
 
             airtable_cfg = self.agent_metadata.get("airtable_config") or self.config.get("airtable_config") or {}
 
-            api_key = airtable_cfg.get("api_key") or os.environ.get("AIRTABLE_API_KEY") or "REDACTED_AIRTABLE_KEY"
+            api_key = airtable_cfg.get("api_key") or os.environ.get("AIRTABLE_API_KEY", "")
 
             base_id = airtable_cfg.get("base_id", "")
 

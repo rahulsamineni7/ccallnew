@@ -100,8 +100,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from agent_groq import GroqAgent
 # --- RAZORPAY CONFIG (V11) ---
-RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "rzp_test_YourKeyHere")
-RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "YourSecretHere")
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 
 try:
     if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET and "Your" not in RAZORPAY_KEY_ID:
@@ -3589,8 +3589,8 @@ async def delete_workflow(workflow_id: str, user: dict = Depends(get_current_use
 # Real Vobiz API integration - fetches from master account
 # ==============================================================================
 
-VOBIZ_AUTH_ID = os.environ.get("VOBIZ_AUTH_ID", "REDACTED_VOBIZ_AUTH_ID")
-VOBIZ_AUTH_TOKEN = os.environ.get("VOBIZ_AUTH_TOKEN", "REDACTED_VOBIZ_AUTH_TOKEN")
+VOBIZ_AUTH_ID = os.environ.get("VOBIZ_AUTH_ID", "")
+VOBIZ_AUTH_TOKEN = os.environ.get("VOBIZ_AUTH_TOKEN", "")
 VOBIZ_API_BASE = "https://api.vobiz.ai/api/v1"
 
 def _vobiz_headers():

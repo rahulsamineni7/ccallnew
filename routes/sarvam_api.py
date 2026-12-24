@@ -13,7 +13,7 @@ from google_calendar_integration import GoogleCalendarIntegration
 
 router = APIRouter(prefix="/api/sarvam", tags=["sarvam"])
 
-SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "REDACTED_SARVAM_KEY")
+SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "")
 SARVAM_AGENT_ID = os.environ.get("SARVAM_AGENT_ID", "HOPSITAL-RE-342acd00-123b")
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://zyphralabs.in").rstrip("/")
 

@@ -59,7 +59,7 @@ except ImportError:
         ulaw = (~(sign | (exponent << 4) | mantissa)).astype(np.uint8)
         return ulaw.tobytes()
 
-DEFAULT_SARVAM_KEY = "REDACTED_SARVAM_KEY"
+DEFAULT_SARVAM_KEY = ""
 SARVAM_WS_BASE = "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash"
 SARVAM_REST_URL = "https://api.sarvam.ai/text-to-speech"
 DEFAULT_MODEL = "bulbul:v4-flash"

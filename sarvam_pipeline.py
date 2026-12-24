@@ -15,8 +15,8 @@ from backend.supabase_client import supabase, supabase_adapter
 # CONFIGURATION & CONSTANTS
 # ═══════════════════════════════════════════════════════════════════════════
 
-SARVAM_STT_API_KEY = os.environ.get("SARVAM_STT_API_KEY", "REDACTED_SARVAM_KEY")
-SARVAM_TTS_API_KEY = os.environ.get("SARVAM_TTS_API_KEY") or os.environ.get("SARVAM_API_KEY", "REDACTED_SARVAM_KEY")
+SARVAM_STT_API_KEY = os.environ.get("SARVAM_STT_API_KEY", "")
+SARVAM_TTS_API_KEY = os.environ.get("SARVAM_TTS_API_KEY") or os.environ.get("SARVAM_API_KEY", "")
 SARVAM_BASE_URL = "https://api.sarvam.ai"
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 

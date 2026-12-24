@@ -1,10 +1,13 @@
 import asyncio
+import os
+from dotenv import load_dotenv
 from supabase import create_client
 import uuid
 import datetime
 
-url = 'https://zucqctoevjgarklljyuc.supabase.co'
-key = 'REDACTED_SUPABASE_JWT'
+load_dotenv()
+url = os.environ.get("SUPABASE_URL", "")
+key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY", "")
 sb = create_client(url, key)
 
 try:
